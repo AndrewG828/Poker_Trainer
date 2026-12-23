@@ -1,0 +1,57 @@
+import type { ReactNode } from 'react';
+import type { ReviewedDecision } from '@/coach/types';
+import type { AmountUnits } from '@/poker/format';
+import { GradeBadge } from '@/ui/kit';
+import { formatAverageWithUnit, STREET_NAMES } from './words';
+
+interface HeadProps {
+  /** Small line on top: the verdict, or what kind of card this is. */
+  readonly eyebrow: ReactNode;
+  readonly headline: ReactNode;
+  /** At the end of the headline. */
+  readonly aside?: ReactNode;
+}
+
+/** Two lines that answer first: was it good, and what is the play here? */
+export function Head({ eyebrow, headline, aside }: HeadProps) {
+  return (
+    <span className="rv-head">
+      <span className="rv-eyebrow">{eyebrow}</span>
+      <span className="rv-headline">{headline}</span>
+      {aside}
+    </span>
+  );
+}
+
+interface VerdictProps {
+  readonly decision: ReviewedDecision;
+  readonly units: AmountUnits;
+}
+
+export function VerdictHead({ decision, units }: VerdictProps) {
+  const { facts, verdict, text } = decision;
+  return (
+    <Head
+      eyebrow={
+        <>
+          <GradeBadge grade={verdict.grade} />
+          <span className="rv-street">{STREET_NAMES[facts.street]}</span>
+        </>
+      }
+      headline={text.headline}
+      aside={<Cost decision={decision} units={units} />}
+    />
+  );
+}
+
+/** What the decision cost on average. Nothing where that is too little to matter. */
+export function Cost({ decision: { verdict }, units }: VerdictProps) {
+  if (verdict.loss <= 0) return null;
+  return (
+    <span className="rv-cost num">
+      <span className="sr-only">costs about </span>
+      <span aria-hidden="true">−</span>
+      {formatAverageWithUnit(verdict.loss, units)}
+    </span>
+  );
+}

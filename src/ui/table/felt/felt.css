@@ -1,0 +1,128 @@
+/* ===== felt.css : the table. Places and sizes come from layout.ts and parts.ts, in px. --u is the scale of the seats and of
+   all text, 1 at the size everything was drawn for. Movements belong to motion.ts; here are only the changes of state. ===== */
+
+.f-felt { position: relative; width: 100%; height: 100%; contain: layout style; }
+.f-table {
+  position: absolute; top: 0; transform-origin: 0 0; isolation: isolate; line-height: 1; white-space: nowrap; --plate-r: 10px;
+}
+.f-table[data-mode="desktop"] { --plate-r: 14px; }
+
+/* ---- furniture ---- */
+.f-rail, .f-cloth, .f-board, .f-place, .f-pot, .f-side-pots, .f-bet, .f-dealer, .f-seat, .f-card, .f-avatar, .f-plate, .f-badge { position: absolute; }
+.f-rail { background: var(--rail); box-shadow: var(--rail-shadow); }
+/* The grain is hardly seen, but without it a large dark gradient shows its steps. */
+.f-cloth { background: url("./grain.png?inline") 0 0 / 64px, var(--felt); box-shadow: var(--felt-shadow), 0 0 0 1px rgb(0 0 0 / .55), 0 1px 0 1px rgb(255 255 255 / .07); }
+.f-cloth::after { content: ""; position: absolute; inset: calc(26px * var(--u)); border-radius: calc(var(--u) * 999px); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .05); }
+
+/* ---- the middle ---- */
+.f-place { border-radius: 12% / 8.6%; background: rgb(0 0 0 / .07); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .08); }
+/* Its cards are layered among themselves. Chips pass above all of them. */
+.f-board { isolation: isolate; }
+.f-board > div { position: absolute; }
+/* The gap between chips and text is known to parts.ts too. */
+.f-pot { display: flex; align-items: flex-end; justify-content: center; gap: .32em; font-size: var(--pot); font-weight: 600; }
+.f-pot > .f-amount { margin-bottom: .14em; }
+.f-word { color: rgb(255 255 255 / .8); font-weight: 500; }
+.f-unit { margin-inline-start: .22em; color: rgb(255 255 255 / .8); font-size: .78em; font-weight: 600; }
+.f-side-pots { display: flex; align-items: center; justify-content: center; gap: calc(10px * var(--u)); color: rgb(255 255 255 / .8); font-size: var(--caption); font-weight: 500; }
+.f-side-pots b { color: var(--text); font-weight: 600; }
+
+/* ---- chips. The amount stands on the felt beside the stack, so both share the lower edge. ---- */
+.f-bet { display: flex; align-items: flex-end; gap: .32em; font-size: var(--bet); }
+.f-bet[data-side="right"] { flex-direction: row-reverse; }
+.f-bet:is([data-side="top"], [data-side="hero"]) { justify-content: center; }
+.f-amount { margin-bottom: calc(-.5px * var(--u)); font-weight: 600; text-shadow: 0 1px 2px rgb(0 0 0 / .5); }
+.f-piles { position: relative; display: block; flex: none; }
+.f-pile { position: absolute; inset: auto 0 0; transform-origin: 50% 100%; }
+.f-count { position: relative; display: inline-block; }
+/* The final text keeps the space while another number is shown in it. */
+.f-count::before { content: attr(data-final); visibility: hidden; }
+.f-count > span { position: absolute; inset: 0; }
+.f-plate .f-count > span { display: flex; justify-content: center; }
+.f-position + .f-count > span { justify-content: flex-start; }
+/* Shorter text stays close to the unit or to the chips. */
+:is(.f-pot, .f-bet[data-side="right"], .f-seat[data-side="hero"]) .f-count > span { display: flex; justify-content: flex-end; }
+
+.f-chips { overflow: visible; filter: drop-shadow(0 1px 1px rgb(0 0 0 / .35)); }
+.f-chip-side { fill: var(--side); stroke: rgb(0 0 0 / .6); stroke-width: .9; }
+.f-chip-inlay { fill: var(--inlay); }
+.f-chip-face { fill: var(--chip); stroke: rgb(0 0 0 / .45); stroke-width: .7; }
+.f-chip-ring { fill: none; stroke: var(--inlay); stroke-width: 1.5; }
+[data-chip="ivory"] { --chip: #F6F2E7; --side: #D8D2C2; --inlay: #7E8FA8; }
+[data-chip="red"] { --chip: #D9473F; --side: #A82A24; --inlay: #FBE9E2; }
+[data-chip="green"] { --chip: #2FA06C; --side: #1B7049; --inlay: #EAF7EE; }
+[data-chip="black"] { --chip: #41454F; --side: #24272E; --inlay: #E9E4D8; }
+[data-chip="plum"] { --chip: #8A5BC4; --side: #5E3794; --inlay: #F0E8FA; }
+[data-chip="blue"] { --chip: #4C86D8; --side: #2C5CA6; --inlay: #EAF2FD; }
+[data-chip="orange"] { --chip: #EB9445; --side: #B9651F; --inlay: #FFF1E2; }
+
+.f-dealer {
+  display: grid; place-items: center; padding-top: .08em; border-radius: 50%; color: #23262D; font-family: var(--font-num); font-weight: 800; line-height: 1;
+  background: radial-gradient(circle at 40% 30%, #FFF, #F2EDE0 60%, #D9D2C0);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / .3), 0 2px 4px rgb(0 0 0 / .45), inset 0 0 0 1.5px rgb(255 255 255 / .7);
+}
+
+/* ---- seats ---- */
+.f-seat { display: block; color: var(--text); }
+/* On a phone on its side a seat is lower than a finger is wide. */
+.f-seat::before { content: ""; position: absolute; inset: min(0px, (100% - 44px) / 2) 0; }
+button.f-seat { transition: scale .24s var(--ease-move); }
+button.f-seat:active { scale: calc(1 - .04 * var(--slide)); transition: scale var(--dur-press) ease-out; }
+.f-seat:focus-visible { outline-offset: 0; border-radius: calc(var(--plate-r) * var(--u)); }
+.f-body, .f-hand { position: absolute; inset: 0; transition: opacity var(--soft); }
+.f-body[data-folded] { opacity: .42; }
+.f-hand[data-folded] { opacity: .45; }
+.f-avatar .k-avatar-ring { transition: opacity var(--soft), scale calc(var(--soft) * var(--slide)) var(--ease-move); }
+
+.f-plate {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(1.5px * var(--u)); overflow: hidden;
+  border-radius: calc(var(--plate-r) * var(--u)); background: var(--plate); box-shadow: var(--plate-line);
+}
+/* Neither cards nor the turn ring may shine through the text. */
+:is(.f-seat[data-side="hero"], .f-body[data-open]) > .f-plate, .f-plate[data-turn] { background: rgb(15 18 24 / .96); }
+.f-plate[data-row] { flex-direction: row; gap: calc(6px * var(--u)); }
+/* A strip under open cards: the hand, and the position before it if both fit in one line. Otherwise that wraps out of sight. */
+.f-body > .f-plate[data-row] { flex-flow: row-reverse wrap; gap: 0 calc(5px * var(--u)); padding-inline: calc(4px * var(--u)); }
+.f-body > .f-plate[data-row] > * { line-height: calc(16px * var(--u)); margin: 0; }
+/* The player's plate begins with his position. The text stands in the middle of it as long as there is room, and moves aside otherwise. */
+.f-seat[data-side="hero"] > .f-plate {
+  display: grid; grid-template-columns: minmax(max-content, 1fr) auto minmax(calc(9px * var(--u)), 1fr); align-content: center; justify-items: center; column-gap: 0; border-radius: 99px;
+}
+.f-seat[data-side="hero"] > .f-plate > * { grid-column: 2; }
+.f-seat[data-side="hero"] > .f-plate > .f-badge { position: static; grid-area: 1 / 1 / span 2; place-self: center start; margin-inline: calc(8px * var(--u)) calc(5px * var(--u)); }
+.f-seat[data-side="hero"] > .f-plate[data-row] { grid-template-columns: minmax(max-content, 1fr) auto auto minmax(calc(9px * var(--u)), 1fr); align-items: baseline; }
+.f-seat[data-side="hero"] > .f-plate[data-row] > .f-badge { grid-row: 1; }
+.f-seat[data-side="hero"] > .f-plate[data-row] > .f-figure { grid-column: 3; margin-inline-start: calc(6px * var(--u)); }
+.f-plate::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1.5px var(--gold); opacity: 0; transition: opacity var(--soft); }
+.f-plate:is([data-turn], [data-won])::after { opacity: 1; }
+.f-caption { max-width: 100%; color: var(--text-2); font-size: var(--caption); font-weight: 500; line-height: 1.1; }
+.f-caption[data-tone="action"] { color: color-mix(in srgb, var(--action) 80%, #FFF); font-weight: 600; }
+.f-caption[data-tone="hand"] { color: var(--text); }
+.f-caption[data-tone="won"] { color: var(--gold); font-weight: 600; }
+.f-figure { display: flex; align-items: baseline; justify-content: center; font-size: var(--figure); font-weight: 700; line-height: 1; }
+/* Outside a plate, on the felt. */
+.f-body > .f-figure { position: absolute; align-items: center; justify-content: flex-start; text-shadow: 0 1px 2px rgb(0 0 0 / .6); }
+[data-side="right"] > .f-body > .f-figure { justify-content: flex-end; }
+.f-figure[data-kind="won"] { color: var(--gold); }
+.f-allin { padding: .08em .45em; border-radius: 5px; background: var(--allin); box-shadow: inset 0 0 0 1px var(--allin-line); color: #FFF; font-size: .86em; }
+.f-bar { position: absolute; inset: auto 9px 2.5px; height: 3px; overflow: hidden; border-radius: 2px; background: rgb(255 255 255 / .18); }
+.f-bar > span { display: block; height: 100%; transform-origin: 0 0; background: var(--text); transition: transform var(--count-ms) var(--ease-move); }
+.f-plate:has(> .f-bar) { padding-bottom: 3.5px; }
+.f-plate:not([data-row]):has(> .f-bar) { gap: 0; }
+.f-plate:has(> .f-bar) > .f-caption { line-height: 1; }
+/* Under an amount that stands beside the plate. */
+.f-figure > .f-bar { inset: auto 0 -5px; }
+
+.f-position { margin-inline-end: .4em; color: var(--text-2); font-size: var(--position); font-weight: 700; }
+.f-badge {
+  display: grid; place-items: center; min-width: calc(var(--position) * 2.2); height: calc(var(--position) * 1.5); padding-inline: .45em; border-radius: 99px;
+  background: #2A303A; box-shadow: 0 0 0 1.5px rgb(11 13 17 / .8); font-size: var(--position); font-weight: 700;
+}
+
+/* ---- what is only passing through, above everything else ---- */
+.f-passing { position: absolute; z-index: 9999; pointer-events: none; }
+.f-passing > .f-hand { inset: auto; }
+
+/* ---- cards ---- */
+.f-card .c-card { transition-duration: var(--lift-ms), var(--lift-ms), calc(var(--lift-ms) * var(--slide)); transition-delay: var(--lift-at); }
+.f-card .c-card::after { transition-duration: var(--lift-ms); transition-delay: var(--lift-at); }

@@ -1,0 +1,212 @@
+/* ===== lobby.css : the Play screen. Class prefix l-. =====
+   One column with a floating button on phones and upright tablets; the table on the left and everything else on the
+   right from 900px, and on a phone that lies on its side once the tab bar is at the top. LobbyScreen.tsx asks the
+   same question. */
+
+.l { --chair: 40px; --rail-w: 9px; --under: 64px; } /* --under: what the floating button takes at the end of the page */
+.l .k-content { gap: var(--s-5); }
+
+/* ---- bankroll ---- */
+.l-worth { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-inline: 4px; border-radius: var(--r-inner); transition: opacity var(--dur-state); }
+.l-worth:active { opacity: .6; transition-duration: 0s; }
+.l-worth-text { display: grid; flex: none; }
+.l-worth-label { display: inline-flex; align-items: center; gap: 2px; font: var(--type-sub); color: var(--text-2); }
+.l-worth-amount { font: 700 36px/42px var(--font-num); letter-spacing: var(--track-title); white-space: nowrap; }
+.l-worth-today { display: flex; align-items: center; gap: 5px; font: var(--type-sub); color: var(--text-2); white-space: nowrap; }
+.l-worth-today[data-up="true"] { color: var(--best); }
+.l-worth-today[data-up="false"] { color: var(--mistake); }
+.l-worth-curve { display: grid; justify-items: end; flex: 1; container-type: inline-size; }
+@container (max-width: 111px) { .l-worth-curve > svg { display: none; } } /* a long amount comes first, and half a curve says nothing */
+
+.l-topup { display: flex; align-items: center; gap: 12px; padding: 14px 14px 14px 18px; }
+.l-topup-text { display: grid; gap: 1px; flex: 1; min-width: 0; }
+.l-topup-title { font: var(--type-headline); }
+.l-topup-detail { font: var(--type-foot); color: var(--text-2); text-wrap: pretty; }
+
+/* ---- the open table: a piece of its felt ---- */
+.l-saved {
+  --text-2: rgb(255 255 255 / .8);
+  display: grid; gap: 14px; padding: 16px; border-radius: var(--r-card); color: #FFF;
+  background: linear-gradient(rgb(255 255 255 / .05), rgb(255 255 255 / 0) 60%), radial-gradient(120% 150% at 78% 0%, var(--felt-0), var(--felt-1) 46%, var(--felt-2));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .16), inset 0 0 0 1px rgb(255 255 255 / .06), 0 10px 30px rgb(0 0 0 / .3);
+}
+.l-saved-head, .l-saved-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
+.l-saved-text { min-width: 0; }
+.l-saved h2 { font: var(--type-headline); }
+/* Every part brings its own dot, and the one at the start of a line falls into the cut-off edge. */
+.l-saved-text p { display: flex; flex-wrap: wrap; margin-left: -12px; clip-path: inset(0 0 0 12px); font: var(--type-foot); color: var(--text-2); }
+.l-saved-text span { white-space: nowrap; }
+.l-saved-text span::before { content: "·"; content: "·" / ""; display: inline-block; width: 12px; text-align: center; } /* seen, but not read out */
+.l-saved-people { display: flex; flex: none; padding-right: 2px; }
+.l-saved-people > * + * { margin-left: -5px; }
+.l-saved-people .k-avatar-orb { box-shadow: 0 0 0 2px var(--felt-1); }
+.l-saved-people .k-avatar-ring { display: none; }
+.l-saved-more { z-index: 1; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; font: var(--type-micro); letter-spacing: 0; background: color-mix(in srgb, var(--felt-2) 60%, #000); box-shadow: 0 0 0 2px var(--felt-1); }
+.l-saved-chips { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 8px; min-width: 0; font: 700 28px/34px var(--font-num); letter-spacing: var(--track-title); }
+.l-saved-result { font: var(--type-sub-strong); letter-spacing: 0; color: var(--text-2); }
+
+/* ---- the drawn table ---- */
+.l-new { display: grid; gap: 12px; width: 100%; }
+.l-new h2 { padding-inline: 4px; font: var(--type-title-3); letter-spacing: var(--track-title); }
+.l-seats { display: grid; justify-items: center; gap: calc(var(--chair) / 2 + 12px); padding-top: calc(var(--chair) / 2 - 6px); }
+.l-table { position: relative; isolation: isolate; width: min(calc(100% - var(--chair) - 4px), 600px); aspect-ratio: 2.1; border-radius: 999px; background: var(--rail); box-shadow: var(--rail-shadow); }
+.l-table::before { content: ""; position: absolute; z-index: -1; inset: -34% -6%; border-radius: inherit; background: radial-gradient(closest-side, color-mix(in srgb, var(--felt-0) 46%, transparent), transparent); pointer-events: none; }
+.l-felt { position: absolute; inset: var(--rail-w); display: grid; place-content: center; justify-items: center; border-radius: inherit; color: #FFF; background: var(--felt); box-shadow: var(--felt-shadow), 0 0 0 1px rgb(0 0 0 / .5); }
+.l-felt::before { content: ""; position: absolute; inset: 11%  5.6%; border-radius: inherit; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .09); pointer-events: none; }
+.l-count { font: 700 44px/44px var(--font-num); letter-spacing: var(--track-title); }
+.l-count-word { font: var(--type-foot-strong); }
+.l-count-stakes { margin-top: 2px; font: var(--type-foot); color: rgb(255 255 255 / .72); }
+
+.l-chair { position: absolute; display: grid; place-items: center; width: var(--chair); height: var(--chair); translate: -50% -50%; border-radius: 50%; background: #171B22; box-shadow: 0 0 0 3px #101318, inset 0 0 0 1.5px rgb(255 255 255 / .2); }
+.l-table-live .l-chair { touch-action: none; cursor: pointer; }
+.l-table-live .l-chair::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; }
+.l-chair > * { grid-area: 1 / 1; }
+.l-chair-free { color: var(--text-2); }
+.l-chair-person {
+  width: 100%; height: 100%; overflow: hidden; border-radius: 50%; opacity: 0; scale: calc(1 - .6 * var(--slide));
+  background: radial-gradient(circle at 34% 24%, color-mix(in srgb, var(--c0) 82%, #FFF), var(--c0) 38%, var(--c1) 100%);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / .14); fill: rgb(255 255 255 / .92);
+  transition: scale calc(.2s * var(--slide)) var(--ease-exit), opacity .15s;
+}
+.l-chair[data-taken] .l-chair-person { opacity: 1; scale: 1; transition: scale var(--lg-bouncy), opacity .12s; }
+.l-chair-own { cursor: default; font: 700 12px/16px var(--font); color: var(--on-primary); background: linear-gradient(#FFF, #DCE1E8); box-shadow: 0 0 0 3px #101318; }
+.l-table-live .l-chair-own { touch-action: auto; cursor: default; }
+@media (hover: hover) { .l-table-live .l-chair:not(.l-chair-own):hover { box-shadow: 0 0 0 3px #101318, inset 0 0 0 1.5px rgb(255 255 255 / .5), 0 0 0 5px rgb(255 255 255 / .22); } }
+
+.l-numbers { width: 100%; max-width: 420px; }
+.l-numbers .k-seg-item { font: 600 17px/22px var(--font-num); }
+
+/* ---- the first visit ----
+   The picture takes the height that the text leaves, so that on a short phone every way in stays above the tab bar. */
+.l-welcome { --under: 0px; }
+.l-hello { display: grid; align-content: center; justify-items: center; gap: clamp(14px, 3.6vh, 36px); min-height: calc(100dvh - var(--header-space) - var(--tabbar-space)); }
+.l-scene { width: 100%; padding: calc(var(--chair) / 2) 0 calc(28px + 2%); }
+.l-scene-table { position: relative; width: clamp(186px, calc((100dvh - 462px) * 2), min(100% - var(--chair), 440px)); margin-inline: auto; }
+.l-scene .l-table { width: 100%; }
+.l-scene :is(.l-chair-own, .l-chair:not([data-taken])) { visibility: hidden; } /* the cards are where the player sits */
+.l-flop { position: absolute; left: 50%; top: 14%; translate: -50% 0; }
+.l-hand { position: absolute; left: 50%; top: 56%; display: flex; translate: -50% 0; }
+.l-hand > :first-child { rotate: -6deg; translate: 10% 2%; }
+.l-hand > :last-child { rotate: 6deg; translate: -10% 2%; }
+.l-verdict { position: absolute; left: 50%; top: calc(112% - 8px); translate: -50% 0; display: flex; align-items: center; gap: 9px; padding: 7px 15px 7px 8px; border-radius: 999px; background: #1A1E26; box-shadow: var(--plate-line), 0 8px 24px rgb(0 0 0 / .45); white-space: nowrap; }
+.l-verdict-text { font: var(--type-foot); color: var(--text-2); }
+.l-hello-text { display: grid; justify-items: center; width: 100%; max-width: 420px; text-align: center; }
+.l-hello-text h2 { font: var(--type-title-1); letter-spacing: var(--track-title); }
+.l-hello-text p { margin: 4px 0 18px; color: var(--text-2); text-wrap: balance; }
+.l-hello-text .l-hello-price { margin: 10px 0 0; font: var(--type-foot); }
+
+/* It arrives in the order of a hand: the players, the board, the cards, the verdict. */
+.l-scene .l-chair[data-taken] .l-chair-person { animation: l-arrive var(--lg-bouncy) backwards; animation-delay: calc(var(--seat) * 45ms * var(--slide)); }
+.l-flop > * { animation: l-deal var(--lg-snappy) backwards; animation-delay: calc(.32s * var(--slide)); }
+.l-flop > :nth-child(2) { animation-delay: calc(.38s * var(--slide)); }
+.l-flop > :nth-child(3) { animation-delay: calc(.44s * var(--slide)); }
+.l-hand { animation: l-deal var(--lg-snappy) backwards; animation-delay: calc(.54s * var(--slide)); }
+.l-verdict { animation: l-arrive var(--lg-bouncy) backwards; animation-delay: calc(.86s * var(--slide)); }
+@keyframes l-arrive { from { opacity: 0; scale: calc(1 - .3 * var(--slide)); } }
+@keyframes l-deal { from { opacity: 0; transform: translateY(calc(-26px * var(--slide))) scale(calc(1 - .1 * var(--slide))); } }
+
+/* ---- the choices ---- */
+.l-menurow-line { display: flex; justify-content: space-between; gap: 10px; }
+.l-menurow-value { display: inline-flex; align-items: center; gap: 7px; flex: none; }
+.l-menurow-value > svg { color: var(--text-3-raised); }
+
+/* ---- the coach ---- */
+.l-coach { display: flex; align-items: center; gap: 12px; padding: 14px 16px; }
+.l-coach > * { transition: opacity .25s; }
+@starting-style { .l-coach > * { opacity: 0; } }
+.l-coach-blank { min-height: 118px; }
+.l-coach-icon { align-self: start; margin-top: 1px; color: var(--text-2); }
+.l-coach-text { display: grid; flex: 1; min-width: 0; }
+.l-coach-label { font: var(--type-cap-strong); color: var(--text-2); }
+.l-coach-title { font: var(--type-headline); text-wrap: balance; }
+.l-coach-tip { margin-top: 2px; font: var(--type-sub); color: var(--text-2); text-wrap: pretty; }
+
+/* The page grows dark towards the bottom, so that what scrolls under the two bars does not disturb them. */
+.l-edge { position: absolute; z-index: 1; inset: auto 0 0; height: calc(var(--tabbar-space) + 76px); pointer-events: none; background: linear-gradient(rgb(12 14 18 / 0), rgb(12 14 18 / .82) 46%, rgb(12 14 18 / .94)); }
+
+/* ---- the button that takes a seat ----
+   Like an accessory of the tab bar: it hovers above it, and moves down beside it once the bar has shrunk. */
+.l-dock {
+  --above: calc(var(--tabbar-h) + 10px);
+  position: absolute; z-index: var(--z-header); left: max(16px, var(--safe-l)); bottom: calc(var(--tabbar-bottom) + var(--above)); width: min(calc(100% - 32px), 420px);
+  transition: translate var(--lg-snappy), width var(--lg-snappy), left var(--lg-snappy);
+}
+.l-sit-float { display: grid; place-content: center; justify-items: center; width: 100%; height: 54px; padding-inline: 20px; }
+.l-sit-label { font: var(--type-headline); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.l-sit-note { font: 500 12px/14px var(--font); color: var(--text-2); white-space: nowrap; }
+.l .k-scroller { padding-bottom: calc(var(--tabbar-space) + var(--under)); scroll-padding-bottom: calc(var(--tabbar-space) + var(--under)); }
+@media (max-width: 759px) {
+  .app:has(> .k-tabbar[data-min]) .l-dock { translate: 0 calc(var(--above) - 4px); left: calc(max(16px, var(--safe-l)) + var(--tabbar-h) + 10px); width: min(calc(100% - 42px - var(--tabbar-h)), 420px); }
+}
+@media (min-width: 453px) { .l-dock { left: calc(50% - 210px); } }
+@media (min-width: 760px) { .l-dock { --above: 0px; bottom: max(20px, var(--safe-b)); } }
+
+/* ---- the smallest phones ---- */
+@media (max-width: 500px) and (max-height: 600px) {
+  .l-welcome { --chair: 32px; --rail-w: 7px; }
+}
+@media (max-width: 359px) {
+  .l { --chair: 36px; }
+  .l-count { font-size: 36px; line-height: 36px; }
+  .l-count-stakes { margin-top: 0; }
+}
+
+/* ---- upright tablets: the text stays narrow, the bar at the top does not ---- */
+@media (min-width: 760px) {
+  .l { --chair: 50px; --rail-w: 13px; }
+  .l :is(.k-content, .k-large-title) { max-width: calc(600px + 2 * var(--gutter)); }
+  .l-scene-table { width: min(100% - var(--chair), 500px); }
+  .l-count { font-size: 60px; line-height: 60px; }
+  .l-count-word { font: var(--type-sub-strong); }
+  .l-count-stakes { font: var(--type-sub); }
+}
+
+/* ---- two columns ---- */
+@media (min-width: 900px), (min-width: 760px) and (max-height: 500px) {
+  .l :is(.k-content, .k-large-title) { max-width: calc(var(--content) + 2 * var(--gutter)); }
+  .l { --under: 0px; }
+  .l-columns { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1fr); gap: var(--s-10); align-items: start; }
+  .l-main { position: sticky; top: var(--header-space); display: grid; justify-items: center; gap: 24px; }
+  .l-main .l-sit { max-width: 420px; }
+  .l-side { display: grid; gap: var(--s-5); }
+}
+@media (min-width: 900px), (min-width: 600px) and (max-height: 500px) {
+  .l-hello { grid-template-columns: minmax(0, 1.35fr) minmax(300px, 1fr); align-items: center; gap: var(--s-10); }
+  .l-scene-table { width: min(100% - var(--chair), 600px); }
+  .l-hello-text { justify-items: start; text-align: start; }
+  .l-hello-text h2 { font: 700 44px/52px var(--font); }
+  .l-hello-text p { margin-block: 6px 24px; font: 400 20px/28px var(--font); text-wrap: pretty; }
+  .l-hello-text .k-btn[data-variant="plain"] { margin-inline-start: -12px; }
+}
+
+/* ---- a phone on its side ----
+   Safari's own bars take a good part of the height, so the drawn table gets what is left above the numbers and the
+   button. On the lowest screens that is not enough, and the column scrolls with the page. */
+@media (min-width: 600px) and (max-height: 500px) {
+  .l { --chair: 38px; --rail-w: 9px; }
+  .l-count { font-size: 38px; line-height: 38px; }
+  .l-count-word { font: var(--type-foot-strong); }
+  .l-count-stakes { font: var(--type-foot); }
+  .l-seats { gap: 27px; }
+  .l-table { width: clamp(190px, calc((100dvh - 232px) * 2.1), min(100% - var(--chair) - 4px, 400px)); }
+  .l-columns { gap: var(--s-6); }
+  .l-main { gap: 14px; }
+  .l-main .l-new h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } /* the button says it too */
+  .l-hello { gap: var(--s-6); }
+  .l-scene-table { width: min(100% - var(--chair), 400px, calc((100dvh - 190px) * 2)); }
+  .l-hello-text h2 { font: var(--type-large-title); }
+  .l-hello-text p { margin-block: 4px 16px; font: var(--type-body); }
+}
+@media (min-width: 600px) and (max-height: 359px) {
+  .l-count-stakes { display: none; }
+}
+@media (min-width: 600px) and (max-width: 759px) and (max-height: 500px) {
+  .l .k-content:has(> .l-saved) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); align-items: center; }
+  .l .k-content:has(> .l-saved) > * { grid-column: 1 / -1; }
+  .l .k-content > .l-worth { grid-area: 1 / 1; }
+  .l .k-content > .l-saved { grid-area: 1 / 2; }
+}
+@media (min-width: 600px) and (max-height: 322px) {
+  .l-main { position: static; }
+  .l-count { font-size: 28px; line-height: 28px; }
+}

@@ -1,0 +1,104 @@
+/* Cards of the progress page. Charts and lists inside them come from the kit. */
+
+.pg-cards, .pg-leaks { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.pg-card { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 16px 16px 18px; border-radius: var(--r-card); background: var(--surface); }
+
+.pg-label { font: var(--type-foot-strong); color: var(--text-2); }
+.pg-say { font: var(--type-headline); text-wrap: balance; }
+.pg-text { font: var(--type-sub); color: var(--text-2); text-wrap: pretty; }
+.pg-foot { font: var(--type-foot); color: var(--text-2); text-wrap: pretty; }
+.pg-aside { margin-inline-start: 4px; font: var(--type-foot); color: var(--text-2); }
+.pg-end { padding-inline: 16px; text-align: center; font: var(--type-foot); color: var(--text-2); text-wrap: balance; }
+
+/* The number the page is about. */
+.pg-hero { margin-block: -8px -6px; font: 700 60px/66px var(--font); letter-spacing: -.03em; }
+.pg-hero span { margin-inline-start: -4px; font: 600 24px/1 var(--font); letter-spacing: 0; color: var(--text-2); }
+.pg-figure { margin-block: -8px -6px; font: 700 34px/41px var(--font); letter-spacing: var(--track-title); }
+.pg-figure span { font: 500 15px/1 var(--font); letter-spacing: 0; color: var(--text-2); }
+.pg-say + .pg-figure { margin-top: 6px; }
+.pg-change { font: var(--type-sub); color: var(--text-2); text-wrap: pretty; }
+.pg-change b { font-weight: 600; color: var(--text); }
+.pg-change b[data-trend="better"] { color: var(--best); }
+.pg-change b[data-trend="worse"] { color: var(--mistake); }
+
+/*
+ * As in Apple's Stocks: while a finger is on the curve, the value there takes the place of the headline.
+ * At rest it would only repeat it.
+ */
+.pg-scrub { position: relative; display: grid; gap: 14px; flex: 1; align-content: space-between; }
+.pg-top { display: grid; gap: 12px; }
+.pg-scrub .ch-line-head { position: absolute; inset: 0 0 auto; opacity: 0; }
+.pg-scrub .ch-line-head > div { gap: 4px; }
+.pg-scrub .ch-line-head b { font: 700 34px/41px var(--font); letter-spacing: var(--track-title); }
+.pg-scrub:has(.pg-hero) .ch-line-head b { font-size: 44px; line-height: 58px; letter-spacing: -.03em; }
+.pg-scrub:has(.ch-crosshair) .ch-line-head { opacity: 1; }
+.pg-scrub:has(.ch-crosshair) .pg-top { opacity: 0; }
+
+/* Long amounts must not make the chart wider than its card. */
+.pg-card .ch-line { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 359px) {
+  .pg-card .ch-line-head { gap: 12px; }
+  .pg-card .ch-line-x { display: none; }
+}
+
+/* The chart takes what is left, so that the footnotes of neighbours stand on one line. */
+.pg-card > :is(.ch-line, .pg-middle, .ch-bars) { flex: 1; margin-block: 4px; }
+.pg-card > :is(.ch-line, .pg-middle) { align-content: center; }
+.pg-card > .ch-bars { align-content: start; }
+.pg-middle { display: grid; }
+.pg-middle .ch-grades { max-width: none; }
+
+/* The win rate and everything it could just as well be. */
+.pg-whiskers { position: relative; height: 44px; margin: 6px 14px 0; }
+.pg-whiskers > * { position: absolute; }
+.pg-whiskers-track { inset: 9px -14px auto; height: 8px; border-radius: 4px; background: var(--surface-2); }
+.pg-whiskers-band { top: 9px; left: var(--from); right: calc(100% - var(--to)); height: 8px; border-radius: 4px; background: var(--data-1); opacity: .45; }
+.pg-whiskers-zero { top: 3px; left: 50%; width: 2px; height: 20px; margin-left: -1px; border-radius: 1px; background: var(--text-2); }
+.pg-whiskers-dot { top: 5px; left: var(--at); width: 16px; height: 16px; margin-left: -8px; border-radius: 50%; background: var(--data-1); box-shadow: 0 0 0 2px var(--surface-solid); }
+.pg-whiskers-word { top: 26px; font: var(--type-cap); color: var(--text-2); transform: translateX(-50%); }
+.pg-whiskers-word[data-at="low"] { left: var(--from); }
+.pg-whiskers-word[data-at="zero"] { left: 50%; }
+.pg-whiskers-word[data-at="high"] { left: var(--to); }
+
+/* Leaks. */
+.pg-leak { gap: 8px; }
+.pg-cost { margin-top: -4px; font: var(--type-sub-strong); color: var(--mistake); }
+.pg-tip { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 10px; margin-block: 4px 8px; padding: 12px 14px 12px 12px; border-radius: var(--r-inner); font: var(--type-sub); background: var(--surface-2); text-wrap: pretty; }
+.pg-tip svg { color: var(--gold); }
+/* The last line of a card, and the way on from there. */
+.pg-card:has(> .pg-more:last-child) { padding-bottom: 0; }
+.pg-more { display: flex; align-items: center; justify-content: space-between; min-height: 48px; gap: 8px; margin: auto -16px 0; padding-inline: 16px; text-align: start; border-top: 1px solid var(--line); border-radius: 0 0 var(--r-card) var(--r-card); font: var(--type-sub-strong); color: var(--text); }
+.pg-more svg { flex: none; color: var(--text-3); }
+.pg-more > :first-child { margin-inline-end: auto; }
+.pg-more-value { font-weight: 400; color: var(--text-2); white-space: nowrap; }
+.pg-more:active { background: var(--surface-2); }
+@media (hover: hover) { .pg-more:hover { background: var(--surface); } }
+
+/* What the bots have noticed. */
+.pg-waiting { display: grid; place-items: center; min-height: 88px; }
+.pg-notices { display: grid; }
+.pg-notices li { display: grid; align-content: start; gap: 4px; padding-block: 12px; font: var(--type-sub); color: var(--text-2); }
+.pg-notices li + li { border-top: 1px solid var(--line); }
+.pg-notices li:first-child { padding-top: 0; }
+.pg-notice-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.pg-notice-head h4 { font: var(--type-sub-strong); color: var(--text); }
+.pg-strength { display: inline-flex; align-items: center; flex: none; gap: 3px; font: var(--type-foot); }
+.pg-strength i { width: 5px; height: 12px; border-radius: 2px; background: var(--surface-2); }
+.pg-strength i:nth-of-type(3) { margin-inline-end: 4px; }
+.pg-strength:is([data-level="1"], [data-level="2"], [data-level="3"]) i:first-of-type,
+.pg-strength:is([data-level="2"], [data-level="3"]) i:nth-of-type(2),
+.pg-strength[data-level="3"] i:nth-of-type(3) { background: var(--gold); }
+
+@media (min-width: 760px) {
+  .pg-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .pg-leaks { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+  .pg-card { padding: 20px 20px 22px; }
+  .pg-more { margin-inline: -20px; padding-inline: 20px; }
+  .pg-whole { grid-column: 1 / -1; }
+  /* Two columns inside one card stand below those of two cards: 20 + 16 + 20. */
+  .pg-rate { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; gap: 12px 56px; }
+  .pg-rate .pg-foot { grid-column: 1 / -1; }
+  .pg-stats .ch-bars-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 56px; }
+  .pg-notices { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 56px; }
+  .pg-notices li:nth-child(2) { padding-top: 0; border-top: 0; }
+}

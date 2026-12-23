@@ -1,0 +1,322 @@
+/** Broken rules, and decisions that are close or unusual but fine. */
+import type { OptionFacts } from '@/brain/types';
+import { CLEAR, equityWhenCalled, getsEnoughFolds, getsSomeFolds, isBlurred, isRiver, priceIsGood } from '../conditions';
+import { findKind, highestEv, LIVE, ofClass, optionClass, played } from '../facts';
+import { gapTolerance, IN_MIX } from '../grade';
+import { average, byLevel, doing, folds, foldsGot, hand, here, isVisible, playing, rivalName, sizeOf, winsWhenCalled } from '../phrases';
+import { isPlausible } from '../price';
+import type { Spot } from '../spot';
+import type { ActionClass } from '../types';
+import { capital, percent } from '../words';
+import type { Template } from './template';
+
+/** From here on an option is a real half of the mix. */
+const HALF = 0.35;
+
+const CLASSES: readonly ActionClass[] = ['fold', 'passive', 'aggressive'];
+
+/** The two halves of a real mix, the hero's first. */
+interface Halves {
+  readonly mine: string;
+  readonly its: string;
+  readonly shares: string;
+  readonly isSize: boolean;
+  /** In cents, between the values of the two. */
+  readonly gap: number;
+}
+
+/** Two kinds of play, or two sizes of one, that balanced play uses at least 35% each and that are worth the same. */
+function mixedHalves(s: Spot): Halves | null {
+  if (s.mode === 'correct') return null;
+  const { options } = s.facts;
+  const isEqual = (o: OptionFacts): boolean => Math.abs(o.ev - s.me.ev) <= gapTolerance(s.facts, s.me, o) * s.facts.bb;
+  const halves = (mine: string, myShare: number, its: string, itsShare: number, other: OptionFacts, isSize: boolean): Halves => ({
+    mine,
+    its,
+    isSize,
+    shares: `${mine} ${percent(myShare)} of the time and ${its} ${percent(itsShare)}`,
+    gap: Math.abs(other.ev - s.me.ev),
+  });
+
+  for (const kind of CLASSES) {
+    const top = kind !== s.did && s.hand[kind] >= HALF && s.hand[s.did] >= HALF ? highestEv(played(ofClass(options, kind))) : undefined;
+    if (top && isEqual(top)) return halves(playing(s, s.did), s.hand[s.did], playing(s, kind), s.hand[kind], top, false);
+  }
+
+  const size = ofClass(options, s.did).find((o) => o !== s.me && o.freq >= HALF && s.me.freq >= HALF && isEqual(o));
+  return size ? halves(doing(s, s.me), s.me.freq, doing(s, size), size.freq, size, true) : null;
+}
+
+const mostFrequent = (options: readonly OptionFacts[]): OptionFacts | null =>
+  options.reduce<OptionFacts | null>((top, o) => (top === null || o.freq > top.freq ? o : top), null);
+
+/** One kind of play, with its size where balanced play has a favourite one. */
+function named(s: Spot, kind: ActionClass): string {
+  const top = mostFrequent(ofClass(s.facts.options, kind));
+  return top && top.freq >= 0.7 * s.hand[kind] ? doing(s, top) : playing(s, kind);
+}
+
+/** The kinds of play this hand can take, the most frequent first. */
+const byShare = (s: Spot): readonly ActionClass[] => [...CLASSES].sort((a, b) => s.hand[b] - s.hand[a]);
+
+/** What balanced play does instead of the hero's kind of play. */
+const usualPlay = (s: Spot): string => named(s, byShare(s).find((kind) => kind !== s.did) ?? s.did);
+
+const hasTwoChoices = (s: Spot): boolean => s.hand[byShare(s)[1]] >= HALF;
+
+/** What balanced play mostly does here: one thing, or two where it has no clear favourite. */
+function itsChoice(s: Spot): string {
+  const [first, second] = byShare(s);
+  return hasTwoChoices(s) ? `${named(s, first)} or ${named(s, second)}` : named(s, first);
+}
+
+/** Size balanced play mostly takes for this kind of action, other than the hero's. */
+const usualSize = (s: Spot): OptionFacts | null =>
+  mostFrequent(ofClass(s.facts.options, s.did).filter((o) => o !== s.me));
+
+/** Balanced play almost never does this, although it is worth the same. */
+const isUnusual = (s: Spot): boolean =>
+  s.verdict.edge && s.hand[s.did] < LIVE && s.me.ev - s.best.ev <= s.tolerance;
+
+/** The close call is whether to play the hand at all, not how. */
+const isAboutPlaying = (s: Spot): boolean => (s.did === 'fold') !== (optionClass(s.best) === 'fold');
+
+/** Why another play or size than the usual one is fine, for the end of a sentence. */
+const whyFine = (s: Spot, gap: number, compared = 'the two'): string =>
+  isBlurred(s, gap) ? `${compared} are too close to matter` : 'the difference is too small to matter';
+
+/** The same after a sentence with the choice of balanced play in it. */
+const whyUnusualIsFine = (s: Spot): string => whyFine(s, s.behindBest, hasTwoChoices(s) ? 'all three' : 'the two');
+
+/** Why a raise is even better than a call, for the second half of a sentence. */
+function whyRaise(s: Spot): string {
+  if (equityWhenCalled(s) >= 0.55) return `you win ${winsWhenCalled(s)} even when called`;
+  if (getsEnoughFolds(s) && getsSomeFolds(s)) {
+    return `${folds(s)} ${foldsGot(s)} of the time and you win ${winsWhenCalled(s)} when called`;
+  }
+  return `it is worth about ${average(s, s.best.ev - (findKind(s.facts, 'call')?.ev ?? 0))} more than a call`;
+}
+
+/** The best option is not better than what the hero did, as far as anybody can tell. */
+const isLevel = (s: Spot): boolean => !isVisible(s, s.behindBest) || (s.behindBest <= s.tolerance && !isBlurred(s));
+
+export const RULES: readonly Template[] = [
+  {
+    id: 'FREE_FOLD',
+    play: null,
+    fixes: ['fold'],
+    praises: false,
+    when: (s) => !s.facing && s.did === 'fold',
+    headline: () => 'Checking was free',
+    body: (s) =>
+      isVisible(s, s.verdict.loss)
+        ? [
+            `There was nothing to call, so staying in costs nothing. Folding threw away a hand worth about ${average(s, s.verdict.loss)}.`,
+            `Never fold when you can check. This hand was still worth about ${average(s, s.verdict.loss)}, and staying in was free.`,
+          ]
+        : [
+            'There was nothing to call, so a check costs nothing. Never fold when you can check.',
+            'Never fold when you can check. Staying in was free, and the next card can always help.',
+          ],
+    terms: ['ev'],
+    topics: ['options'],
+  },
+  {
+    id: 'FOLD_NUTS',
+    play: null,
+    fixes: ['fold'],
+    praises: false,
+    when: (s) => isRiver(s) && s.facing && s.did === 'fold' && s.had >= 0.995,
+    headline: () => 'Never fold the best hand',
+    body: (s) => {
+      const isSure = s.had > 1 - 1e-6;
+      const cost = `folding gave up about ${average(s, s.verdict.loss)}`;
+      return [
+        `${isSure ? 'Nothing' : 'Hardly anything'} ${s.solo ? rivalName(s) : 'anyone'} can have here beats you. ${capital(cost)}.`,
+        `${isSure ? 'You held the winning hand every time in this spot' : `You win ${percent(s.had)} of the time here`}. Any call or raise makes money; ${cost}.`,
+      ];
+    },
+    terms: ['ev'],
+    topics: ['price', 'options'],
+  },
+  {
+    // The raise that was best is only half of the lesson where a call was right already.
+    id: 'FOLD_STRONG',
+    play: 'aggressive',
+    fixes: ['fold'],
+    praises: false,
+    when: (s) => s.facts.spot !== 'open' && priceIsGood(s),
+    headline: () => 'Too good to fold: raise',
+    body: (s) => {
+      const [had, need] = [s.had, s.need].map(percent);
+      const loss = average(s, s.verdict.loss);
+      const better = doing(s, s.best);
+      return [
+        `Folding was the mistake: you had ${had} when ${need} was enough, and gave up about ${loss}. ${capital(better)} is best: ${whyRaise(s)}.`,
+        `You needed only ${need} and had ${had}, so folding gave up about ${loss}. Calling was already right, and ${better} is even better: ${whyRaise(s)}.`,
+      ];
+    },
+    terms: ['pot-odds', 'equity'],
+    topics: ['price', 'folds'],
+  },
+  {
+    id: 'MIXED',
+    play: null,
+    fixes: [],
+    praises: true,
+    when: (s) => mixedHalves(s) !== null,
+    headline: (s) => (mixedHalves(s)?.isSize ? 'Both sizes are fine' : 'Both plays are fine'),
+    body: (s) => {
+      const mix = mixedHalves(s);
+      if (!mix) return [];
+      const both = `${mix.mine} and ${mix.its}`;
+      const isOnTheLine = Math.abs(s.likes - s.need) <= CLEAR && isPlausible(s.likes, s.had);
+      const isCallOrFold = both.includes('folding') && both.includes('calling') && isOnTheLine;
+      const line = `Right on the line: you needed ${percent(s.need)} and this hand plays like ${percent(s.likes)}.`;
+      if (isBlurred(s, mix.gap)) {
+        return byLevel(s, {
+          beginner: [`${capital(both)} are both fine with this hand. The two are too close to matter.`],
+          standard: [`The solver mixes here, ${mix.shares}. The two are too close to matter.`],
+        });
+      }
+      return byLevel(s, {
+        beginner: [
+          isCallOrFold ? `${line} Calling and folding are worth the same.` : `${capital(both)} are worth the same with this hand.`,
+          `Too close to matter: ${both} earn the same on average.`,
+        ],
+        standard: [
+          isCallOrFold
+            ? `${line} The solver mixes: ${mix.shares}.`
+            : `The solver mixes here, ${mix.shares}, and both are worth the same.`,
+          `Too close to matter: the solver is ${mix.shares}. Neither gives anything away.`,
+        ],
+      });
+    },
+    terms: ['mixed-strategy'],
+    topics: ['price', 'options'],
+  },
+  {
+    id: 'PART_OF_MIX',
+    play: null,
+    fixes: [],
+    praises: true,
+    when: (s) =>
+      s.mode === 'praise' &&
+      s.verdict.grade !== 'best' &&
+      s.me.freq >= IN_MIX &&
+      // A play that looks better on paper but is chosen less often is no advice.
+      s.best.freq >= s.me.freq &&
+      s.behindBest > s.tolerance &&
+      isVisible(s, s.behindBest),
+    headline: () => 'Fine, but not the top play',
+    body: (s) => {
+      const more = `${doing(s, s.best)} earns about ${average(s, s.behindBest)} more`;
+      return byLevel(s, {
+        beginner: [
+          `This is fine now and then. ${capital(more)}, so make that your normal play.`,
+          `Not a mistake, but ${more} on average.`,
+        ],
+        standard: [
+          `The solver does this ${percent(s.me.freq)} of the time with this hand, so it is no mistake. ${capital(more)}.`,
+          `Part of the mix: the solver is ${doing(s, s.me)} ${percent(s.me.freq)} of the time. ${capital(more)}, so lean towards that.`,
+        ],
+      });
+    },
+    terms: ['mixed-strategy', 'ev'],
+    topics: ['options'],
+  },
+  {
+    id: 'OPEN_EDGE',
+    play: null,
+    fixes: [],
+    praises: true,
+    when: (s) => s.facts.spot === 'open' && isUnusual(s) && isAboutPlaying(s),
+    headline: () => 'Right on the edge',
+    body: (s) => {
+      const seat = `${hand(s)} ${here(s)}`;
+      return byLevel(s, {
+        beginner: [
+          `The usual play with ${seat} is ${itsChoice(s)}, but ${whyUnusualIsFine(s)}.`,
+          `This hand sits on the border. ${capital(itsChoice(s))} is the normal play, but ${whyUnusualIsFine(s)}.`,
+        ],
+        standard: [
+          `The solver prefers ${itsChoice(s)} with ${seat}, but ${whyUnusualIsFine(s)}.`,
+          `This hand sits on the border of the range. The solver leans towards ${itsChoice(s)}, but ${whyUnusualIsFine(s)}.`,
+        ],
+      });
+    },
+    terms: ['range'],
+    topics: ['options'],
+  },
+  {
+    id: 'EDGE',
+    play: null,
+    fixes: [],
+    praises: true,
+    when: isUnusual,
+    headline: () => 'Unusual, but fine',
+    body: (s) =>
+      byLevel(s, {
+        beginner: [
+          `The normal choice here is ${itsChoice(s)}, but ${whyUnusualIsFine(s)}.`,
+          `Most of the time ${itsChoice(s)} is the choice here. This time ${whyUnusualIsFine(s)}.`,
+        ],
+        standard: [
+          `The solver almost never does this: its choice is ${itsChoice(s)}. Still, ${whyUnusualIsFine(s)}.`,
+          `The solver prefers ${itsChoice(s)} with this hand, but ${whyUnusualIsFine(s)}.`,
+        ],
+      }),
+    terms: ['ev'],
+    topics: ['options'],
+  },
+  {
+    id: 'SIZE_EDGE',
+    play: null,
+    fixes: [],
+    praises: true,
+    // Where balanced play mostly checks, it takes more than another size to make the bet the right idea.
+    when: (s) => s.verdict.edge && s.did === 'aggressive' && s.hand.aggressive >= HALF && usualSize(s) !== null,
+    headline: () => 'Right idea, unusual size',
+    body: (s) => {
+      const usual = usualSize(s) ?? s.best;
+      const [size, gap] = [sizeOf(s, usual), Math.max(0, usual.ev - s.me.ev)];
+      return [
+        `The more common size is ${size}, but ${whyFine(s, gap)}.`,
+        `The usual size here is ${size}. ${isBlurred(s, gap) ? 'Yours looks a little weaker, but the two are too close to matter' : 'Yours is worth about the same'}.`,
+      ];
+    },
+    terms: ['ev'],
+    topics: ['options'],
+  },
+  {
+    id: 'RARE_BUT_FINE',
+    play: null,
+    fixes: [],
+    praises: true,
+    when: (s) =>
+      s.mode === 'praise' && s.verdict.grade !== 'best' && s.hand[s.did] < HALF && s.hand[s.did] >= LIVE,
+    headline: () => 'Less common, still fine',
+    body: (s) => {
+      const usual = usualPlay(s);
+      const share = percent(s.hand[s.did]);
+      if (!isLevel(s)) {
+        return byLevel(s, {
+          beginner: [`${capital(usual)} is the more common play here, but now and then this one is fine too.`],
+          standard: [`This is part of the mix: the solver does it ${share} of the time with this hand and prefers ${usual}.`],
+        });
+      }
+      return byLevel(s, {
+        beginner: [
+          `The usual play is ${usual}, but this one gives nothing away.`,
+          `${capital(usual)} is the more common choice here. Doing this now and then costs nothing.`,
+        ],
+        standard: [
+          `The solver does this ${share} of the time with this hand, and it costs nothing.`,
+          `The solver usually prefers ${usual} and does this ${share} of the time. Both are worth about the same.`,
+        ],
+      });
+    },
+    terms: ['mixed-strategy'],
+    topics: ['options'],
+  },
+];

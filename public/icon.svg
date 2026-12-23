@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- Source of the PNG icons next to it: a spade cut from glass, on emerald felt. Drawn to the edge, without
+       rounded corners, because iOS and Android cut their own. The maskable icon has the spade at 84%. -->
+  <defs>
+    <linearGradient id="felt" x2="0" y2="1">
+      <stop offset="0" stop-color="#147556"/>
+      <stop offset=".55" stop-color="#0A4937"/>
+      <stop offset="1" stop-color="#04241B"/>
+    </linearGradient>
+    <radialGradient id="lamp" cx=".5" cy="-.05" r=".8">
+      <stop offset="0" stop-color="#8CFFD6" stop-opacity=".34"/>
+      <stop offset="1" stop-color="#8CFFD6" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="lit" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFF"/>
+      <stop offset="1" stop-color="#E2FBF0"/>
+    </linearGradient>
+    <linearGradient id="shade" x2="0" y2="1">
+      <stop offset="0" stop-color="#C4F2E0"/>
+      <stop offset="1" stop-color="#6CC8A6"/>
+    </linearGradient>
+    <linearGradient id="edge" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFF" stop-opacity=".9"/>
+      <stop offset=".5" stop-color="#FFF" stop-opacity=".1"/>
+      <stop offset="1" stop-color="#FFF" stop-opacity=".7"/>
+    </linearGradient>
+    <path id="spade" d="M50 5C57 24 92 41 92 63c0 13-9 21-20 21-7 0-13-3-17-8 1 9 4 15 10 19H35c6-4 9-10 10-19-4 5-10 8-17 8C17 84 8 76 8 63 8 41 43 24 50 5Z"/>
+    <clipPath id="right"><path d="M50 0h50v100H50z"/></clipPath>
+    <clipPath id="cut"><use href="#spade"/></clipPath>
+    <filter id="soft" x="-.5" y="-.5" width="2" height="2"><feGaussianBlur stdDeviation="3.6"/></filter>
+  </defs>
+  <path fill="url(#felt)" d="M0 0h1024v1024H0z"/>
+  <path fill="url(#lamp)" d="M0 0h1024v1024H0z"/>
+  <g transform="translate(512 498) scale(7.3) translate(-50 -50)">
+    <use href="#spade" fill="#00150D" fill-opacity=".55" filter="url(#soft)" transform="translate(0 5)"/>
+    <use href="#spade" fill="url(#lit)"/>
+    <g clip-path="url(#right)">
+      <use href="#spade" fill="url(#shade)"/>
+      <use href="#spade" fill="none" stroke="url(#edge)" stroke-width="1.6" clip-path="url(#cut)"/>
+    </g>
+  </g>
+</svg>

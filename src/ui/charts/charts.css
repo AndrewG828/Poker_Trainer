@@ -1,0 +1,136 @@
+/* ===== charts.css : marks and labels. Text never wears a series colour, a mark beside it does. ===== */
+@layer charts {
+
+.ch-gridline { stroke: var(--grid-line); stroke-width: 1; }
+.ch-gridline[data-zero] { stroke: var(--axis-line); }
+.ch-tick { fill: var(--text-2); font: 500 11px/13px var(--font); font-variant-numeric: tabular-nums; }
+.ch-crosshair { stroke: var(--text); stroke-opacity: .5; stroke-width: 1; }
+.ch-dot { stroke: var(--surface-solid); stroke-width: 2; }
+.ch-line-path { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ch-line-path[data-dotted] { stroke-dasharray: .1 5; stroke-width: 2.4; }
+.ch-line-draw { animation: ch-reveal calc(.7s * var(--slide)) var(--ease-move) backwards; }
+@keyframes ch-reveal { from { clip-path: inset(-10px 100% -10px 0); } to { clip-path: inset(-10px 0 -10px 0); } }
+
+/* ---- legend ---- */
+.ch-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font: var(--type-foot); color: var(--text-2); }
+.ch-legend li { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.ch-legend i { flex: none; width: 10px; height: 10px; border-radius: 3px; }
+.ch-legend i[data-outline] { box-shadow: 0 0 0 1px var(--allin-line); }
+.ch-legend b { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+.ch-legend em { padding: 0 6px; border-radius: 6px; font: 600 11px/16px var(--font); color: var(--on-primary); background: var(--primary); }
+.ch-legend i.ch-key-line, .ch-line-key i { width: 16px; height: 0; border-radius: 0; border-top: 2px solid var(--c); }
+.ch-legend i.ch-key-line[data-dotted], .ch-line-key i[data-dotted] { border-top: 3px dotted var(--c); }
+
+/* ---- range grid ---- */
+/* Never higher than what can be seen of it at once. That counts on a phone on its side. */
+.ch-range { position: relative; width: 100%; max-width: max(288px, calc(100dvh - var(--header-space) - 12px)); margin-inline: auto; touch-action: pan-y; cursor: crosshair; border-radius: 6px; -webkit-user-select: none; user-select: none; }
+.ch-range:focus-visible { outline-offset: 5px; }
+.ch-range-box { position: relative; width: 100%; aspect-ratio: 1; }
+.ch-range canvas { position: absolute; font-family: var(--font); }
+.ch-range-all { inset: 0; width: 100%; height: 100%; }
+.ch-range-hero { position: absolute; border-radius: 4px; pointer-events: none; box-shadow: 0 0 0 1.5px #FFF, 0 0 0 3.5px rgb(0 0 0 / .55); }
+.ch-range-pick { z-index: 3; border-radius: 6px; pointer-events: none; background: var(--surface-solid); box-shadow: 0 0 0 2px #FFF, 0 3px 12px 2px rgb(0 0 0 / .55); }
+.ch-loupe { position: absolute; z-index: 2; /* under the picked cell, which its shadow would darken */ padding: 10px 12px; border-radius: 16px; pointer-events: none; background: #2B313C; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .12), 0 10px 30px rgb(0 0 0 / .5); }
+.ch-loupe::after { content: ""; position: absolute; left: var(--tip); bottom: -5px; width: 12px; height: 12px; margin-left: -6px; border-radius: 0 0 3px 0; background: #2B313C; rotate: 45deg; box-shadow: inset -1px -1px 0 rgb(255 255 255 / .12); }
+.ch-loupe[data-side]::after { left: auto; bottom: auto; top: var(--tip); margin: -6px 0 0; }
+.ch-loupe[data-side="left"]::after { right: -5px; rotate: -45deg; }
+.ch-loupe[data-side="right"]::after { left: -5px; rotate: 135deg; }
+.ch-readout { display: grid; gap: 3px; font: var(--type-foot); }
+.ch-readout-head { white-space: nowrap; display: flex; align-items: baseline; justify-content: space-between; gap: 10px; color: var(--text-2); }
+.ch-readout-head strong { font: 700 17px/22px var(--font); color: var(--text); }
+.ch-readout-row { display: flex; align-items: center; gap: 7px; color: var(--text); }
+.ch-readout-row span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch-readout-row i { flex: none; width: 10px; height: 10px; border-radius: 3px; }
+.ch-readout-row b { margin-inline-start: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* ---- mix of actions ---- */
+.ch-mix { display: grid; gap: 10px; }
+.ch-mix-bar { display: flex; gap: 2px; height: 28px; }
+.ch-mix-bar[data-size="sm"] { height: 8px; }
+.ch-mix-part { container-type: inline-size; display: grid; place-items: center; flex: 0 1 0; min-width: 3px; overflow: hidden; border-radius: 2px; font: 700 13px/28px var(--font); font-variant-numeric: tabular-nums; }
+.ch-mix-part:first-child { border-start-start-radius: 8px; border-end-start-radius: 8px; }
+.ch-mix-part:last-child { border-start-end-radius: 8px; border-end-end-radius: 8px; }
+.ch-mix-bar[data-size="sm"] .ch-mix-part:first-child { border-start-start-radius: 4px; border-end-start-radius: 4px; }
+.ch-mix-bar[data-size="sm"] .ch-mix-part:last-child { border-start-end-radius: 4px; border-end-end-radius: 4px; }
+.ch-mix-part[data-outline] { box-shadow: inset 0 0 0 1px var(--allin-line); }
+.ch-mix-part[data-chosen] { min-width: 6px; z-index: 1; outline: 2px solid #FFF; outline-offset: 1.5px; }
+.ch-mix-part b { font-weight: inherit; }
+@container (max-width: 39px) { .ch-mix-part b { display: none; } }
+
+/* ---- price ---- */
+.ch-price { display: grid; gap: 8px; --c: var(--mistake); }
+.ch-price[data-enough="true"] { --c: var(--best); }
+.ch-price-words { display: flex; justify-content: space-between; gap: 12px; font: var(--type-sub); color: var(--text-2); }
+.ch-price-words span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.ch-price-words b { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+.ch-price-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
+.ch-price-tick { width: 3px; height: 14px; border-radius: 2px; background: #FFF; }
+.ch-price-track { container-type: inline-size; position: relative; height: 10px; margin-block: 5px; border-radius: 5px; background: var(--surface-3); }
+.ch-price-fill { position: absolute; inset: 0; border-radius: 5px; overflow: hidden; }
+/* 0 % and 100 % lie half a dot inside the track, or the dot would hang over its ends. All marks share this scale. */
+.ch-price-fill::before { content: ""; position: absolute; inset: 0; background: var(--c); opacity: .55; translate: calc(-100% + 8px + (100% - 16px) * var(--v)) 0; animation: ch-fill calc(.7s * var(--slide)) var(--ease-move) backwards; }
+.ch-price-need { position: absolute; top: -6px; bottom: -6px; left: calc(8px + (100% - 16px) * var(--need)); width: 3px; margin-left: -1.5px; border-radius: 2px; background: #FFF; box-shadow: 0 0 0 1.5px var(--surface-solid); }
+/* Without a width of its own, or it would reach out of the card and let the page scroll sideways. */
+.ch-price-run { position: absolute; inset: 0 auto 0 0; width: 0; translate: calc(8px + (100cqw - 16px) * var(--v)) 0; animation: ch-run calc(.7s * var(--slide)) var(--ease-move) backwards; }
+.ch-price-marker { position: absolute; top: -3px; left: -8px; width: 16px; height: 16px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 2.5px var(--surface-solid); }
+.ch-price-ghost, .ch-price-ghost-key { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--c); background: var(--surface-solid); }
+.ch-price-ghost { position: absolute; top: 0; left: calc(8px + (100% - 16px) * var(--ghost)); margin-left: -5px; box-shadow: 0 0 0 2px var(--surface-solid); }
+.ch-price-ghost-key { flex: none; }
+.ch-price-note { display: flex; align-items: center; gap: 6px; font: var(--type-foot); color: var(--text-2); }
+@keyframes ch-grow { from { scale: 0 1; } }
+@keyframes ch-fill { from { translate: -100% 0; } }
+@keyframes ch-run { from { translate: 0 0; } }
+
+/* ---- bar list ---- */
+.ch-bars { display: grid; gap: 14px; }
+.ch-bars-list { display: grid; gap: 16px; }
+.ch-bars-list li { display: grid; gap: 7px; }
+.ch-bars-head { display: flex; align-items: center; gap: 8px; font: var(--type-sub); }
+.ch-bars-label { min-width: 0; margin-inline-end: auto; }
+.ch-bars-values { white-space: nowrap; }
+.ch-bars-values b { font-weight: 600; }
+.ch-bars-track { position: relative; height: 8px; border-radius: 4px; background: var(--surface-2); }
+.ch-bars-fill { position: absolute; inset: 0 auto 0 0; width: calc(100% * var(--v)); min-width: 3px; border-radius: 4px; background: var(--data-1); transform-origin: 0 50%; animation: ch-grow calc(.6s * var(--slide)) var(--ease-move) backwards; }
+.ch-bars-target { position: absolute; top: -4px; bottom: -4px; left: calc(100% * var(--t)); width: 3px; margin-left: -1.5px; border-radius: 2px; background: var(--data-2); box-shadow: 0 0 0 2px var(--surface-solid); }
+.ch-legend i.ch-bars-tickkey { width: 3px; height: 14px; border-radius: 2px; background: var(--data-2); }
+.ch-bars-note { font: var(--type-foot); color: var(--text-2); text-wrap: pretty; }
+
+/* ---- ring ---- */
+.ch-ring { position: relative; flex: none; }
+.ch-ring-center { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; font-weight: 600; line-height: 1.1; letter-spacing: var(--track-title); }
+.ch-ring-center span { font: var(--type-foot); letter-spacing: 0; color: var(--text-2); }
+.ch-grades { display: grid; grid-template-columns: 18px minmax(max-content, 1fr) repeat(2, max-content); gap: 7px; font: var(--type-sub); }
+.ch-grades li { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; white-space: nowrap; }
+.ch-grades li > :nth-child(n+3) { text-align: end; }
+.ch-grades b { font-weight: 600; }
+.ch-decisions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 16px; }
+.ch-decisions > .ch-grades { flex: 1 1 auto; max-width: 320px; }
+@media (min-width: 420px) { .ch-decisions { gap: 24px; } }
+
+/* ---- line chart ---- */
+.ch-line { display: grid; gap: 8px; }
+.ch-line-head { display: flex; gap: 20px; }
+.ch-line-head > div { display: grid; }
+.ch-line-key { display: inline-flex; align-items: center; gap: 6px; font: var(--type-foot); color: var(--text-2); white-space: nowrap; }
+.ch-line-key i { flex: none; }
+.ch-line-head b { font: 600 20px/25px var(--font-num); }
+.ch-line-x { margin-inline-start: auto; align-self: start; font: var(--type-foot); color: var(--text-2); white-space: nowrap; }
+.ch-line-plot { position: relative; touch-action: pan-y; cursor: crosshair; border-radius: 6px; }
+.ch-line-plot svg { position: absolute; inset: 0; overflow: visible; }
+
+/* ---- win chance ---- */
+.ch-win { display: grid; gap: 8px; }
+.ch-win-plot { position: relative; }
+.ch-win-plot svg { position: absolute; inset: 0; overflow: visible; }
+.ch-win-streets { display: grid; grid-template-columns: 38px; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); text-align: center; }
+.ch-win-streets li { display: grid; justify-items: center; align-content: end; }
+.ch-win-keys { align-items: center; }
+.ch-win-streets .ch-win-keys { justify-items: start; }
+.ch-win-keys i { width: 16px; height: 0; border-top: 2px solid var(--data-1); margin-block: 10px; }
+.ch-win-keys i + i { border-top: 3px dotted var(--data-2); margin-block: 8px 7px; }
+.ch-win-cards { height: 25px; margin-bottom: 5px; }
+.ch-win-name { font: var(--type-foot); color: var(--text-2); }
+.ch-win-streets b { font: 600 17px/22px var(--font-num); }
+.ch-win-real { font-size: 13px; line-height: 18px; color: var(--text-2); }
+
+}

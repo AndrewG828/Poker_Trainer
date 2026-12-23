@@ -1,0 +1,73 @@
+import type { DecisionSummary, HandSummary } from '@/coach/types';
+import { listed, percent } from '@/coach/words';
+import { formatAmount, formatAmountWithUnit } from '@/poker/format';
+import { useStore } from '@/store/createStore';
+import { FULL_HANDS } from '@/store/history';
+import { settings } from '@/store/settings';
+import { CardRow } from '@/ui/cards';
+import { GRADE_WORDS, GradeGlyph, Row, Section, StatTile } from '@/ui/kit';
+import { ending, hasCost, highFirst, seatName, STREET_NAMES } from './reading';
+
+interface RememberedProps {
+  readonly hand: HandSummary;
+  /** False when the full hand should still be here but could not be read. */
+  readonly isOld: boolean;
+}
+
+/** A hand of which only the summary is left. */
+export function Remembered({ hand, isOld }: RememberedProps) {
+  const units = useStore(settings, (s) => s.units);
+  const money = { units, bb: hand.bb };
+  const unit = units === 'bb' ? 'bb' : undefined;
+  return (
+    <div className="hr-remembered">
+      <div className="hr-cards">
+        <CardRow cards={highFirst(hand.hole)} width={64} gap={6} label="Your cards" />
+        {hand.board.length > 0 && <CardRow cards={hand.board} width={44} gap={5} label="Board" />}
+        <p>
+          {seatName(hand.position)}, {hand.players} players. {ending(hand)}.
+        </p>
+        <p className="hr-facts">
+          {isOld
+            ? `Too old for a replay: every action is kept only for your newest ${FULL_HANDS.toLocaleString('en-US')} hands.`
+            : 'The course of this hand could not be read. Its summary is all that is left.'}
+        </p>
+      </div>
+      <div className="hr-tiles">
+        <StatTile label="Result" value={formatAmount(hand.net, money, { sign: true })} unit={unit} />
+        <StatTile label="Given up" value={formatAmount(hand.lossBb * hand.bb, money)} unit={unit} detail={hasCost(hand.lossBb) ? undefined : 'Nothing to improve'} />
+      </div>
+      {hand.decisions.length > 0 && (
+        <Section title="Your decisions">
+          {hand.decisions.map((d, i) => (
+            <Row
+              key={i}
+              leading={<GradeGlyph grade={d.grade} size={28} />}
+              title={`${STREET_NAMES[d.street]}: ${played(d)}`}
+              subtitle={`${GRADE_WORDS[d.grade]}. ${balanced(d)}`}
+              value={hasCost(d.lossBb) ? formatAmountWithUnit(-d.lossBb * hand.bb, money) : undefined}
+            />
+          ))}
+        </Section>
+      )}
+    </div>
+  );
+}
+
+/** What the three kinds of action are called where nobody has bet, and where somebody has. */
+function names({ street, spot, position }: DecisionSummary): Readonly<Record<DecisionSummary['did'], string>> {
+  const isFree = spot === 'first-to-act' || spot === 'checked-to' || (spot === 'vs-limp' && position === 'BB');
+  return { fold: 'fold', passive: isFree ? 'check' : 'call', aggressive: isFree && street > 0 ? 'bet' : 'raise' };
+}
+
+const played = (d: DecisionSummary): string => names(d)[d.did];
+
+/** "Balanced play: fold 62% and raise 38%" */
+function balanced(d: DecisionSummary): string {
+  const words = names(d);
+  const parts = (['fold', 'passive', 'aggressive'] as const)
+    .filter((kind) => d.gto[kind] >= 0.005)
+    .sort((a, b) => d.gto[b] - d.gto[a])
+    .map((kind) => `${words[kind]} ${percent(d.gto[kind])}`);
+  return `Balanced play: ${listed(parts)}`;
+}

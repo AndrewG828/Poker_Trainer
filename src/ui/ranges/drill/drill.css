@@ -1,0 +1,133 @@
+/* ===== drill.css : one question after the other. Class prefix r-, like everything on this screen. ===== */
+
+/* Everything fits on the screen, and the table takes what is left. On a phone that is the room between the header and
+   the tab bar, which takes the last --under px. The words have --told px, just enough for the longest verdict: only
+   then nothing moves when the question gives way to it. */
+.r-screen:has(.r-drill) .k-scroller { padding-bottom: var(--under); }
+.r-screen:has(.r-drill) { --under: calc(var(--tabbar-space) - 14px); --told: 157px; --above: calc(var(--header-space) + 6px); }
+.r-drill {
+  display: grid; grid-template: "tools" auto "scene" minmax(150px, 1fr) "told" minmax(var(--told), auto) "dock" auto / minmax(0, 1fr); gap: 8px;
+  height: calc(100dvh - var(--above) - var(--under));
+}
+.r-drill > .k-empty { align-self: start; } /* the space for the table would pull its lines apart */
+.r-drill > .r-tools { grid-area: tools; align-self: start; flex-wrap: nowrap; align-items: center; justify-content: space-between; }
+.r-score { display: flex; gap: 14px; font: var(--type-sub); color: var(--text-2); white-space: nowrap; }
+.r-score span { display: inline-flex; align-items: center; gap: 4px; }
+.r-score b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.r-score svg { width: 16px; height: 16px; }
+
+/* ---- the table. --u is its scale, 1 at the size it was drawn for. ---- */
+.r-scene { grid-area: scene; position: relative; min-height: 0; }
+.r-scene-room { position: absolute; inset: 0; line-height: 1; white-space: nowrap; }
+.r-rail { position: absolute; inset: calc(20px * var(--u)) calc(14px * var(--u)) calc(24px * var(--u)); padding: calc(7px * var(--u)); border-radius: 999px; background: var(--rail); box-shadow: var(--rail-shadow); }
+.r-felt { position: relative; height: 100%; border-radius: inherit; background: var(--felt); box-shadow: var(--felt-shadow), 0 0 0 1px rgb(0 0 0 / .55), 0 1px 0 1px rgb(255 255 255 / .07); }
+.r-felt::after { content: ""; position: absolute; inset: calc(16px * var(--u)); border-radius: inherit; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .05); }
+
+.r-pot { position: absolute; left: 50%; top: 41%; translate: -50% -50%; font-size: max(11px, 13px * var(--u)); color: rgb(255 255 255 / .8); }
+.r-pot b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.r-chair { position: absolute; translate: -50% -50%; }
+.r-chair[data-out] { opacity: .42; }
+.r-plate {
+  position: relative; display: grid; align-content: center; justify-items: center; gap: calc(3px * var(--u)); min-width: calc(54px * var(--u)); height: calc(36px * var(--u)); padding-inline: calc(8px * var(--u));
+  border-radius: calc(11px * var(--u)); background: rgb(15 18 24 / .95); box-shadow: var(--plate-line);
+}
+.r-plate b { font-size: max(11px, 13px * var(--u)); font-weight: 700; }
+.r-plate small { font-size: max(11px, 11.5px * var(--u)); font-weight: 600; color: color-mix(in srgb, var(--c) 86%, #FFF); }
+.r-chair[data-out] small { color: var(--text-2); }
+
+/* Cards that nobody can see: whoever still has some is still in. */
+.r-backs { position: absolute; left: 50%; bottom: calc(100% - 7px * var(--u)); display: flex; translate: -50%; }
+.r-backs i { width: calc(13px * var(--u)); height: calc(18px * var(--u)); border-radius: calc(2.5px * var(--u)); background: linear-gradient(160deg, #C9584F, #9C2F2A); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .85), 0 1px 2px rgb(0 0 0 / .4); rotate: -8deg; }
+.r-backs i + i { margin-inline-start: calc(-4px * var(--u)); rotate: 8deg; }
+
+.r-bet { position: absolute; display: flex; align-items: center; gap: calc(4px * var(--u)); translate: -50% -50%; font-size: max(11px, 13px * var(--u)); font-weight: 600; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px rgb(0 0 0 / .5); }
+.r-chip { width: calc(15px * var(--u)); height: calc(15px * var(--u)); overflow: visible; fill: var(--chip); filter: drop-shadow(0 1px 1px rgb(0 0 0 / .45)); }
+.r-chip-rim { fill: none; stroke: var(--inlay); stroke-width: 3; stroke-dasharray: 3.3 4.24; }
+.r-chip-ring { fill: none; stroke: var(--inlay); stroke-width: 1.2; opacity: .8; }
+.r-chip[data-worth="little"] { --chip: #E9E3D3; --inlay: #7E8FA8; }
+.r-chip[data-worth="some"] { --chip: #D9473F; --inlay: #FBE9E2; }
+.r-chip[data-worth="more"] { --chip: #2FA06C; --inlay: #EAF7EE; }
+.r-chip[data-worth="much"] { --chip: #41454F; --inlay: #E9E4D8; }
+
+.r-hero { position: absolute; left: 50%; bottom: 0; display: flex; translate: -50%; padding-bottom: calc(15px * var(--u)); }
+.r-hero-card + .r-hero-card { margin-inline-start: calc(-6px * var(--u)); }
+.r-plate.r-hero-plate { position: absolute; left: 50%; bottom: 0; translate: -50%; min-width: calc(58px * var(--u)); height: calc(24px * var(--u)); border-radius: 99px; box-shadow: inset 0 0 0 1.5px var(--gold); }
+
+/* ---- the question, then the verdict, always in the same space ---- */
+.r-told { grid-area: told; display: grid; min-width: 0; }
+.r-question, .r-verdict { animation: r-arrive .24s var(--ease-move) backwards; }
+@keyframes r-arrive { from { opacity: 0; translate: 0 calc(6px * var(--slide)); } }
+.r-question { align-self: center; }
+.r-question h2 { font: var(--type-title-3); letter-spacing: var(--track-title); text-wrap: balance; }
+.r-question h2 span { display: block; }
+.r-question p { margin-top: 8px; font: var(--type-body); color: var(--text-2); }
+.r-question abbr { color: var(--text); font-weight: 600; text-decoration: none; }
+.r-verdict { display: grid; align-content: start; gap: 8px; }
+.r-verdict > p { font: var(--type-sub); line-height: 19px; color: var(--text-2); text-wrap: pretty; }
+
+/* ---- the buttons ---- */
+.r-dock { grid-area: dock; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+.r-dock .k-btn { padding-inline: 8px; }
+
+/* ---- the whole range ---- */
+.r-sheet { display: grid; gap: 12px; }
+.r-sheet-said { font: var(--type-sub); color: var(--text-2); text-wrap: balance; }
+.r-situations .k-row { min-height: 44px; }
+.r-situations .k-row-main { padding-block: 8px; }
+@media (hover: hover) and (pointer: fine) { .r-situations .k-row { min-height: 40px; } }
+
+/* ---- small phones ---- */
+@media (max-width: 759px) {
+  /* Four actions still go on one line, without the mark that the bar has as well. */
+  .r-verdict .ch-legend:has(li:nth-child(4)) { column-gap: 10px; }
+  .r-verdict .ch-legend:has(li:nth-child(4)) em { display: none; }
+  .r-dock:has(:nth-child(4)) .k-btn { padding-inline: 4px; }
+}
+@media (max-width: 389px) { .r-dock:has(:nth-child(4)) .k-btn { font-size: 15px; } }
+@media (max-height: 600px) and (max-width: 759px) {
+  .r-screen:has(.r-drill) { --told: 147px; }
+  .r-drill { gap: 6px; }
+  .r-question h2 { font: var(--type-headline); }
+  .r-question p { margin-top: 4px; font: var(--type-sub); }
+  .r-verdict { gap: 6px; }
+  .r-verdict > p { font: var(--type-foot); line-height: 17px; }
+  .r-dock .k-btn { height: 50px; }
+}
+@media (max-width: 359px) and (min-height: 601px) { .r-screen:has(.r-drill) { --told: 176px; } }
+@media (max-width: 359px) {
+  .r-verdict .k-grade { font-size: 19px; }
+  .r-verdict .ch-legend { column-gap: 10px; }
+  .r-verdict .ch-legend em, .r-score span + span { display: none; }
+  .r-dock:has(:nth-child(4)) { gap: 6px; }
+  .r-dock:has(:nth-child(4)) .k-btn { padding-inline: 3px; font-size: 14px; }
+  .r-dock:has(:nth-child(4)) .k-btn-detail { font-size: 11px; }
+  .r-situations .k-row { font-size: 15px; }
+}
+
+/* ---- from tablets on: the choices stand on the line of the title, which has nothing else on it ---- */
+@media (min-width: 760px) {
+  .r-screen:has(.r-drill) { --under: 24px; --above: calc(var(--header-space) + 53px); --told: 164px; }
+  .r-drill { gap: 16px; grid-template: "tools" auto "scene" minmax(300px, 480px) "told" minmax(var(--told), auto) "dock" auto / minmax(0, 1fr); height: auto; }
+  .r-drill > .r-tools { flex-direction: row-reverse; gap: 24px; }
+  .r-score { gap: 20px; }
+}
+@media (min-width: 1000px) {
+  .r-drill {
+    column-gap: 40px; height: clamp(500px, 100dvh - var(--above) - var(--under), 620px);
+    grid-template: "tools tools" auto "scene told" minmax(auto, 1fr) "dock told" auto / minmax(0, 1fr) 352px;
+  }
+  .r-question { align-self: start; padding-top: 12px; }
+  .r-question h2 { font: var(--type-title-2); letter-spacing: var(--track-title); }
+  .r-verdict { gap: 12px; padding-top: 12px; }
+}
+@media (min-width: 1000px) and (min-height: 720px) {
+  .r-drill { grid-template: "tools tools" auto "scene told" minmax(auto, 1fr) "scene list" auto "dock list" auto / minmax(0, 1fr) 352px; }
+  .r-drill > .r-situations { grid-area: list; align-self: end; }
+}
+/* A phone on its side. */
+@media (min-width: 760px) and (max-height: 500px) {
+  .r-screen:has(.r-drill) { --under: 12px; --above: var(--header-space); }
+  .r-drill { gap: 10px 24px; grid-template: "scene tools" auto "scene told" minmax(auto, 1fr) "scene dock" auto / minmax(0, 1fr) 372px; height: calc(100dvh - var(--above) - var(--under)); }
+  .r-drill > .r-tools { justify-self: stretch; flex-direction: row; margin: 0; }
+}

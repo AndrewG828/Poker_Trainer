@@ -1,0 +1,55 @@
+/* ===== cards.css : playing cards and tiles. Sizes follow from --w, the width of one card. ===== */
+@layer cards {
+
+/* Suit colours as text on a dark background. */
+:root, [data-deck="four"] { --suit-lit-s: #D3D9E2; --suit-lit-h: #FF6F6A; --suit-lit-d: #7FA6FF; --suit-lit-c: #4FC79C; }
+[data-deck="two"] { --suit-lit-d: #FF6F6A; --suit-lit-c: #D3D9E2; }
+
+.c-card {
+  --c-r: max(4px, calc(var(--w) * .12));
+  position: relative; flex: none; width: var(--w); height: calc(var(--w) * 1.4); border-radius: var(--c-r);
+  transition: filter .2s, opacity .2s, translate calc(.2s * var(--slide)) var(--ease-move);
+}
+.c-side { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; }
+.c-face { background: linear-gradient(#FFF, #F3F1EC); }
+/* A lattice under about 36px turns into noise, so small backs are drawn more simply. */
+.c-back { background: #F8F6F0 url("./back.svg?inline") center / 100% 100% no-repeat; }
+.c-back[data-small] { background-image: url("./back-small.svg?inline"); }
+/* The shadow belongs to the card, not to its sides: it must not turn with them. */
+.c-card::before { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: 0 1px 1px rgb(0 0 0 / .3), 0 calc(var(--w) * .06) calc(var(--w) * .16) rgb(0 0 0 / .32); }
+.c-side::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 .5px rgb(0 0 0 / .18); }
+.c-card::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; box-shadow: 0 0 0 2px var(--gold), 0 6px 18px rgb(232 199 116 / .35); transition: opacity .2s; }
+
+.c-face svg { width: 100%; height: 100%; }
+.c-face text { font-family: var(--font); font-weight: 700; text-anchor: middle; }
+.c-face [data-suit="s"] { fill: var(--suit-s); }
+.c-face [data-suit="h"] { fill: var(--suit-h); }
+.c-face [data-suit="d"] { fill: var(--suit-d); }
+.c-face [data-suit="c"] { fill: var(--suit-c); }
+
+.c-card[data-dimmed], .c-tile[data-dimmed] { filter: brightness(.55) saturate(.7); }
+.c-card[data-folded] { opacity: .45; }
+.c-card[data-winning] { translate: 0 -4px; }
+.c-card[data-winning]::after { opacity: 1; }
+
+/* ---- tile ---- */
+.c-tile {
+  position: relative; display: inline-flex; flex: none; flex-direction: column; align-items: center; justify-content: center; vertical-align: middle;
+  width: var(--w); height: calc(var(--w) * 1.36); border-radius: max(4px, calc(var(--w) * .2)); color: #FFF;
+}
+.c-tile[data-suit="s"] { background: var(--tile-s); }
+.c-tile[data-suit="h"] { background: var(--tile-h); }
+.c-tile[data-suit="d"] { background: var(--tile-d); }
+.c-tile[data-suit="c"] { background: var(--tile-c); }
+.c-tile-rank { font: 700 calc(var(--w) * .66)/1 var(--font); letter-spacing: 0; height: .86em; margin-top: calc(var(--w) * -.02); }
+.c-tile-rank[data-wide] { letter-spacing: -.1em; margin-left: -.1em; }
+.c-tile svg { width: calc(var(--w) * .44); height: calc(var(--w) * .44); fill: currentColor; }
+.c-tile[data-winning] { box-shadow: 0 0 0 1.5px var(--bg-1), 0 0 0 3px var(--gold); }
+
+/* ---- row ---- */
+.c-row { display: inline-flex; vertical-align: middle; }
+.c-row > * + * { margin-inline-start: var(--gap); }
+.c-slot { flex: none; width: var(--w); height: calc(var(--w) * 1.4); border-radius: max(4px, calc(var(--w) * .12)); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .16); }
+.c-slot[data-tile] { height: calc(var(--w) * 1.36); border-radius: max(4px, calc(var(--w) * .2)); }
+
+}

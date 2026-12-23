@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest';
+import type { AmountUnits } from '@/poker/format';
+import { playHand, type DealOptions } from '@/poker/testing';
+import { viewAt } from '@/poker/view';
+import { sessionWith } from './testing';
+import { announcement, chancesOf, resultLine, spoken, statusLine, written } from './words';
+
+const BB: AmountUnits = { units: 'bb', bb: 200 };
+const MONEY: AmountUnits = { units: 'money', bb: 200 };
+const THREE = [20_000, 20_000, 20_000];
+
+const resultOf = (stacks: readonly number[], line: string, options?: DealOptions) => {
+  const { config, events } = playHand(stacks, line, options);
+  return resultLine(viewAt(config, events, events.length), written(BB));
+};
+
+describe('resultLine', () => {
+  it('names the hand only when there was a showdown', () => {
+    expect(resultOf(THREE, 'c c x | 600 f f')).toBe('Bot 1 wins 3 bb');
+    expect(resultOf(THREE, '600 f f')).toBe('You win 2.5 bb');
+  });
+
+  it('speaks of the hand the way players do', () => {
+    const shown = (hole: string, board: string) => resultOf([20_000, 20_000], 'c x | x x | x x | x x', { holes: [hole, '7s 2c'], board });
+    expect(shown('Ah Kd', 'Ac Kh 9d 5s 3c')).toBe('You win 2 bb with two pair');
+    expect(shown('Ah Kd', 'Qc Jh Td 5s 3c')).toBe('You win 2 bb with a straight');
+    expect(shown('Ah Kd', 'Qc 9h Td 5s 3c')).toBe('You win 2 bb with ace high');
+  });
+
+  it('says it plainly when the pot is split', () => {
+    const split = resultOf(THREE, 'c c x | x x x | x x x | x x x', { holes: ['2h 3d', '2s 3c', '4s 5c'], board: 'Ac Kh Qd Js Tc' });
+    expect(split).toBe('You, Bot 1 and Bot 2 split 3 bb');
+  });
+
+  it('tells main and side pot apart', () => {
+    const both = resultOf([2_000, 20_000, 20_000], 'a a c', { holes: ['Ah As', 'Kh Ks', 'Qh Qs'], board: '2c 7d 9h 3s 4c' });
+    expect(both).toBe('You win 30 bb, Bot 1 wins 180 bb');
+  });
+});
+
+describe('statusLine', () => {
+  const FOUR = [20_000, 20_000, 20_000, 20_000];
+  const line = (...args: Parameters<typeof sessionWith>) => statusLine(sessionWith(...args), written(BB));
+
+  it('says who is thinking, and what comes next', () => {
+    expect(line(playHand(FOUR, '', { button: 1 }))).toBe('Your turn');
+    expect(line(playHand(FOUR, '600', { button: 1 }))).toBe('Bot 1 is thinking');
+    const { config, events } = playHand(FOUR, '600 f c c', { button: 1 });
+    const beforeTheFlop = events.findIndex(({ t }) => t === 'street');
+    expect(line(playHand(FOUR, '600 f c c', { button: 1 }), { view: viewAt(config, events, beforeTheFlop) })).toBe('Flop');
+  });
+});
+
+it('chances are whole percents that add up', () => {
+  expect(chancesOf({ equity: 0.82, tie: 0 })).toEqual([['Win', '82%'], ['Lose', '18%']]);
+  expect(chancesOf({ equity: 0.625, tie: 0.04 })).toEqual([['Win', '61%'], ['Split', '4%'], ['Lose', '35%']]); // not 36
+  expect(chancesOf({ equity: 0.003, tie: 0 })).toEqual([['Win', '<1%'], ['Lose', '>99%']]);
+  expect(chancesOf({ equity: 0, tie: 0 })).toEqual([['Win', '0%'], ['Lose', '100%']]);
+});
+
+describe('announcement', () => {
+  it('says that it is the player’s turn and what it costs', () => {
+    expect(announcement(sessionWith(playHand(THREE, 'c c x | 600 f')), spoken(BB), false)).toBe('Your turn, 3 big blinds to call');
+    expect(announcement(sessionWith(playHand(THREE, 'c c x | 200 f')), spoken(BB), false)).toBe('Your turn, 1 big blind to call');
+    expect(announcement(sessionWith(playHand(THREE, 'c c x | 600 f')), spoken(MONEY), false)).toBe('Your turn, $6 to call');
+    expect(announcement(sessionWith(playHand(THREE, 'c c x | x x'), { practice: { decision: 1 } }), spoken(BB), false)).toBe('Practice. Your turn, checking is free');
+  });
+
+  it('tells how a hand ended only when nobody else has', () => {
+    const won = sessionWith(playHand(THREE, '600 f f'));
+    expect(announcement(won, spoken(BB), true)).toBe('You win 2.5 big blinds');
+    expect(announcement(won, spoken(BB), false)).toBe('');
+    expect(announcement(sessionWith(playHand(THREE, '600')), spoken(BB), true)).toBe('');
+  });
+
+  it('says when the chips are gone', () => {
+    const lost = sessionWith(playHand(THREE, 'f 600 f'), { phase: 'broke' });
+    expect(announcement(lost, spoken(BB), false)).toBe('You are out of chips');
+    expect(announcement(lost, spoken(BB), true)).toBe('Bot 1 wins 2 big blinds. You are out of chips');
+  });
+});

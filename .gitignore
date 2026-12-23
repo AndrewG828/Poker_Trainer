@@ -1,0 +1,10 @@
+node_modules/
+dist/
+engine/target/
+*.log
+.DS_Store
+.vite/
+coverage/
+test-results/
+playwright-report/
+.vitest/

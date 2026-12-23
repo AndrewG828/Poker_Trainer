@@ -1,0 +1,1036 @@
+//! One postflop street as it is being played: a solver for the street plus the
+//! actions seen so far. Bots ask it what to do next, the coach asks it what each
+//! option was worth, and both ask it for everybody's range when the street ends.
+
+use crate::cards::{cards_mask, combo_mask, Card, NUM_COMBOS};
+use crate::solver::{Model, Solver, SolverConfig, FEW_RUNOUTS};
+use crate::tilt::{Tilt, FOLD, RAISE};
+use crate::tree::{Action, Kind, NodeKind, Root, Tree, TreeConfig};
+
+pub struct Street {
+    root: Root,
+    board: Vec<Card>,
+    ranges: Vec<Vec<f32>>,
+    cfg: SolverConfig,
+    extra: Vec<usize>,
+    /// Sum of each starting range: turns the solver's normalised weights back
+    /// into "share of this hand still held".
+    mass: Vec<f32>,
+    path: Vec<Action>,
+    /// `path` as child indices.
+    steps: Vec<usize>,
+    /// Something the player to act may do that was not on the menu.
+    wanted: Option<Action>,
+    /// Balanced play at every decision of this street, kept when the solver goes
+    /// on to assume habits: (node, actions x hands).
+    balanced: Vec<(usize, Vec<f32>)>,
+    /// How many actions of `path` have been checked for surprises, and the
+    /// iteration at which enough is known to check the others.
+    checked: usize,
+    check_at: u32,
+    /// Iteration at which something unforeseen last changed the problem.
+    changed_at: u32,
+    /// The surprises: which action of `path`, and how likely each of the 1326
+    /// combos was to take it.
+    surprises: Vec<(usize, Vec<f32>)>,
+    /// With a crowd it takes a while to find out which hands the latest surprise
+    /// came from. That depends on the answers to it, and those on the hands.
+    doubt: Option<Doubt>,
+    /// Work per iteration, see `work`.
+    work: f64,
+    /// For tools that use `rewind` with a crowd: what is known about lines that
+    /// have been left is kept, which takes a lot of memory.
+    pub goes_back: bool,
+    pub solver: Solver,
+}
+
+struct Doubt {
+    /// Which action of `path`.
+    k: usize,
+    /// Equity of every hand before it.
+    equity: Vec<f32>,
+    /// How likely each hand is to take it: the latest guess, and the average of
+    /// all so far. The others get better by playing against the guesses; what
+    /// both sides settle on are the averages.
+    guess: Vec<f32>,
+    share: Vec<f32>,
+    guesses: u32,
+    /// The iteration at which to guess again.
+    next: u32,
+}
+
+/// Iterations between two guesses.
+const GUESS_EVERY: u32 = 4;
+
+/// How a player's frequencies differ from balanced play, in probability.
+/// `bet` applies when nobody has bet yet, `fold` and `raise` when facing a bet.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Shift {
+    pub bet: f32,
+    pub fold: f32,
+    pub raise: f32,
+}
+
+impl Shift {
+    pub fn is_zero(&self) -> bool {
+        *self == Shift::default()
+    }
+}
+
+/// Value a player has to lose before they notice, as a share of the pot.
+pub const TAU: f32 = 0.05;
+
+/// An action that balanced play takes less often than this is a surprise. It
+/// has to come from somewhere, so the hands for which it costs least are taken
+/// to make it this often.
+const SURPRISE: f32 = 0.015;
+const SURPRISE_COUNTS_AS: f32 = 0.03;
+
+/// Habits are looked for in this many decisions at most, the likeliest ones:
+/// with two players and with more.
+const MOST_MODELS: [usize; 2] = [60, 30];
+
+/// What a bet or raise leads to, seen from one hand.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Response {
+    /// Everybody folds.
+    pub fold: f32,
+    /// Somebody raises.
+    pub raise: f32,
+    /// Equity against the hands that continue, and against those that fold.
+    pub equity_called: f32,
+    pub equity_folded: f32,
+}
+
+pub struct Facts {
+    pub actor: usize,
+    pub actions: Vec<Action>,
+    pub pot: i32,
+    pub to_call: i32,
+    /// Chips relative to folding, for the hand in question.
+    pub ev: Vec<f32>,
+    pub noise: Vec<f32>,
+    pub freq: Vec<f32>,
+    /// The same choice averaged over the actor's whole range.
+    pub range_freq: Vec<f32>,
+    pub response: Vec<Option<Response>>,
+    pub equity: f32,
+    pub range_equity: f32,
+    /// Per player: share of each combo still held (1326).
+    pub reach: Vec<Vec<f32>>,
+    /// Per player: equity of each combo against the others' ranges (1326).
+    pub equities: Vec<Vec<f32>>,
+    /// actions x 1326.
+    pub strategy: Vec<f32>,
+}
+
+/// Work per unit of `Tree::work` and hand, by number of players.
+fn per_node(players: usize) -> f64 {
+    if players == 2 { 1.0 } else { 0.9 * players as f64 }
+}
+
+/// Whether an iteration with this menu stays within `limit`. Lets the caller
+/// pick the richest menu that still runs in time.
+pub fn affordable(root: &Root, cfg: &TreeConfig, hands: usize, limit: f64) -> bool {
+    let players = root.stacks.len();
+    let most = limit / (per_node(players) * (hands * players) as f64);
+    Tree::build_within(root, cfg, &[], most as isize).is_some()
+}
+
+fn masses(ranges: &[Vec<f32>], solver: &Solver) -> Vec<f32> {
+    ranges.iter().map(|r| solver.combos.iter().map(|&c| r[c as usize]).sum::<f32>()).collect()
+}
+
+impl Street {
+    pub fn new(root: Root, board: &[Card], ranges: Vec<Vec<f32>>, cfg: SolverConfig, path: &[Action], extra: &[usize]) -> Street {
+        assert!(path.is_empty() || ranges.len() == 2, "with a crowd every action needs some rounds before it");
+        let solver = Solver::new(&root, board, &ranges, &cfg, path, extra);
+        let mut s = Street {
+            mass: masses(&ranges, &solver),
+            root,
+            board: board.to_vec(),
+            ranges,
+            cfg,
+            extra: extra.to_vec(),
+            path: path.to_vec(),
+            steps: vec![],
+            wanted: None,
+            balanced: vec![],
+            checked: path.len(),
+            check_at: 0,
+            changed_at: 0,
+            surprises: vec![],
+            doubt: None,
+            work: 0.0,
+            goes_back: false,
+            solver,
+        };
+        s.steps = s.locate();
+        s.focus();
+        s
+    }
+
+    /// With several players the work goes where it is needed: into what comes
+    /// after the actions that have been checked, with the ranges that led there.
+    /// With two players there is time to keep working on the whole street.
+    fn focus(&mut self) {
+        let at = self.node(self.checked);
+        if self.has_crowd() && self.solver.tree.nodes[at].kind == NodeKind::Decision {
+            self.aim();
+            if !self.goes_back {
+                let way: Vec<usize> = (0..=self.checked).map(|k| self.node(k)).collect();
+                self.solver.forget_beside(&way);
+            }
+        }
+        let unit = per_node(self.solver.np) * self.solver.num_hands() as f64;
+        self.work = unit * self.solver.set_replies(if self.has_crowd() { self.cfg.follow_all / unit } else { f64::INFINITY });
+    }
+
+    fn aim(&mut self) {
+        let Some(d) = self.doubt.take() else {
+            let reach = self.reach_before(self.checked);
+            return self.solver.start_from(self.node(self.checked), reach);
+        };
+        let mut reach = self.reach_before(d.k);
+        let who = self.solver.tree.nodes[self.node(d.k)].player as usize;
+        reach[who].iter_mut().zip(&d.guess).for_each(|(r, g)| *r *= g);
+        self.solver.start_from(self.node(d.k + 1), reach);
+        self.solver.measure(self.node(d.k), self.steps[d.k]);
+        self.doubt = Some(d);
+    }
+
+    /// More than two players.
+    pub fn has_crowd(&self) -> bool {
+        self.solver.np > 2
+    }
+
+    /// Child indices of `path` in the current tree.
+    fn locate(&self) -> Vec<usize> {
+        let mut id = 0;
+        let mut out = Vec::with_capacity(self.path.len());
+        for a in &self.path {
+            let c = self.solver.tree.child_by_action(id, *a).expect("the path is always a branch");
+            out.push(c - self.solver.tree.nodes[id].first_child as usize);
+            id = c;
+        }
+        out
+    }
+
+    /// Node reached after the first `upto` actions.
+    pub fn node(&self, upto: usize) -> usize {
+        self.steps[..upto].iter().fold(0, |id, &i| self.solver.tree.nodes[id].first_child as usize + i)
+    }
+
+    /// The first `upto` actions with the players who took them.
+    pub fn actions_before(&self, upto: usize) -> impl Iterator<Item = (usize, Action)> + '_ {
+        (0..upto).map(|k| (self.solver.tree.nodes[self.node(k)].player as usize, self.path[k]))
+    }
+
+    /// Goes back to the decision after the first `upto` actions. For tools that
+    /// look at several lines of one solve.
+    pub fn rewind(&mut self, upto: usize) {
+        self.path.truncate(upto);
+        self.steps.truncate(upto);
+        self.checked = self.checked.min(upto);
+        self.doubt = None;
+        self.focus();
+    }
+
+    pub fn len(&self) -> usize {
+        self.path.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.path.is_empty()
+    }
+
+    /// Rough work per iteration.
+    pub fn work(&self) -> f64 {
+        self.work
+    }
+
+    pub fn is_decision(&self, upto: usize) -> bool {
+        self.solver.tree.nodes[self.node(upto)].kind == NodeKind::Decision
+    }
+
+    pub fn run(&mut self, iterations: u32) {
+        let end = self.solver.iterations + iterations;
+        if self.checked < self.path.len() && self.check_at <= end {
+            self.solver.run(self.check_at.saturating_sub(self.solver.iterations));
+            self.check();
+        }
+        while let Some(next) = self.doubt.as_ref().map(|d| d.next).filter(|&next| next <= end) {
+            self.solver.run(next - self.solver.iterations);
+            self.think_again();
+        }
+        self.solver.run(end - self.solver.iterations);
+    }
+
+    /// Works out again which hands the latest surprise came from, now that the
+    /// others have got better at answering it.
+    fn think_again(&mut self) {
+        let Some(mut d) = self.doubt.take() else { return };
+        let id = self.node(d.k);
+        self.solver.remove_model(id);
+        let before = self.reach_before(d.k).swap_remove(self.solver.tree.nodes[id].player as usize);
+        d.guess = self.likeliest(d.k, &before, Some(d.equity.clone()));
+        d.guesses += 1;
+        let step = 2.0 / (d.guesses + 1) as f32;
+        d.share.iter_mut().zip(&d.guess).for_each(|(s, g)| *s += step * (g - *s));
+        self.surprises.retain(|x| x.0 != d.k);
+        self.surprises.push((d.k, self.spread(&d.share)));
+        self.expect_surprise(d.k, &d.share);
+        d.next = self.solver.iterations + GUESS_EVERY;
+        self.doubt = Some(d);
+        self.aim();
+    }
+
+    /// Records an action. Returns true when it changes what has to be solved, so
+    /// that some more iterations are due: its size was not on the menu, balanced
+    /// play hardly ever does this, or the work now goes elsewhere (see `focus`).
+    /// `settled` is the number of iterations after which a new option can be
+    /// judged.
+    pub fn push(&mut self, a: Action, settled: u32) -> bool {
+        let id = self.node(self.path.len());
+        self.wanted = None;
+        self.path.push(a);
+        if let Some(c) = self.solver.tree.child_by_action(id, a) {
+            self.steps.push(c - self.solver.tree.nodes[id].first_child as usize);
+            // With a crowd, work on this decision only began after the last action.
+            let from = if self.has_crowd() { self.changed_at } else { 0 };
+            self.check_at = self.check_at.max(from.saturating_add(settled));
+            let is_surprise = self.check_at <= self.solver.iterations && self.check();
+            return is_surprise || self.has_crowd();
+        }
+        self.rebuild();
+        self.check_at = self.solver.iterations.saturating_add(settled);
+        true
+    }
+
+    /// Makes sure that `a` is among the options of the player to act. True if it
+    /// was missing, so that some more iterations are due.
+    pub fn consider(&mut self, a: Action) -> bool {
+        let id = self.node(self.path.len());
+        if self.solver.tree.nodes[id].kind != NodeKind::Decision || self.solver.tree.child_by_action(id, a).is_some() {
+            return false;
+        }
+        self.wanted = Some(a);
+        self.rebuild();
+        true
+    }
+
+    /// Looks for surprises among the latest actions and tells the solver where
+    /// they come from, so that everybody's answers make sense. True if there
+    /// was one.
+    fn check(&mut self) -> bool {
+        let mut found = false;
+        self.doubt = None;
+        for k in self.checked..self.path.len() {
+            let r = self.reach_before(k);
+            if let Some(share) = self.surprise(k, &r) {
+                self.surprises.push((k, self.spread(&share)));
+                self.expect_surprise(k, &share);
+                // How much to keep was measured with `examples/surprise.rs`.
+                let now = self.solver.iterations;
+                let keep = if self.has_crowd() { (12.0 / now.max(12) as f32).powi(2) } else { 0.05 };
+                self.solver.restart_after(self.node(k), self.steps[k], keep);
+                self.changed_at = now;
+                found = true;
+                let next = self.node(k + 1);
+                if self.has_crowd() && k + 1 == self.path.len() && self.solver.tree.nodes[next].kind == NodeKind::Decision {
+                    self.solver.restart_weights();
+                    let equity = self.solver.estimates(&self.steps[..k].to_vec()).equity;
+                    self.doubt = Some(Doubt { k, equity, guess: share.clone(), share, guesses: 0, next: now + GUESS_EVERY });
+                }
+            }
+        }
+        self.checked = self.path.len();
+        if self.has_crowd() {
+            self.focus();
+            self.changed_at = self.solver.iterations;
+        }
+        found
+    }
+
+    /// If action `k` is a surprise: how likely each hand is to take it.
+    fn surprise(&mut self, k: usize, reach: &[Vec<f32>]) -> Option<Vec<f32>> {
+        let (id, i, m) = (self.node(k), self.steps[k], self.solver.num_hands());
+        let r = &reach[self.solver.tree.nodes[id].player as usize];
+        let p = self.solver.play(id);
+        let often = r.iter().zip(&p[i * m..]).map(|(a, b)| a * b).sum::<f32>() / r.iter().sum::<f32>().max(1e-12);
+        (often < SURPRISE).then(|| self.likeliest(k, r, None))
+    }
+
+    /// How likely each hand is to take action `k`, given that it came as a
+    /// surprise. `r` is what the player held before it.
+    fn likeliest(&mut self, k: usize, r: &[f32], equity: Option<Vec<f32>>) -> Vec<f32> {
+        let (id, i, m) = (self.node(k), self.steps[k], self.solver.num_hands());
+        let node = self.solver.tree.nodes[id];
+        let p = self.solver.play(id);
+        let pot = self.solver.tree.tables[node.data as usize].pot as f32;
+        let ev = self.solver.estimates_with(&self.steps[..k].to_vec(), equity).ev;
+        // The tilt works on kinds of action; keep the one that was taken apart
+        // from others of the same kind.
+        let kinds: Vec<Kind> = (0..node.num_actions as usize).map(|j| if j == i { Kind::Check } else { Kind::Fold }).collect();
+        let tilt = Tilt::new(&p, &ev, &kinds, TAU * pot);
+        let lean = tilt.fit(r, &[(1 << Kind::Check as u8, SURPRISE_COUNTS_AS)]);
+        tilt.apply(&lean)[i * m..(i + 1) * m].to_vec()
+    }
+
+    /// From here on the solver takes it that action `k` happens as often as
+    /// `share` says for each hand, and that everything else stays as it is.
+    fn expect_surprise(&mut self, k: usize, share: &[f32]) {
+        let (id, i, m) = (self.node(k), self.steps[k], self.solver.num_hands());
+        let mut strategy = vec![0f32; self.solver.tree.nodes[id].num_actions as usize * m];
+        strategy[i * m..(i + 1) * m].fill(1.0);
+        self.solver.add_model(id, Model { weight: share.to_vec(), strategy });
+    }
+
+    /// Makes room for a hand that nobody was expected to hold. Returns true if
+    /// it was missing, in which case it needs some iterations of its own.
+    pub fn include(&mut self, combo: usize) -> bool {
+        if self.solver.hand_index(combo).is_some() || combo_mask(combo) & cards_mask(&self.board) != 0 {
+            return false;
+        }
+        self.extra.push(combo);
+        self.rebuild();
+        true
+    }
+
+    fn rebuild(&mut self) {
+        self.cfg.seed = self.cfg.seed.wrapping_mul(6364136223846793005).wrapping_add(self.solver.iterations as u64);
+        let path = [&self.path[..], self.wanted.as_slice()].concat();
+        let mut fresh = Solver::new(&self.root, &self.board, &self.ranges, &self.cfg, &path, &self.extra);
+        fresh.warm_start(&self.solver);
+        self.mass = masses(&self.ranges, &fresh);
+        self.solver = fresh;
+        self.balanced.clear();
+        self.steps = self.locate();
+        for (k, share) in self.surprises.clone() {
+            let share: Vec<f32> = self.solver.combos.iter().map(|&c| share[c as usize]).collect();
+            self.expect_surprise(k, &share);
+        }
+        self.focus();
+        self.changed_at = self.solver.iterations;
+    }
+
+    /// Whether the balanced solution is good enough to look for answers to
+    /// habits, and that has not been done yet.
+    pub fn can_exploit(&self) -> bool {
+        !self.is_exploiting() && self.checked == self.path.len() && self.solver.iterations >= self.changed_at + 40
+    }
+
+    /// Second phase of a solve: keeps the balanced solution aside, then assumes
+    /// that players with a shift follow a matching habit with probability
+    /// `weight` at every decision still ahead. Run some more iterations
+    /// afterwards; `play` then answers the habit, `play_balanced` ignores it.
+    /// Returns false if there is nothing to exploit from here on.
+    pub fn exploit(&mut self, shifts: &[Shift], weight: f32) -> bool {
+        let now = self.node(self.path.len());
+        if self.solver.tree.nodes[now].kind != NodeKind::Decision {
+            return false;
+        }
+        if self.doubt.take().is_some() {
+            self.aim();
+        }
+        let m = self.solver.num_hands();
+        // Anything that has not come up so far starts out balanced anyway.
+        let seen = self.solver.decisions().into_iter().filter(|&id| self.solver.has_seen(id));
+        self.balanced = seen.map(|id| (id, self.solver.free(id))).collect();
+        let mut models = vec![];
+        let (_, reach) = self.solver.reach_after(&self.steps);
+        // Decisions still ahead, with how likely everybody is to get there.
+        let mut open = vec![(1f32, now, self.steps.clone(), reach)];
+        while let Some(k) = (0..open.len()).max_by(|&a, &b| open[a].0.total_cmp(&open[b].0)) {
+            if models.len() == MOST_MODELS[self.has_crowd() as usize] {
+                break;
+            }
+            let (odds, id, steps, reach) = open.swap_remove(k);
+            let node = self.solver.tree.nodes[id];
+            let me = node.player as usize;
+            let expected = self.solver.strategy(id);
+            for i in 0..node.num_actions as usize {
+                let next = self.solver.tree.nodes[node.first_child as usize + i];
+                if next.kind != NodeKind::Decision {
+                    continue;
+                }
+                let mut r = reach.clone();
+                r[me].iter_mut().zip(&expected[i * m..]).for_each(|(x, &p)| *x *= p);
+                let odds = odds * r[me].iter().sum::<f32>() / reach[me].iter().sum::<f32>().max(1e-12);
+                if odds >= 0.004 {
+                    open.push((odds, node.first_child as usize + i, [&steps[..], &[i]].concat(), r));
+                }
+            }
+            let s = shifts[me];
+            let table = self.solver.tree.tables[node.data as usize];
+            let goals: Vec<(u8, f32)> =
+                if table.to_call == 0 { vec![(RAISE, s.bet)] } else { vec![(FOLD, s.fold), (RAISE, s.raise)] };
+            if goals.iter().all(|g| g.1 == 0.0) {
+                continue;
+            }
+            let p = self.solver.play(id);
+            let ev = self.solver.estimates(&steps).ev;
+            let kinds: Vec<Kind> = self.actions(id).iter().map(|a| a.kind).collect();
+            let tilt = Tilt::new(&p, &ev, &kinds, TAU * table.pot as f32);
+            let w = &reach[me];
+            let total: f32 = w.iter().sum();
+            let usual = |mask: u8| -> f32 {
+                let hit: f32 = (0..kinds.len())
+                    .filter(|&i| mask & (1 << kinds[i] as u8) != 0)
+                    .map(|i| w.iter().zip(&p[i * m..]).map(|(a, b)| a * b).sum::<f32>())
+                    .sum();
+                hit / total.max(1e-12)
+            };
+            let goals: Vec<(u8, f32)> = goals.into_iter().map(|(k, d)| (k, (usual(k) + d).clamp(0.01, 0.98))).collect();
+            models.push((id, tilt.apply(&tilt.fit(w, &goals))));
+        }
+        if models.is_empty() {
+            self.balanced.clear();
+            return false;
+        }
+        for (id, strategy) in models {
+            self.solver.add_model(id, Model { weight: vec![weight; m], strategy });
+        }
+        self.solver.restart_average(0.25);
+        true
+    }
+
+    /// True once `exploit` has changed what the solver assumes.
+    pub fn is_exploiting(&self) -> bool {
+        !self.balanced.is_empty()
+    }
+
+    /// Everybody's range after the first `upto` actions: share of each of the
+    /// 1326 combos that is still there. Surprises are credited to the hands for
+    /// which they cost least.
+    pub fn ranges_after(&mut self, upto: usize) -> Vec<Vec<f32>> {
+        let r = self.reach_before(upto);
+        self.spread_all(&r)
+    }
+
+    /// Reach of every hand before action `upto`, in the solver's order.
+    fn reach_before(&mut self, upto: usize) -> Vec<Vec<f32>> {
+        let m = self.solver.num_hands();
+        let mut r = self.solver.range.clone();
+        for k in 0..upto {
+            let id = self.node(k);
+            let who = self.solver.tree.nodes[id].player as usize;
+            let i = self.steps[k];
+            let row = self.surprise(k, &r).unwrap_or_else(|| self.solver.play(id)[i * m..(i + 1) * m].to_vec());
+            r[who].iter_mut().zip(&row).for_each(|(x, &q)| *x *= q);
+        }
+        r
+    }
+
+    /// Chips each action is worth at a decision, relative to folding, for every
+    /// combo (actions x 1326).
+    pub fn values(&mut self, upto: usize) -> Vec<f32> {
+        let m = self.solver.num_hands();
+        let ev = self.solver.estimates(&self.steps[..upto].to_vec()).ev;
+        ev.chunks(m).flat_map(|v| self.spread(v)).collect()
+    }
+
+    fn spread_all(&self, r: &[Vec<f32>]) -> Vec<Vec<f32>> {
+        r.iter()
+            .enumerate()
+            .map(|(p, r)| {
+                // Tiny floors keep the solver stable; they are not real holdings.
+                let cut = 2e-9;
+                let v: Vec<f32> = r.iter().map(|&x| if x > cut { x * self.mass[p] } else { 0.0 }).collect();
+                self.spread(&v)
+            })
+            .collect()
+    }
+
+    /// From the solver's hand list to all 1326 combos.
+    fn spread(&self, v: &[f32]) -> Vec<f32> {
+        let mut out = vec![0f32; NUM_COMBOS];
+        for (&c, &x) in self.solver.combos.iter().zip(v) {
+            out[c as usize] = x;
+        }
+        out
+    }
+
+    /// Who acts after `upto` actions, with which options, and how often every
+    /// combo takes each of them (actions x 1326).
+    pub fn play(&mut self, upto: usize) -> (usize, Vec<Action>, Vec<f32>) {
+        let p = self.solver.play(self.node(upto));
+        self.spread_strategy(upto, &p)
+    }
+
+    /// As `play`, but always the balanced strategy.
+    pub fn play_balanced(&mut self, upto: usize) -> (usize, Vec<Action>, Vec<f32>) {
+        let id = self.node(upto);
+        match self.balanced.iter().find(|x| x.0 == id) {
+            Some((_, p)) => {
+                let p = p.clone();
+                self.spread_strategy(upto, &p)
+            }
+            None => {
+                let p = self.solver.free(id);
+                self.spread_strategy(upto, &p)
+            }
+        }
+    }
+
+    fn spread_strategy(&self, upto: usize, p: &[f32]) -> (usize, Vec<Action>, Vec<f32>) {
+        let id = self.node(upto);
+        let m = self.solver.num_hands();
+        let actions = self.actions(id);
+        let strategy = (0..actions.len()).flat_map(|i| self.spread(&p[i * m..(i + 1) * m])).collect();
+        (self.solver.tree.nodes[id].player as usize, actions, strategy)
+    }
+
+    fn actions(&self, id: usize) -> Vec<Action> {
+        self.solver.tree.children(id).map(|c| self.solver.tree.nodes[c].action).collect()
+    }
+
+    /// Everything the coach wants to know about one hand at one decision.
+    /// Needs `track_values`.
+    pub fn facts(&mut self, upto: usize, combo: usize) -> Facts {
+        let id = self.node(upto);
+        let node = self.solver.tree.nodes[id];
+        assert!(node.kind == NodeKind::Decision);
+        let me = node.player as usize;
+        let h = self.solver.hand_index(combo).expect("the coached hand is always kept");
+        let m = self.solver.num_hands();
+        let steps = self.steps[..upto].to_vec();
+        let (_, reach) = self.solver.reach_after(&steps);
+        let est = self.solver.estimates(&steps);
+        let p = self.solver.free(id);
+        let actions = self.actions(id);
+        let a = actions.len();
+        let table = self.solver.tree.tables[node.data as usize];
+        let live = self.solver.live_players(node.data as usize);
+        let total: f32 = reach[me].iter().sum::<f32>().max(1e-12);
+        let mean = |v: &[f32]| reach[me].iter().zip(v).map(|(w, x)| w * x).sum::<f32>() / total;
+        let response = (0..a)
+            .map(|i| {
+                actions[i]
+                    .kind
+                    .aggressive()
+                    .then(|| self.response(node.first_child as usize + i, me, h, &reach))
+            })
+            .collect();
+        let equities = (0..self.solver.np)
+            .map(|q| {
+                if q == me {
+                    self.spread(&est.equity)
+                } else if live & (1 << q) != 0 {
+                    let e = self.solver.equity_over(q, &reach, live, if self.has_crowd() { FEW_RUNOUTS } else { usize::MAX });
+                    self.spread(&e)
+                } else {
+                    vec![0.0; NUM_COMBOS]
+                }
+            })
+            .collect();
+        Facts {
+            actor: me,
+            pot: table.pot,
+            to_call: table.to_call,
+            ev: (0..a).map(|i| est.ev[i * m + h]).collect(),
+            noise: est.noise.clone(),
+            freq: (0..a).map(|i| p[i * m + h]).collect(),
+            range_freq: (0..a).map(|i| mean(&p[i * m..(i + 1) * m])).collect(),
+            response,
+            equity: est.equity[h],
+            range_equity: mean(&est.equity),
+            reach: self.spread_all(&reach),
+            equities,
+            strategy: (0..a).flat_map(|i| self.spread(&p[i * m..(i + 1) * m])).collect(),
+            actions,
+        }
+    }
+
+    /// Follows the players who still have to answer a bet, assuming everybody
+    /// before them folded. With one opponent this is exact; with more it leaves
+    /// out what happens behind the first caller.
+    fn response(&mut self, after: usize, me: usize, h: usize, reach: &[Vec<f32>]) -> Response {
+        let m = self.solver.num_hands();
+        let (x, y) = self.solver.hands[h];
+        let free: Vec<bool> =
+            self.solver.hands.iter().map(|&(a, b)| a != x && a != y && b != x && b != y).collect();
+        let mut out = Response::default();
+        let (mut still, mut called, mut folded) = (1f32, 0f32, 0f32);
+        let mut id = after;
+        loop {
+            let node = self.solver.tree.nodes[id];
+            if node.kind != NodeKind::Decision || node.player as usize == me {
+                break;
+            }
+            let who = node.player as usize;
+            let s = self.solver.free(id);
+            let acts = self.actions(id);
+            let Some(f) = acts.iter().position(|a| a.kind == Kind::Fold) else { break };
+            let part = |keep: &dyn Fn(usize) -> f32| -> Vec<f32> {
+                (0..m).map(|k| if free[k] { reach[who][k] * keep(k) } else { 0.0 }).collect()
+            };
+            let folds = part(&|k| s[f * m + k]);
+            let stays = part(&|k| 1.0 - s[f * m + k]);
+            let raises = part(&|k| (0..acts.len()).filter(|&i| acts[i].kind.aggressive()).map(|i| s[i * m + k]).sum());
+            let sum = |v: &[f32]| v.iter().sum::<f32>();
+            let all = (sum(&folds) + sum(&stays)).max(1e-12);
+            let (pf, ps) = (sum(&folds) / all, sum(&stays) / all);
+            let e = self.solver.hand_vs(h, &[stays, folds]);
+            out.raise += still * sum(&raises) / all;
+            out.equity_called += still * ps * e[0];
+            out.equity_folded += still * pf * e[1];
+            called += still * ps;
+            folded += still * pf;
+            still *= pf;
+            id = node.first_child as usize + f;
+        }
+        out.fold = still;
+        out.equity_called = if called > 1e-9 { out.equity_called / called } else { 0.0 };
+        out.equity_folded = if folded > 1e-9 { out.equity_folded / folded } else { 0.0 };
+        out
+    }
+}
+
+/// Keeps only those actions of `plan` that `balanced` play uses at least `least`
+/// of the time with the same hand (both actions x hands). An exploit may shift
+/// weight between sensible options but cannot invent new ones, which bounds what
+/// a wrong read can cost.
+pub fn restrict(plan: &[f32], balanced: &[f32], least: f32, a: usize) -> Vec<f32> {
+    let n = plan.len() / a;
+    let mut out = vec![0f32; plan.len()];
+    for h in 0..n {
+        let mut sum = 0f32;
+        for i in 0..a {
+            let k = i * n + h;
+            if balanced[k] >= least {
+                out[k] = plan[k];
+                sum += plan[k];
+            }
+        }
+        for i in 0..a {
+            let k = i * n + h;
+            out[k] = if sum > 1e-4 { out[k] / sum } else { balanced[k] };
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cards::*;
+    use crate::tree::{Kind::*, Sizes};
+
+    fn cfg() -> SolverConfig {
+        let flop = Sizes::new(&[0.33, 0.75], &[0.6], 3, 1.0);
+        let turn = Sizes::new(&[0.75], &[0.7], 2, 0.9);
+        let river = Sizes::new(&[0.8], &[], 1, 0.9);
+        let mut c = SolverConfig::new(TreeConfig { sizes: [Sizes::none(), flop, turn, river], bet_streets: 3 });
+        c.track_values = true;
+        c.tremble = 0.01;
+        c
+    }
+
+    fn combo(s: &str) -> usize {
+        let c = parse_cards(s).unwrap();
+        combo_index(c[0], c[1])
+    }
+
+    fn turn_spot(extra: &[usize], path: &[Action]) -> Street {
+        let board = parse_cards("Qh Th 6h 2d").unwrap();
+        let dead = cards_mask(&board);
+        let oop = expand_range(&parse_range("22-JJ,A2s-AQs,K8s+,Q9s+,J8s+,T8s+,97s+,87s,76s,65s,ATo-AQo,KTo+,QTo+,JTo").unwrap(), dead);
+        let ip = expand_range(&parse_range("22+,A2s+,K7s+,Q8s+,J8s+,T8s+,97s+,86s+,76s,65s,54s,A8o+,KTo+,QTo+,JTo").unwrap(), dead);
+        Street::new(Root::heads_up(2, 1200, 9000, 200, 10), &board, vec![oop, ip], cfg(), path, extra)
+    }
+
+    #[test]
+    fn strategies_and_ranges_are_consistent() {
+        let hero = combo("Ah Js");
+        let mut s = turn_spot(&[hero], &[]);
+        s.run(120);
+        let (who, acts, p) = s.play(0);
+        assert_eq!(who, 0);
+        assert_eq!(acts[0].kind, Check);
+        for c in 0..NUM_COMBOS {
+            let sum: f32 = (0..acts.len()).map(|i| p[i * NUM_COMBOS + c]).sum();
+            assert!(sum == 0.0 || (sum - 1.0).abs() < 1e-3, "combo {c} plays {sum}");
+        }
+        let before = s.ranges_after(0);
+        assert!((before[0][combo("Kc Qc")] - 1.0).abs() < 1e-3);
+        assert!(before[0][combo("Kc Kd")] < 1e-3, "kings are not in this range");
+        assert!(!s.push(Action::new(Check, 0), 30));
+        let after = s.ranges_after(1);
+        for c in 0..NUM_COMBOS {
+            assert!(after[0][c] <= before[0][c] + 1e-5);
+            assert!((after[1][c] - before[1][c]).abs() < 1e-5);
+        }
+    }
+
+    /// The running value estimates agree with an exact evaluation of the same
+    /// strategies.
+    #[test]
+    fn estimates_match_exact_evaluation() {
+        let hero = combo("Ah Js");
+        let mut s = turn_spot(&[hero], &[]);
+        s.run(250);
+        s.solver.reset_values();
+        s.run(500);
+        let f = s.facts(0, hero);
+        let exact = s.solver.action_values(&[], 1);
+        let m = s.solver.num_hands();
+        let h = s.solver.hand_index(hero).unwrap();
+        for i in 0..f.actions.len() {
+            let want = exact[i * m + h];
+            assert!((f.ev[i] - want).abs() < 0.05 * 1200.0, "{:?}: running {} exact {want}", f.actions[i], f.ev[i]);
+        }
+        // Range average is far tighter than a single hand.
+        let est = s.solver.estimates(&[]);
+        for i in 0..f.actions.len() {
+            let (mut a, mut b, mut w) = (0f32, 0f32, 0f32);
+            for k in 0..m {
+                let r = s.solver.range[0][k];
+                a += r * est.ev[i * m + k];
+                b += r * exact[i * m + k];
+                w += r;
+            }
+            assert!(((a - b) / w).abs() < 0.02 * 1200.0, "{:?}: {} vs {}", f.actions[i], a / w, b / w);
+        }
+        for r in f.response.iter().flatten() {
+            assert!((0.0..=1.0).contains(&r.fold) && r.raise <= 1.0 - r.fold + 1e-4);
+            assert!(r.equity_called > 0.0 && r.equity_called < 1.0);
+        }
+        assert!((f.freq.iter().sum::<f32>() - 1.0).abs() < 1e-3);
+        assert!((f.range_freq.iter().sum::<f32>() - 1.0).abs() < 1e-3);
+    }
+
+    /// An unusual bet size is added to the tree without losing what was learned.
+    #[test]
+    fn odd_sizes_rebuild_and_keep_learning() {
+        let mut s = turn_spot(&[], &[]);
+        s.run(200);
+        let before = s.play(0);
+        let bet = Action::new(Bet, 530);
+        assert!(s.push(bet, 30), "44% pot is not on the menu");
+        assert_eq!(s.solver.iterations, 200);
+        s.run(150);
+        let (who, acts, _) = s.play(1);
+        assert_eq!(who, 1);
+        assert!(acts.iter().any(|a| a.kind == Call && a.to == 530));
+        // Checking is about as frequent as before for most of the range.
+        let after = s.play(0);
+        let k = after.1.iter().position(|a| a.kind == Check).unwrap();
+        let mean = |p: &Vec<f32>, i: usize| p[i * NUM_COMBOS..(i + 1) * NUM_COMBOS].iter().sum::<f32>() / 700.0;
+        assert!((mean(&before.2, 0) - mean(&after.2, k)).abs() < 0.2);
+        // A size that is already there does not rebuild.
+        let call = acts.iter().find(|a| a.kind == Call).copied().unwrap();
+        assert!(!s.push(call, 30));
+        assert!(!s.is_decision(2));
+    }
+
+    /// Betting three times the pot is something balanced play never does here.
+    /// The others take it for what makes most sense, and the coach still says
+    /// that it should not happen.
+    #[test]
+    fn surprises_come_from_the_hands_that_lose_least() {
+        let hero = combo("Ah Js");
+        let mut s = turn_spot(&[hero], &[Action::new(Bet, 3600)]);
+        s.rewind(0);
+        s.run(400);
+        let usual = s.facts(0, hero);
+        let i = usual.actions.iter().position(|a| a.to == 3600).unwrap();
+        assert!(usual.range_freq[i] < SURPRISE, "{:?}", usual.range_freq);
+        assert!(s.push(usual.actions[i], 60), "that takes more work");
+        s.run(200);
+        let f = s.facts(1, hero);
+        let share = |c: &str| f.reach[0][combo(c)];
+        let all = usual.reach[0].iter().zip(&f.reach[0]).map(|(a, b)| a * b).sum::<f32>() / usual.reach[0].iter().sum::<f32>();
+        assert!((0.02..0.05).contains(&all), "{all} of the range is there");
+        for c in ["8h 7h", "9h 7h", "Ah Js"] {
+            assert!(share(c) > 5.0 * all, "{c}, which likes to end the hand here: {}", share(c));
+        }
+        for c in ["Qs Td", "Jc Jd", "Kc Jc"] {
+            assert!(share(c) < all, "{c}: {}", share(c));
+        }
+        // What the player should have done has not changed.
+        let again = s.facts(0, hero);
+        for (a, b) in again.range_freq.iter().zip(&usual.range_freq) {
+            assert!((a - b).abs() < 0.03, "{:?} and {:?}", again.range_freq, usual.range_freq);
+        }
+    }
+
+    /// A hand outside everybody's range can be added late. It learns quickly and
+    /// nobody else changes their play because of it.
+    #[test]
+    fn surprise_hands_are_added_without_disturbing_the_rest() {
+        let quads = combo("Tc Td");
+        let mut s = turn_spot(&[], &[]);
+        s.ranges.iter_mut().for_each(|r| r[quads] = 0.0);
+        s = Street::new(s.root.clone(), &s.board.clone(), s.ranges.clone(), cfg(), &[], &[]);
+        s.run(300);
+        let before = s.play(0);
+        assert!(s.solver.hand_index(quads).is_none());
+        assert!(s.include(quads) && !s.include(quads));
+        let kept = s.play(0);
+        for c in (0..NUM_COMBOS).filter(|&c| c != quads) {
+            assert!((before.2[c] - kept.2[c]).abs() < 1e-4, "{} against {}", before.2[c], kept.2[c]);
+        }
+        s.push(Action::new(Check, 0), 30);
+        s.push(Action::new(Bet, 900), 30);
+        s.run(150);
+        let f = s.facts(2, quads);
+        assert!(f.freq[0] < 0.01 && f.equity > 0.7, "a set never folds here: {:?}, equity {}", f.freq, f.equity);
+        assert!(f.ev[1].max(*f.ev.last().unwrap()) > 900.0);
+    }
+
+    /// `hand_vs` is the same quantity as `equity`, one hand at a time.
+    #[test]
+    fn single_hand_equity_matches_range_equity() {
+        let hero = combo("9s 8s");
+        let mut s = turn_spot(&[hero], &[]);
+        let reach = s.solver.range.clone();
+        let all = s.solver.equity(0, &reach, 3);
+        let h = s.solver.hand_index(hero).unwrap();
+        let one = s.solver.hand_vs(h, &[reach[1].clone()])[0];
+        assert!((all[h] - one).abs() < 1e-3, "{} vs {one}", all[h]);
+    }
+
+    #[test]
+    fn three_players_with_an_all_in_caller() {
+        let board = parse_cards("Kd 9s 4c").unwrap();
+        let dead = cards_mask(&board);
+        let r = expand_range(&parse_range("22+,A2s+,K9s+,QTs+,JTs,T9s,98s,ATo+,KTo+,QJo").unwrap(), dead);
+        let root = Root { street: 1, stacks: vec![6000, 0, 8000], contrib: vec![1500, 1500, 1500], dead: vec![100], big_blind: 200, chip: 10 };
+        let mut c = cfg();
+        c.tree.bet_streets = 2;
+        let hero = combo("Kc Qc");
+        let mut s = Street::new(root, &board, vec![r.clone(), r.clone(), r], c, &[], &[hero]);
+        s.run(60);
+        s.push(Action::new(Check, 0), 30);
+        let f = s.facts(1, hero);
+        assert_eq!(f.actor, 2);
+        assert!(f.equity > 0.4 && f.equity < 0.95, "{}", f.equity);
+        assert!(f.ev.iter().all(|x| x.is_finite()));
+        let sum: f32 = (0..3).map(|p| {
+            let live: f32 = f.reach[p].iter().sum();
+            f.reach[p].iter().zip(&f.equities[p]).map(|(w, e)| w * e).sum::<f32>() / live
+        }).sum();
+        assert!((sum - 1.0).abs() < 0.03, "equities add up to {sum}");
+    }
+
+    fn crowd(follow_all: f64) -> Street {
+        let board = parse_cards("Qh Th 6h 2d").unwrap();
+        let r = expand_range(&parse_range("22-JJ,A2s-AQs,K9s+,QTs+,JTs,T9s,98s,87s,ATo-AQo,KTo+,QJo").unwrap(), cards_mask(&board));
+        let root = Root { street: 2, stacks: vec![4000; 3], contrib: vec![900; 3], dead: vec![100], big_blind: 200, chip: 10 };
+        let mut c = cfg();
+        c.tree.sizes[2] = Sizes::new(&[0.75], &[0.7], 2, 0.9);
+        c.follow_all = follow_all;
+        Street::new(root, &board, vec![r; 3], c, &[], &[])
+    }
+
+    /// Following one reply of every opponent and following all of them lead to
+    /// the same values.
+    #[test]
+    fn one_reply_at_a_time_gets_there_too() {
+        let (mut all, mut one) = (crowd(f64::INFINITY), crowd(0.0));
+        assert!(one.work() < 0.4 * all.work(), "{} against {}", one.work(), all.work());
+        all.run(300);
+        one.run(3000);
+        let (x, y, r) = (all.values(0), one.values(0), all.ranges_after(0).swap_remove(0));
+        let total: f32 = r.iter().sum();
+        for i in 0..x.len() / NUM_COMBOS {
+            let mean = |f: &dyn Fn(usize) -> f32| (0..NUM_COMBOS).map(|h| r[h] * f(i * NUM_COMBOS + h)).sum::<f32>() / total;
+            let (bias, spread) = (mean(&|k| x[k] - y[k]), mean(&|k| (x[k] - y[k]).abs()));
+            // The pot is 2800.
+            assert!(bias.abs() < 30.0 && spread < 70.0, "option {i}: {bias} apart on average, {spread} per hand");
+        }
+    }
+
+    /// With more than two players every action moves the work on.
+    #[test]
+    fn a_crowd_is_followed_step_by_step() {
+        let mut s = crowd(0.0);
+        let whole = s.work();
+        s.run(200);
+        assert!(s.push(Action::new(Check, 0), 20));
+        assert!(s.work() < whole);
+        s.run(200);
+        // A size can be judged before anybody chooses it.
+        let odd = Action::new(Bet, 1230);
+        assert!(s.consider(odd) && !s.consider(odd));
+        s.run(300);
+        let (who, acts, p) = s.play(1);
+        let k = acts.iter().position(|a| *a == odd).expect("it is an option now");
+        let often = (0..NUM_COMBOS).map(|h| p[k * NUM_COMBOS + h]).fold(0.0, f32::max);
+        assert!(who == 1 && acts.len() > 2 && often > 0.05, "nobody bets this much: {often}");
+        let f = s.facts(1, combo("Kh Qc"));
+        assert!(f.ev[k] > 0.0 && f.response[k].unwrap().fold > 0.05);
+        // Then somebody does, before the solver is ready for it.
+        s.push(odd, 20);
+        s.push(Action::new(Fold, 0), 20);
+        assert_eq!(s.len(), 3);
+        s.run(200);
+        let (who, acts, _) = s.play(3);
+        assert!(who == 0 && acts[0].kind == Fold && acts[1].kind == Call);
+        let after = s.ranges_after(3);
+        assert!(after[1].iter().sum::<f32>() < 0.9 * s.ranges_after(0)[1].iter().sum::<f32>());
+    }
+
+    /// Which hands an unheard-of bet comes from and how to answer it are found
+    /// together: strong ones and some bluffs, so that few can call. Before, the
+    /// answer was a matter of luck, anything from folding half of the hands on.
+    #[test]
+    fn a_crowd_makes_sense_of_a_surprise() {
+        let board = parse_cards("7d 7c 4s Jh 9s").unwrap();
+        let range = |text: &str| expand_range(&parse_range(text).unwrap(), cards_mask(&board));
+        let blind = range("22-88,A2s-A9s,K2s-KTs,Q5s-QTs,J7s-JTs,T7s+,96s+,85s+,75s+,64s+,53s+,43s,A2o-A9o,K9o-KJo,Q9o+,J9o+,T9o,98o");
+        let caller = range("22-TT,A2s-AJs,K9s+,Q9s+,J9s+,T8s+,97s+,87s,76s,65s,54s,ATo-AQo,KJo+,QJo");
+        let root = Root { street: 3, stacks: vec![17600; 4], contrib: vec![2400; 4], dead: vec![100], big_blind: 200, chip: 10 };
+        let answers = [1, 2, 3].map(|seed| {
+            let mut c = cfg();
+            c.tree.sizes[3] = Sizes::new(&[0.33, 0.75, 1.5], &[0.8], 2, 2.0);
+            (c.seed, c.follow_all) = (seed, 2e6);
+            let mut s = Street::new(root.clone(), &board, [vec![blind.clone()], vec![caller.clone(); 3]].concat(), c, &[], &[]);
+            s.run(800);
+            s.push(Action::new(Bet, 17600), 20);
+            s.run(300);
+            let held = s.ranges_after(1).swap_remove(0);
+            let share = |least: u32, most: u32| -> f32 {
+                let strength = |h: usize| {
+                    let (a, b) = COMBOS[h];
+                    crate::eval::eval_cards(&[&board[..], &[a, b]].concat())
+                };
+                let (mut hit, mut all) = (0f32, 0f32);
+                for h in (0..NUM_COMBOS).filter(|&h| held[h] > 0.0) {
+                    all += held[h];
+                    hit += if (least..most).contains(&strength(h)) { held[h] } else { 0.0 };
+                }
+                hit / all
+            };
+            let of = |text: &str| crate::eval::eval_cards(&[&board[..], &parse_cards(text).unwrap()].concat());
+            let (strong, nothing) = (share(of("7s 2c"), u32::MAX), share(0, of("2c 2d")));
+            assert!(strong > 0.25 && (0.05..0.4).contains(&nothing), "strong {strong}, nothing {nothing}");
+            let (who, acts, p) = s.play(1);
+            assert!(who == 1 && acts[0].kind == Fold);
+            let r = &s.ranges_after(1)[1];
+            (0..NUM_COMBOS).map(|h| r[h] * p[h]).sum::<f32>() / r.iter().sum::<f32>()
+        });
+        assert!(answers.iter().all(|x| (0.78..0.94).contains(x)), "they fold {answers:?}");
+    }
+
+    /// Habits are answered in a crowd as well, and balanced play stays known.
+    #[test]
+    fn habits_are_found_in_a_crowd() {
+        let mut s = crowd(0.0);
+        s.run(1200);
+        let r = s.ranges_after(0).swap_remove(0);
+        let often = |x: (usize, Vec<Action>, Vec<f32>)| -> f32 {
+            let total: f32 = r.iter().sum();
+            (1..x.1.len()).map(|i| (0..NUM_COMBOS).map(|h| r[h] * x.2[i * NUM_COMBOS + h]).sum::<f32>() / total).sum()
+        };
+        let before = often(s.play(0));
+        assert!(s.can_exploit());
+        let folds = Shift { fold: 0.3, ..Shift::default() };
+        assert!(s.exploit(&[Shift::default(), folds, folds], 0.8));
+        s.run(800);
+        let (after, kept) = (often(s.play(0)), often(s.play_balanced(0)));
+        assert!(after > before + 0.1, "bets {after} against people who fold, {before} otherwise");
+        assert!((kept - before).abs() < 1e-4);
+    }
+}

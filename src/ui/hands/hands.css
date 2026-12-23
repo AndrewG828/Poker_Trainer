@@ -1,0 +1,204 @@
+/* ===== hands.css : the hand list and the replayer ===== */
+
+/* ---- filter ---- */
+.hh-filter { display: grid; gap: 10px; }
+.hh-filter > p { padding-inline: 4px; font: var(--type-foot); color: var(--text-2); }
+
+/* The hands behind a leak: what they have in common, and the way back to all of them. */
+.hh-leak { position: relative; display: grid; gap: 2px; padding: 14px 60px 15px 16px; border-radius: var(--r-card); background: var(--surface); }
+.hh-leak h2 { font: var(--type-headline); }
+.hh-leak p { font: var(--type-foot); color: var(--text-2); }
+.hh-leak .k-iconbtn { position: absolute; top: calc(50% - 16px); right: 16px; }
+
+/* Appears late: usually the hands are there first. */
+.hh-waiting { display: grid; place-items: center; min-height: 40vh; color: var(--text-2); animation: hh-late 0s .35s backwards; }
+@keyframes hh-late { from { visibility: hidden; } }
+
+/* ---- list ----
+   Every row has a fixed height, because the height of a block is computed from the number of its rows. */
+.hh-days { --row: 66px; --quiet-row: 46px; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-6); margin-top: calc(-1 * var(--s-2)); }
+.hh-day { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.hh-day-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; padding-inline: 4px; }
+.hh-day-head h2 { font: var(--type-title-3); letter-spacing: var(--track-title); white-space: nowrap; }
+.hh-day-head > span { font-size: 13px; line-height: 18px; color: var(--text-2); white-space: nowrap; }
+.hh-card { border-radius: var(--r-card); background: var(--surface); overflow: clip; }
+/* Closed off, so that filling one while the list moves does not make the browser look at all the others. */
+.hh-block { contain: strict; height: calc(var(--rows) * var(--row) + var(--quiet-rows) * var(--quiet-row)); }
+
+.hh-row {
+  position: relative; display: grid; grid-template: "mark cards net" auto "mark words net" auto / 24px minmax(0, 1fr) auto; align-content: center; align-items: center; gap: 4px 12px;
+  height: var(--row); padding-inline: 14px 16px; transition: background-color .3s;
+}
+.hh-row::before { content: ""; position: absolute; inset: 0 0 auto 50px; height: 1px; background: var(--line); }
+.hh-block:first-child > .hh-row:first-child::before { display: none; }
+.hh-row:active { background: var(--surface-2); transition-duration: 0s; }
+@media (hover: hover) { .hh-row:hover { background: var(--surface); } }
+.hh-row:focus-visible { outline-offset: -3px; border-radius: var(--r-card); }
+
+.hh-mark { grid-area: mark; }
+.hh-cards { grid-area: cards; display: flex; align-items: center; gap: 8px; }
+/* One line. What has no room goes to a second one that is cut off: first the number of players, then the seat. */
+.hh-words { grid-area: words; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; min-width: 0; height: 18px; overflow: hidden; font: var(--type-foot); color: var(--text-2); white-space: nowrap; }
+.hh-verdict { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.hh-verdict b { margin-inline-end: 2px; color: var(--text); }
+.hh-seat { display: flex; flex: 1 1 44px; flex-wrap: wrap; height: 18px; overflow: hidden; }
+.hh-seat::before { content: "·"; margin-inline-end: 6px; }
+.hh-net { grid-area: net; color: var(--text-2); }
+.hh-net[data-won] { font-weight: 600; color: var(--text); }
+.hh-ending, .hh-time { display: none; }
+
+.hh-row[data-quiet] { grid-template: "mark cards words net" auto / 24px auto minmax(0, 1fr) auto; height: var(--quiet-row); }
+.hh-row[data-quiet] .hh-hole { opacity: .8; }
+.hh-row[data-quiet] .hh-verdict b { font-weight: 400; color: var(--text-2); }
+.hh-row[data-quiet] .hh-seat { flex: none; }
+.hh-row[data-quiet] .hh-players { display: none; }
+.hh-row[data-quiet] .hh-net { font-size: 15px; font-weight: 400; color: var(--text-2); }
+@media (max-width: 359px) {
+  .hh-row { gap: 4px 8px; padding-inline: 10px 12px; }
+  .hh-row::before { left: 42px; }
+  .hh-net { font-size: 15px; }
+  .hh-row[data-quiet] .hh-board { display: none; }
+}
+
+/* ---- list, wide: one line per hand, in columns ---- */
+@media (min-width: 760px) {
+  .hh-filter { grid-template-columns: 440px minmax(0, 1fr); align-items: center; gap: 20px; }
+  .hh-days { --row: 54px; --quiet-row: 44px; }
+  .hh-day-head { padding-inline: 8px; }
+  .hh-row, .hh-row[data-quiet] { grid-template: "mark verdict hole board seat time net" auto / 24px 150px 48px 100px minmax(0, 1fr) 70px 96px; padding-inline: 16px 20px; }
+  .hh-row::before { left: 52px; }
+  .hh-cards, .hh-words { display: contents; }
+  .hh-hole { grid-area: hole; }
+  .hh-board { grid-area: board; }
+  .hh-words > * { font: var(--type-sub); color: var(--text-2); white-space: nowrap; }
+  .hh-verdict { grid-area: verdict; }
+  .hh-seat { display: block; grid-area: seat; height: auto; }
+  .hh-row[data-quiet] .hh-players { display: inline; }
+  .hh-seat::before { display: none; }
+  .hh-time { display: block; grid-area: time; justify-self: end; }
+  .hh-net { justify-self: end; }
+}
+@media (min-width: 1000px) {
+  .hh-row, .hh-row[data-quiet] { grid-template: "mark verdict hole board seat ending time net" auto / 24px 160px 48px 100px 128px minmax(0, 1fr) 76px 104px; }
+  .hh-ending { display: block; grid-area: ending; }
+}
+
+/* ===== the replayer =====
+   On a phone the table stays in place and the review, a solid sheet, slides over it while the page scrolls. What moves
+   the table belongs to it, so nothing floats over the review. */
+.hr { --tabbar-space: calc(var(--safe-b) + 24px); } /* there is no tab bar here */
+.hr-page {
+  --top: calc(var(--header-space) - 12px); /* the table brings some air of its own */
+  --controls: 88px;
+  /* As tall as the room allows, with the streets of the review still in view. The table is drawn upright up to 1.1 times
+     as wide as it is high. */
+  --felt-h: clamp(calc(100vw / 1.09), calc(100dvh - var(--top) - var(--controls) - 138px), calc(100vw * 1.22));
+  display: grid; grid-template-columns: minmax(0, 1fr);
+}
+.hr-stage { position: sticky; top: var(--top); margin-top: calc(var(--top) - var(--header-space)); }
+.hr-felt { height: var(--felt-h); margin-inline: calc(-1 * var(--edge-l)) calc(-1 * var(--edge-r)); }
+
+.hr-review {
+  position: relative; display: grid; align-content: start; gap: var(--s-6);
+  min-height: calc(100dvh - var(--header-space)); margin: 8px calc(-1 * var(--edge-r)) calc(-1 * var(--tabbar-space)) calc(-1 * var(--edge-l)); padding: 20px var(--edge-r) calc(var(--tabbar-space) + 8px) var(--edge-l);
+  border-radius: var(--r-sheet) var(--r-sheet) 0 0; background: var(--bg-1); box-shadow: inset 0 1px 0 rgb(255 255 255 / .14), 0 -10px 30px rgb(0 0 0 / .4);
+}
+.hr-review::before { content: ""; position: absolute; top: 7px; left: calc(50% - 18px); width: 36px; height: 5px; border-radius: 3px; background: var(--surface-3); }
+/* The strip of streets runs to the edges of the sheet, whose padding is smaller here than in a real sheet. */
+@media (max-width: 759px) { .hr-review .rv-time { margin-inline: calc(-1 * var(--edge-l)) calc(-1 * var(--edge-r)); padding-inline: var(--edge-l) var(--edge-r); } }
+.hr-facts { font: var(--type-foot); color: var(--text-2); text-align: center; text-wrap: balance; }
+
+/* ---- controls ----
+   A step to either side of the words that say what is to be seen, and the time line under them. */
+.hr-controls { display: grid; grid-template: "back caption next" 44px "play line eye" 44px / 44px minmax(0, 1fr) 44px; column-gap: 4px; align-items: center; max-width: 640px; margin-inline: auto; }
+.hr-controls .k-iconbtn { width: 44px; height: 44px; }
+.hr-start { grid-area: start; display: none; }
+.hr-back { grid-area: back; }
+.hr-next { grid-area: next; }
+.hr-play { grid-area: play; }
+.hr-eye { grid-area: eye; }
+.hr-line { grid-area: line; }
+.hr-caption { grid-area: caption; }
+.hr-controls .hr-play { justify-self: center; align-self: end; width: 40px; height: 40px; background: var(--primary); color: var(--on-primary); }
+.hr-controls .hr-play:active { background: var(--primary-down); }
+.hr-controls .hr-eye { align-self: end; height: 40px; }
+.hr-eye[aria-pressed="true"] { background: var(--surface-3); }
+
+/* What happens in this moment, or how good the decision was. Never more than two lines, so that nothing under it moves. */
+.hr-caption { display: flex; flex-wrap: wrap; align-content: center; align-items: center; justify-content: center; gap: 0 7px; min-width: 0; font: var(--type-sub); line-height: 18px; text-align: center; color: var(--text-2); }
+.hr-moment { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; text-wrap: balance; }
+.hr-grade { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; color: var(--text); }
+.hr-headline { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The line lies in the lower part. Above it the decisions stand like pins, where the thumb never covers them. */
+.hr-line { --y: 25px; position: relative; min-width: 0; }
+.hr-line .k-slider-track { inset-block: calc(var(--y) - 3px) calc(41px - var(--y)); }
+.hr-line .k-slider-thumb { top: calc(var(--y) - 20px); }
+.hr-line .k-slider-tick { top: calc(var(--y) - 2px); }
+/* It grows under the finger as every thumb does, but not into the pins, and neither does the ring of the keyboard. */
+.hr-line [data-held] .k-slider-thumb { scale: .85 .7; }
+.hr-line .k-slider:focus-visible { outline: none; }
+.hr-line .k-slider:focus-visible .k-slider-thumb { outline: 3px solid var(--text); outline-offset: 2px; }
+.hr-mark { position: absolute; top: calc(var(--y) - 30px); left: calc(19px + (100% - 38px) * var(--t)); margin-left: -8px; pointer-events: none; }
+
+/* All in one row on a surface of its own, where there is more width than height. */
+@media (min-width: 1000px), (max-height: 500px) and (orientation: landscape) {
+  .hr-controls { grid-template: "start back play next eye line" 44px "caption caption caption caption caption caption" 20px / auto auto auto auto auto minmax(0, 1fr); gap: 12px 4px; max-width: none; margin: 0; padding: 4px 16px 0 4px; }
+  .hr-controls::before { content: ""; grid-area: 1 / 1 / 2 / -1; place-self: stretch; margin: -4px -16px -4px -4px; border-radius: var(--r-capsule); background: var(--surface); }
+  .hr-start { display: grid; }
+  .hr-controls .hr-play { align-self: center; width: 56px; height: 44px; }
+  .hr-controls .hr-eye { align-self: center; height: 44px; }
+  .hr-line { --y: 22px; margin-inline-start: 12px; }
+  .hr-line:has(.hr-mark) { --y: 31px; }
+}
+
+/* ---- large screens in one column ---- */
+@media (min-width: 760px) {
+  .hr { --tabbar-space: 24px; --content: 1280px; }
+  .hr-page { --top: var(--header-space); --felt-h: min(62vw, calc(100dvh - var(--top) - 340px)); }
+  .hr-felt { margin-inline: 0; }
+  .hr-review { margin-inline: 0; padding-inline: 24px; }
+}
+
+/* ---- side by side ---- */
+@media (min-width: 1000px), (min-width: 760px) and (max-height: 500px) {
+  .hr { --review-w: clamp(300px, 34vw, 420px); }
+  .hr-page { grid-template-columns: minmax(0, 1fr) var(--review-w); gap: 28px; }
+  .hr-stage { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 12px; align-self: start; height: calc(100dvh - var(--top) - 20px); max-height: 62vw; }
+  .hr-felt { height: auto; min-height: 0; }
+  .hr-review { min-height: 0; margin: 0; padding: 0 0 8px; border-radius: 0; background: none; box-shadow: none; }
+  .hr-review::before { display: none; }
+  .hr-review .hr-facts { text-align: start; }
+}
+
+/* ---- a phone on its side ----
+   Every pixel of height goes to the table. It starts at the top edge, between the buttons of the header. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .hr .k-bar-title { opacity: 0; } /* still read out */
+  .hr-page { --top: calc(var(--safe-t) + 6px); --felt-h: calc(100dvh - var(--top) - 80px); }
+  .hr-controls { grid-template-rows: 44px; grid-template-areas: "start back play next eye line"; padding-bottom: 4px; }
+  .hr-start, .hr-caption { display: none; }
+}
+@media (min-width: 760px) and (max-height: 500px) {
+  .hr-page { gap: 20px; }
+  .hr-stage { gap: 6px; height: calc(100dvh - var(--top) - max(8px, var(--safe-b))); max-height: none; }
+  /* The table reaches up behind the bar, only the review scrolls under it. */
+  .hr .k-bar::before { left: auto; width: calc(var(--review-w) + var(--edge-r) + 20px); mask: linear-gradient(90deg, transparent, #000 20px); }
+}
+
+/* ---- a hand without its table ---- */
+.hr-remembered { display: grid; gap: var(--s-6); width: 100%; max-width: 640px; margin-inline: auto; }
+.hr-cards { display: grid; justify-items: center; gap: 14px; padding-block: 8px; text-align: center; font: var(--type-sub); color: var(--text-2); }
+.hr-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+/* ---- a hand without a review ---- */
+.hr-note { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 4px 16px; }
+.hr-note h2 { font: var(--type-headline); }
+.hr-note p { font: var(--type-foot); color: var(--text-2); text-wrap: pretty; }
+
+/* ---- to the next hand ---- */
+.hr-near { display: flex; height: 44px; }
+.hr-near .k-iconbtn { width: 44px; height: 44px; }
+
+/* There is nothing further that way. The button stays where it is and keeps the keyboard's focus. */
+:is(.hr-controls, .hr-near) .k-iconbtn[aria-disabled="true"] { scale: none; background: none; color: var(--text-3); cursor: default; }

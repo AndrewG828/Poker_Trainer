@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <title>Poker Trainer</title>
+    <meta name="description" content="Play no-limit hold'em for play money against near-perfect opponents, and get better after every hand." />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0B0D11" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Poker Trainer" />
+    <meta name="format-detection" content="telephone=no" />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="./icon-192.png" sizes="192x192" type="image/png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <!-- The page colour before any stylesheet arrives. Safari also tints its own bars with it. -->
+    <style>
+      html, body { margin: 0; background: #0B0D11; color-scheme: dark; }
+      noscript { display: grid; place-items: center; min-height: 100vh; padding: 32px; color: #F4F6F8; font: 17px/24px -apple-system, system-ui, sans-serif; text-align: center; }
+    </style>
+  </head>
+  <body>
+    <noscript>Poker Trainer deals, plays and coaches with JavaScript. Please turn it on and load the page again.</noscript>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

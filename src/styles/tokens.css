@@ -1,0 +1,213 @@
+/* ===== tokens.css : every shared value of the design system (docs/DESIGN.md §2) ===== */
+
+/* The kit lives in layers, so ordinary (unlayered) screen styles always win over it, whatever the
+   specificity and whatever order lazy chunks load in. */
+@layer base, glass, kit, cards, charts;
+
+:root {
+  color-scheme: dark; /* also opts out of Safari 27.3 Adaptive Dark Mode */
+
+  /* ---- surfaces ---- */
+  --bg-0: #0B0D11;
+  --bg-1: #12151B;
+  --bg-2: #1B2029;
+  --line: rgb(255 255 255 / .10);
+  --page: radial-gradient(120% 80% at 50% 30%, #1B2029, #0B0D11 75%);
+  /* Raised content on the page: list sections, tiles, controls. Translucent white, so it reads as
+     lifted anywhere on the page gradient, on felt and on glass alike. */
+  --surface: rgb(255 255 255 / .06);
+  --surface-2: rgb(255 255 255 / .11);
+  --surface-3: rgb(255 255 255 / .18);
+  --groove: var(--surface-2); /* what something slides in. On glass it is dark, see glass.css */
+  --surface-solid: #1D2229; /* the same, flattened: rings around chart dots, sticky cells */
+
+  /* ---- text ---- */
+  --text: #F4F6F8;
+  --text-2: #A9B1BD;
+  --text-3: #818A98; /* 4.7:1 on --bg-2, the lightest part of the page */
+  --text-3-raised: #8F98A6; /* the same role on --surface, where --text-3 would fall below 4.5:1 */
+  --ink-dark: #101318; /* on yellow, light green, orange, teal and white fills */
+  --ink-light: #FFFFFF; /* on blue, red and wine fills */
+
+  /* ---- interface ----
+     The chrome is neutral on purpose: white means "press me" or "selected". Colour is left to
+     actions, grades and gold, so the player learns one language. */
+  --gold: #E8C774; /* your turn, or somebody won. Nothing else */
+  --primary: #F4F6F8;
+  --primary-down: #CDD3DB;
+  --on-primary: #101318;
+  --on: #2BA886; /* switches and sliders: how much, or on */
+  --danger: #FF7A78; /* text of destructive actions */
+  --danger-fill: rgb(120 16 24 / .6); /* and what it stands on */
+  --focus: #FFFFFF;
+
+  /* ---- actions: charts, bars, last-action text. White is readable on blue, red and wine, near-black on the others;
+     contrast.test.ts watches over that and over every other pair of text and ground ---- */
+  --fold: #3D6EE6;
+  --check: #3CCB9F;
+  --bet-s: #FFD166; /* up to 40% of the pot */
+  --bet-m: #FF8C42; /* up to 90% */
+  --bet-l: #DF3137; /* larger */
+  --allin: #8F1238; /* always with a 1px outline of white at 25% */
+  --allin-line: rgb(255 255 255 / .25);
+  /* ---- actions: buttons with white labels ---- */
+  --btn-fold: #2B303B;
+  --btn-call: #0F7A5C;
+  --btn-raise: #C2410C;
+  --btn-allin: #A8152F;
+
+  /* ---- grades, always with glyph and word ---- */
+  --best: #2FBF9B;
+  --good: #A7E3A1;
+  --inaccuracy: #FFD166;
+  --mistake: #FF8C42;
+  --blunder: #DF3137;
+
+  /* ---- data series that are neither an action nor a grade ---- */
+  --data-1: #EEF2F6;
+  --data-2: #7FA3C4;
+  --grid-line: rgb(255 255 255 / .08);
+  --axis-line: rgb(255 255 255 / .22);
+
+  /* ---- type ---- */
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, Roboto, "Segoe UI", sans-serif;
+  --font-num: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, system-ui, Roboto, "Segoe UI", sans-serif;
+  --type-large-title: 700 34px/41px var(--font);
+  --type-title-1: 700 28px/34px var(--font);
+  --type-title-2: 700 22px/28px var(--font);
+  --type-title-3: 600 20px/25px var(--font);
+  --type-headline: 600 17px/22px var(--font);
+  --type-body: 400 17px/22px var(--font);
+  --type-sub: 400 15px/20px var(--font);
+  --type-sub-strong: 600 15px/20px var(--font);
+  --type-foot: 400 13px/18px var(--font);
+  --type-foot-strong: 600 13px/18px var(--font);
+  --type-cap: 400 12px/16px var(--font);
+  --type-cap-strong: 600 12px/16px var(--font);
+  --type-micro: 600 11px/13px var(--font); /* the smallest text there is; only the position badge at a seat is 10px */
+  /* Apple's fonts carry their own tracking, see the @supports block below for all others. */
+  --track-title: 0em;
+  --track-text: 0em;
+
+  /* ---- space, 4px grid ---- */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-7: 28px;
+  --s-8: 32px;
+  --s-10: 40px;
+  --gutter: 16px; /* left and right edge of a screen */
+  --content: 1120px; /* widest content from 760px up */
+  --hit: 44px; /* smallest touch target */
+
+  /* ---- radii: child = parent − padding, never under 10px ---- */
+  --r-sheet: 34px;
+  --r-card: 26px;
+  --r-inner: 16px;
+  --r-min: 10px;
+  --r-capsule: 999px;
+
+  /* ---- layers inside the app ---- */
+  --z-header: 10;
+  --z-veil: 15;
+  --z-tabbar: 20;
+  --z-sheet: 30; /* scrims too: a second sheet comes later in the document and covers the first */
+  --z-toast: 60;
+
+  /* ---- safe areas: use each edge once, on the control that touches it ---- */
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+  /* Where content starts and ends: the page gutter, or the notch of a phone on its side where that reaches further in. */
+  --edge-l: max(var(--gutter), var(--safe-l));
+  --edge-r: max(var(--gutter), var(--safe-r));
+  /* What the header covers of a scroller, and the tab bar with some air. */
+  --header-space: calc(var(--safe-t) + 60px);
+  --tabbar-h: 62px;
+  --tabbar-bottom: max(16px, calc(var(--safe-b) - 13px));
+  --tabbar-space: calc(var(--tabbar-h) + var(--tabbar-bottom) + 24px);
+
+  /* ---- motion ---- */
+  --ease-move: cubic-bezier(.22, .8, .24, 1);
+  --ease-chips: cubic-bezier(.33, 1, .68, 1);
+  --ease-exit: cubic-bezier(.4, 0, 1, 1);
+  --dur-press: 100ms;
+  --dur-state: 220ms;
+  --dur-move: 400ms;
+  --dur-fade: 150ms; /* cross-fades stay when motion is reduced */
+  /* 1: things arrive by moving. 0: motion is reduced, they cross-fade in place. Multiply every distance and duration
+     of a movement by it, and give the hidden state opacity: var(--slide). */
+  --slide: 1;
+  /* SwiftUI springs sampled into linear(). Fine for controls; table motion uses springFrames() from
+     kit/motion.ts, because Safari up to 27.3 runs linear() on the main thread. */
+  --lg-press: 410ms linear(0, .102, .291, .478, .632, .748, .831, .889, .928, .953, .97, .981, .988, .993, .995, .997, 1);
+  --lg-snappy: 650ms linear(0, .066, .21, .375, .532, .666, .772, .853, .91, .949, .975, .991, 1, 1.004, 1.006, 1.006, 1.006, 1.005, 1.004, 1.003, 1);
+  --lg-bouncy: 730ms linear(0, .061, .201, .373, .544, .695, .817, .909, .973, 1.014, 1.036, 1.045, 1.045, 1.04, 1.033, 1.025, 1.017, 1.011, 1.006, 1.003, 1, .999, .998, .998, 1);
+
+  /* ---- Liquid Glass: the player's slider, 0 clear, .5 default, 1 tinted ---- */
+  --lg-user: .5;
+
+  /* ---- table furniture ---- */
+  --rail: linear-gradient(180deg, #343A44, #1B1F26 45%, #101318);
+  --rail-shadow: inset 0 1px 0 rgb(255 255 255 / .16), 0 18px 40px rgb(0 0 0 / .55);
+  --plate: rgb(15 18 24 / .86);
+  --plate-line: inset 0 0 0 1px rgb(255 255 255 / .12);
+}
+
+/* Inter, Roboto and Segoe are drawn for text sizes and look loose at 20px and up; SF tightens by itself. */
+@supports not (font: -apple-system-body) {
+  :root { --track-title: -.022em; --track-text: -.011em; }
+}
+
+/* ---- felt: on <html> for the app, or on any element to preview one ---- */
+:root, [data-felt] {
+  --felt-0: #1A6A50; --felt-1: #125042; --felt-2: #0B3029; --felt-3: #08231E;
+}
+[data-felt="midnight"] { --felt-0: #1D3F73; --felt-1: #142C56; --felt-2: #0C1C3A; --felt-3: #081327; }
+[data-felt="graphite"] { --felt-0: #3A424F; --felt-1: #2A303A; --felt-2: #1A1E25; --felt-3: #12151A; }
+[data-felt="bordeaux"] { --felt-0: #6A2338; --felt-1: #4C1829; --felt-2: #2E0F1A; --felt-3: #1D0A11; }
+:root, [data-felt] {
+  --felt: radial-gradient(90% 62% at 50% 40%, var(--felt-0) 0%, var(--felt-1) 40%, var(--felt-2) 76%, var(--felt-3) 100%);
+  --felt-shadow: inset 0 10px 34px rgb(0 0 0 / .5);
+}
+
+/* ---- deck: on <html> for the app, or on one card to override it ---- */
+:root, [data-deck="four"] {
+  --suit-s: #15171C; --suit-h: #C41E1A; --suit-d: #1450F0; --suit-c: #1F7A59;
+  --tile-s: #3A404C; --tile-h: #C41E1A; --tile-d: #1450F0; --tile-c: #1F7A59;
+}
+[data-deck="two"] {
+  --suit-d: #C41E1A; --suit-c: #15171C;
+  --tile-d: #C41E1A; --tile-c: #3A404C;
+}
+
+@media (min-width: 760px) {
+  :root { --gutter: 24px; --header-space: calc(var(--safe-t) + 72px); --tabbar-space: 40px; }
+}
+
+/* ---- reduced motion: the system setting unless the app says "full", or the app's own setting ---- */
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) {
+    --slide: 0;
+    --dur-press: 1ms; --dur-state: 1ms; --dur-move: 1ms;
+    --lg-press: 1ms linear; --lg-snappy: 1ms linear; --lg-bouncy: 1ms linear;
+  }
+}
+:root[data-motion="reduced"] {
+  --slide: 0;
+  --dur-press: 1ms; --dur-state: 1ms; --dur-move: 1ms;
+  --lg-press: 1ms linear; --lg-snappy: 1ms linear; --lg-bouncy: 1ms linear;
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --line: rgb(255 255 255 / .55);
+    --text-2: #DDE2E9; --text-3: #C3CAD4; --text-3-raised: #CDD3DB;
+    --surface: rgb(255 255 255 / .09); --surface-2: rgb(255 255 255 / .18); --surface-3: rgb(255 255 255 / .28);
+    --grid-line: rgb(255 255 255 / .2); --axis-line: rgb(255 255 255 / .5);
+  }
+}

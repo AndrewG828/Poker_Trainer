@@ -1,0 +1,143 @@
+/* ===== ranges.css : the preflop charts and the drill. Class prefix r-. ===== */
+
+/* ---- header ---- */
+.r-screen .k-bar { grid-template-columns: auto minmax(0, 1fr) auto; }
+.r-views { padding: 5px; }
+.r-views .k-seg { width: 138px; background: none; --pad: 0px; }
+@media (max-width: 359px) {
+  .r-screen .k-large-title { font-size: 26px; }
+  .r-views .k-seg { width: 116px; }
+}
+@media (min-width: 760px) { .r-screen .k-bar-title { visibility: hidden; } } /* the tab bar floats there, and it says the same */
+@media (min-width: 760px) and (max-width: 819px) { .r-views .k-seg { width: 118px; } }
+
+.r-content { display: grid; grid-template-columns: minmax(0, 1fr); }
+.r-loading { display: grid; place-content: center; justify-items: center; gap: 14px; height: 50dvh; font: var(--type-sub); color: var(--text-2); animation: r-appear .2s .35s backwards; }
+@keyframes r-appear { from { opacity: 0; } }
+
+/* ---- which table, which question ---- */
+.r-tools { display: flex; flex-wrap: wrap; gap: 8px; }
+.r-setup.k-pill { height: 34px; padding: 0 9px 0 13px; font: var(--type-foot-strong); }
+.r-setup.k-pill::after { inset: -5px 0; } /* 44px for the finger */
+.r-setup > svg { width: 16px; height: 16px; }
+.r-setup .k-pill-text { display: inline-flex; align-items: center; gap: 3px; font-variant-numeric: tabular-nums; }
+.r-setup .k-pill-text svg { width: 14px; height: 14px; color: var(--text-2); stroke-width: 2.4; }
+.r-questions { flex: 1 1 208px; }
+.r-questions .k-seg-item { padding: 0 2px; }
+@media (min-width: 360px) and (max-width: 400px) { .r-questions.k-seg .k-seg-item { font-size: 12px; } } /* beside the table's button */
+.r-setup-panel { display: grid; gap: 14px; padding-block: 4px; }
+@media (max-width: 359px) { .r-setup-panel { gap: 12px; } }
+.r-choice { display: grid; gap: 8px; }
+.r-choice-label { display: flex; justify-content: space-between; padding-inline: 4px; font: var(--type-foot); color: var(--text-2); }
+.r-choice-label b { font: var(--type-foot-strong); color: var(--text); font-variant-numeric: tabular-nums; }
+
+/* ---- the situation in words ---- */
+.r-said h2 { font: var(--type-headline); min-height: 44px; text-wrap: balance; } /* two lines, so that nothing below moves */
+@media (max-width: 359px) { .r-said h2 { font: var(--type-sub-strong); } }
+.r-said h2 > span { display: block; }
+@media (max-width: 759px) { .r-said h2[data-long] > span { display: inline; } }
+.r-said p { margin-top: 6px; font: var(--type-sub); color: var(--text-2); }
+
+/* ---- everybody's turn ---- */
+.r-strip {
+  position: relative; /* Strip.tsx measures in it */
+  display: flex; gap: 6px; overflow: auto hidden; padding: 2px var(--edge-r) 2px var(--edge-l);
+  scrollbar-width: none; overscroll-behavior-x: contain; scroll-padding-inline: var(--edge-l);
+}
+.r-strip::-webkit-scrollbar { display: none; }
+.r-turn { flex: none; display: flex; border-radius: 14px; background: var(--surface); }
+.r-seat { font: 700 13px/18px var(--font); text-decoration: none; }
+.r-swatch { flex: none; display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: var(--c); }
+.r-swatch[data-allin] { box-shadow: 0 0 0 1px var(--allin-line); }
+.r-turn-back, .r-turn-skip { display: grid; align-content: center; gap: 2px; min-width: 48px; height: 50px; padding: 0 10px; border-radius: inherit; }
+.r-turn-did { display: flex; align-items: center; gap: 5px; font: var(--type-cap); color: var(--text-2); white-space: nowrap; }
+.r-turn-skip { justify-items: center; }
+.r-turn[data-state="later"] { background: none; box-shadow: inset 0 0 0 1px var(--line); }
+.r-turn[data-state="later"] .r-seat { color: var(--text-2); }
+.r-turn[data-state="now"] { gap: 3px; padding: 3px; box-shadow: inset 0 0 0 1.5px var(--gold); }
+.r-turn-who { display: grid; align-content: center; justify-items: start; min-width: 44px; padding-inline: 8px 4px; }
+.r-turn[data-state="now"] .r-seat { color: var(--gold); }
+.r-turn-hand { position: relative; display: inline-flex; align-items: center; gap: 3px; font: 700 13px/18px var(--font); }
+.r-turn-hand::after { content: ""; position: absolute; inset: -20px -8px -6px -10px; }
+.r-turn-hand svg { color: var(--text-2); stroke-width: 3; }
+.r-option { display: grid; align-content: center; gap: 1px; min-width: 62px; height: 44px; padding: 0 10px; border-radius: 11px; }
+.r-option-name { display: flex; align-items: center; gap: 5px; font: var(--type-foot-strong); white-space: nowrap; }
+.r-option-number { font: 400 12px/16px var(--font); font-variant-numeric: tabular-nums; color: var(--text-2); white-space: nowrap; }
+.r-option-number i { margin-inline-start: 6px; font-style: normal; color: var(--text); }
+button.r-option { background: var(--surface-2); }
+button:is(.r-option, .r-turn-back, .r-turn-skip):active { background: var(--surface-3); }
+
+/* ---- grid and numbers ---- */
+.r-charts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.r-readout-row em { width: 42px; font-style: normal; text-align: end; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.r-card { display: grid; gap: 12px; padding: 16px; }
+.r-card-head { display: flex; align-items: center; gap: 8px; }
+.r-card-head .k-iconbtn { margin-inline-start: auto; }
+.r-card-title { font: var(--type-headline); }
+.r-card-hand { font: var(--type-title-2); letter-spacing: var(--track-title); }
+.r-card-text { font: var(--type-sub); color: var(--text-2); text-wrap: pretty; }
+.r-table { width: 100%; border-collapse: collapse; font: var(--type-sub); font-variant-numeric: tabular-nums; }
+.r-table th { font-weight: 400; text-align: start; }
+.r-table :is(th, td) { padding: 5px 0; }
+.r-table tbody tr { border-top: 1px solid var(--line); } /* leads the eye from the action to its numbers */
+.r-table :is(th, td):nth-child(n+2) { text-align: end; }
+.r-table thead { font: var(--type-foot); color: var(--text-2); }
+.r-table tbody th .r-swatch { margin-inline-end: 8px; }
+
+.r-side { display: grid; gap: 12px; align-content: start; }
+
+/* ---- side by side ---- */
+@media (min-width: 760px) {
+  .r-content { margin-top: -14px; }
+  .r-charts {
+    --grid: min(clamp(320px, 100dvh - var(--header-space) - 222px, 700px), 57vw);
+    gap: 16px 24px; grid-template: "tools tools" auto "strip strip" auto "grid said" auto "grid side" 1fr / var(--grid) minmax(0, 1fr);
+  }
+  /* On the line of the title, which has nothing else on it. */
+  .r-tools { grid-area: tools; justify-self: end; gap: 12px; margin-top: -46px; }
+  .r-questions { flex: none; width: 300px; }
+  /* It ends in the middle of the page, so what does not fit fades away. */
+  .r-strip { grid-area: strip; mask-image: linear-gradient(90deg, transparent, #000 var(--edge-l), #000 calc(100% - var(--edge-r)), transparent); }
+  .r-said { grid-area: said; }
+  .r-said h2 { font: var(--type-title-3); letter-spacing: var(--track-title); }
+  .r-grid { grid-area: grid; position: sticky; top: var(--header-space); align-self: start; }
+  .r-side { grid-area: side; }
+}
+@media (min-width: 1000px) { .r-questions { width: 420px; } }
+@media (min-width: 1000px) and (max-aspect-ratio: 7/9) { .r-charts { --grid: min(64vw, 760px); } } /* height to spare */
+
+/* A tablet held upright: one grid across the whole width, as on a phone. Charts.tsx knows this condition as well. */
+@media (min-width: 760px) and (max-width: 999px) and (max-aspect-ratio: 7/9) {
+  .r-charts { grid-template: "tools" auto "strip" auto "said" auto "grid" auto "side" auto / minmax(0, 1fr); gap: 14px; }
+  .r-said h2 { min-height: 0; }
+  .r-said h2 > span { display: inline; }
+  .r-said p { margin-top: 2px; }
+  .r-grid { position: static; }
+}
+
+/* A phone on its side: the grid takes the whole height, everything else goes beside it. */
+@media (min-width: 760px) and (max-height: 500px) {
+  .r-screen .k-large-title { height: 0; margin: 0; visibility: hidden; }
+  .r-content { margin: 0; }
+  .r-charts { --grid: calc(100dvh - var(--header-space) - 12px); grid-template: "grid tools" auto "grid said" auto "grid strip" auto "grid side" 1fr / var(--grid) minmax(0, 1fr); gap: 10px 20px; }
+  .r-tools { justify-self: stretch; margin: 0; }
+  .r-questions { flex: 1; width: auto; }
+  .r-said h2 { font: var(--type-headline); min-height: 0; }
+  .r-strip { --edge-l: 12px; --edge-r: 12px; margin-inline: -12px; }
+}
+
+/* ---- every seat with everything it could have done ---- */
+.r-strip[data-roomy] { gap: 8px; }
+[data-roomy] .r-turn { flex: 1 0 124px; flex-direction: column; min-width: max-content; max-width: 200px; padding: 4px; gap: 2px; }
+[data-roomy] .r-turn > .r-seat, [data-roomy] .r-turn-who { padding: 4px 8px 3px; }
+[data-roomy] .r-option { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; height: 28px; padding: 0 8px; border-radius: 10px; }
+[data-roomy] [data-many] .r-option { height: 20.5px; } /* four as high as three */
+[data-roomy] .r-option:not([data-still]) { background: none; }
+[data-roomy] .r-option[data-taken="true"] { background: var(--surface-3); }
+[data-roomy] .r-option[data-taken="true"] .r-option-number { color: var(--text); }
+[data-roomy] .r-option[data-taken="false"]:not(:hover) { color: var(--text-2); }
+[data-roomy] .r-turn[data-state="later"] { background: rgb(255 255 255 / .025); box-shadow: none; }
+[data-roomy] .r-turn-skip { justify-items: start; align-content: start; width: 100%; height: 100%; padding: 4px 8px; }
+@media (hover: hover) {
+  button:is(.r-option, .r-turn-back, .r-turn-skip):hover { background: var(--surface-2); }
+}

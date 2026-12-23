@@ -1,0 +1,226 @@
+/* ===== review.css : what a decision was worth. On the table (card, hint, pill) and as a page (sheet) ===== */
+
+/* ---- verdict ---- */
+.rv-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: baseline; animation: rv-in var(--dur-state) ease-out; }
+.rv-eyebrow { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; min-width: 0; font: var(--type-sub-strong); }
+.rv-street { color: var(--text-2); white-space: nowrap; }
+.rv-street::before { content: "·"; content: "·" / ""; margin-inline-end: 6px; }
+.rv-headline { font: var(--type-title-3); letter-spacing: var(--track-title); text-wrap: balance; }
+.rv-line { display: block; font: var(--type-headline); letter-spacing: var(--track-text); }
+.rv-cost { font: var(--type-headline); font-family: var(--font-num); white-space: nowrap; }
+.rv-text { font: var(--type-sub); text-wrap: pretty; }
+
+/* ---- chances ---- */
+.rv-win { font: var(--type-foot); color: var(--text-2); }
+.rv-win b { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+.rv-chances { display: grid; gap: 10px; }
+.rv-chances > .rv-win { order: -1; font: var(--type-sub); }
+
+/* ---- plays ---- */
+.rv-swatch { flex: none; width: 10px; height: 10px; border-radius: 3px; }
+.rv-swatch[data-outline] { box-shadow: 0 0 0 1px var(--allin-line); }
+.rv-plays { display: grid; gap: 6px; }
+.rv-versus { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px; font: var(--type-foot); }
+.rv-versus > div { display: flex; align-items: center; gap: 5px; }
+.rv-versus dt { min-width: 28px; color: var(--text-2); } /* where they do not fit side by side, the two lines stand in columns */
+.rv-versus dd { display: flex; align-items: center; gap: 5px; }
+.rv-versus b { margin-inline-end: 3px; font-weight: 600; } /* or "Call 1" and "0 bb" would read as ten */
+.rv-versus[data-even] { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 8px; } /* "As good" is too long for one line */
+.rv-versus[data-even] > div { display: contents; }
+
+/* ---- dots ---- */
+.rv-dot { position: relative; display: grid; place-items: center; width: 100%; height: 28px; border-radius: 14px; }
+.rv-dot::after { content: ""; position: absolute; inset: -8px 0; } /* 44px to the finger */
+.rv-dot[aria-checked="true"] > .k-grade-glyph { box-shadow: 0 0 0 2px var(--surface-solid), 0 0 0 4px #FFF; }
+
+/* ---- card ---- */
+:is(.rv-card, .rv-hint) .k-sheet-head { padding-top: 15px; }
+:is(.rv-card, .rv-hint) .k-sheet-title { position: relative; display: block; min-height: 0; }
+:is(.rv-card, .rv-hint) .k-sheet-title h2 { font: inherit; white-space: normal; overflow: visible; }
+:is(.rv-card, .rv-hint) .k-sheet-actions { position: absolute; inset: -6px -4px auto auto; gap: 10px; }
+:is(.rv-card, .rv-hint) .rv-head { row-gap: 5px; }
+:is(.rv-card, .rv-hint) .rv-eyebrow { padding-inline-end: 94px; }
+.rv-card .k-sheet-body { padding-block: 6px; mask-image: none; }
+.rv-card .k-sheet-foot { flex-direction: column; gap: 9px; padding-bottom: calc(12px + var(--home)); }
+.rv-card .ch-price { gap: 5px; }
+.rv-card .ch-price-track { margin-block: 3px; }
+.rv-card :is(.ch-price-words, .rv-win) { font: var(--type-foot); }
+/* The win chance of a bet joins the words over the bar, so the box of the bar steps aside. */
+.rv-card .rv-chances[data-kind="bet"] { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 5px 12px; }
+.rv-card .rv-chances[data-kind="bet"] > .ch-price { display: contents; }
+.rv-card .rv-chances[data-kind="bet"] .ch-price-words { justify-content: flex-start; }
+.rv-card .rv-chances[data-kind="bet"] > .rv-win { order: 0; white-space: nowrap; }
+.rv-card .rv-chances[data-kind="bet"] .ch-price-track { order: 1; grid-column: 1 / -1; }
+.rv-card .rv-chances[data-kind="bet"] .ch-price-note { display: none; }
+:is(.rv-card, .rv-hint) .ch-mix-bar { height: 24px; }
+:is(.rv-card, .rv-hint) .ch-mix-part { line-height: 24px; }
+.rv-card-body { container: rv-card / inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.rv-pager { display: flex; align-items: flex-start; overflow: auto hidden; margin-inline: -20px; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; outline: none; transition: height calc(.22s * var(--slide)) var(--ease-move); }
+.rv-page { flex: 0 0 100%; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 0 20px 4px; scroll-snap-align: start; scroll-snap-stop: always; }
+.rv-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; min-height: 28px; }
+/* The dots share what the result leaves over, 22 to 40px each: six fit beside the longest label on an iPhone. The first one stands on the edge of the text. */
+.rv-dots { flex: 1 1 calc(22px * var(--n)); max-width: calc(40px * var(--n)); display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); }
+.rv-dots .rv-dot { justify-items: start; }
+.rv-dots .rv-dot::after { inset-inline: -4px 4px; }
+.rv-dots .rv-dot:focus-visible { outline: none; }
+.rv-dots .rv-dot:focus-visible > .k-grade-glyph { outline: 2px solid var(--focus); outline-offset: 5px; }
+.rv-result { flex: none; display: flex; align-items: center; gap: 8px; margin-inline-start: auto; font: var(--type-sub-strong); white-space: nowrap; }
+.rv-result-name { font: var(--type-sub); color: var(--text-2); }
+.rv-luck { position: relative; height: 28px; padding-inline: 10px; font: var(--type-foot-strong); }
+.rv-luck::after { content: ""; position: absolute; inset: -8px 0; }
+.rv-buttons { display: flex; gap: 8px; --lg-pad: 12px; }
+.rv-buttons > .k-btn { flex: 1 1 auto; font-size: clamp(14px, 4.4vw, 17px); padding-inline: 10px; }
+.rv-pop-title { font: var(--type-headline); margin-bottom: 4px; }
+.rv-pop-text { font: var(--type-sub); color: var(--text-2); text-wrap: pretty; }
+.rv-pop-text + .rv-pop-text { margin-top: 8px; }
+
+/* ---- hint: above the dock, which stays free to act ---- */
+.rv-hint.k-sheet { --dock-b: max(6px, var(--safe-b) - 12px); bottom: calc(var(--dock-b) + 114px + 6px); transition-duration: calc(.3s * var(--slide)), 0s, 0s, 0s, 0s, var(--dur-fade); }
+.rv-hint.k-sheet[data-closed] { translate: 0 calc(24px * var(--slide)); opacity: 0; }
+@starting-style { .rv-hint.k-sheet { translate: 0 calc(24px * var(--slide)); opacity: 0; } }
+.rv-hint .k-sheet-body { padding-block: 4px 14px; mask-image: none; }
+.rv-hint-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.rv-hint-body > * { animation: rv-in var(--dur-state) ease-out; }
+.rv-hint-body[data-loading] { place-content: center; justify-items: center; gap: 10px; min-height: 150px; } /* about as high as the answer */
+.rv-hint-body > .rv-wait { font: var(--type-sub); color: var(--text-2); animation: rv-late var(--dur-fade) 3s backwards; } /* only when it does */
+@keyframes rv-late { from { opacity: 0; visibility: hidden; } }
+.rv-hint-numbers { display: grid; gap: 8px; align-content: start; }
+.rv-needs { display: flex; justify-content: space-between; gap: 12px; }
+
+/* ---- full review ---- */
+.rv-story { container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+
+.rv-top { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+
+/* time runs from left to right along the line that the dots sit on */
+.rv-time { --gap: 12px; position: relative; display: flex; gap: var(--gap); overflow: auto hidden; overscroll-behavior-x: contain; scrollbar-width: none; margin-inline: -20px; padding-inline: 20px; }
+/* The empty column widens the gap by up to 10px, as far as the whole hand still fits. */
+.rv-time-street { flex: 0 1 auto; display: grid; grid-template-columns: max-content minmax(0, 10px); justify-items: start; row-gap: 7px; }
+.rv-time-street:last-child { grid-template-columns: max-content; }
+.rv-time-street > * { grid-column: 1; }
+.rv-time-cards { transition: opacity var(--dur-state); }
+.rv-time-street[data-later] .rv-time-cards { opacity: .4; }
+.rv-time-name { font: var(--type-foot); color: var(--text-2); }
+.rv-time-street[data-current] .rv-time-name { color: var(--text); font-weight: 600; }
+.rv-time-street > .rv-time-dots { grid-column: 1 / -1; }
+.rv-time-dots { position: relative; display: flex; gap: 4px; min-width: 100%; height: 44px; align-items: center; }
+.rv-time-dots::before { content: ""; position: absolute; inset: 50% calc(-1 * var(--gap)) auto 0; height: 2px; margin-top: -1px; background: var(--surface-3); }
+.rv-time-street:last-child > .rv-time-dots::before { right: 0; }
+.rv-time .rv-dot { width: 44px; margin-inline-start: -12px; }
+
+.rv-tab { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; animation: rv-in var(--dur-fade) ease-out; }
+@keyframes rv-in { from { opacity: 0; } }
+.rv-columns, .rv-column { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-content: start; }
+@container (min-width: 700px) {
+  .rv-columns { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 24px; }
+  .rv-top { grid-template-columns: minmax(0, 1fr) 340px; align-items: end; }
+  .rv-tab > .k-seg { width: 340px; }
+}
+
+.rv-verdict { display: grid; gap: 8px; }
+.rv-verdict .rv-head { row-gap: 6px; }
+.rv-situation { font: var(--type-sub); color: var(--text-2); }
+.rv-body { font: var(--type-body); text-wrap: pretty; }
+
+.rv-worth > .k-card { overflow: clip; }
+.rv-mix { padding: 16px 16px 6px; }
+.rv-table { width: 100%; border-collapse: collapse; font: var(--type-sub); font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+.rv-table th, .rv-table td { height: 44px; padding: 6px 0 6px 10px; text-align: end; font-weight: 400; white-space: nowrap; }
+.rv-table thead th { height: 32px; font: var(--type-cap); color: var(--text-2); vertical-align: bottom; }
+.rv-table :is(th, td):first-child { padding-inline-start: 16px; text-align: start; }
+.rv-table :is(th, td):last-child { padding-inline-end: 16px; }
+.rv-table tbody tr { border-top: 1px solid var(--line); }
+.rv-table tbody tr:first-child { border-top: 0; }
+.rv-table tbody tr[data-mine] { background: var(--surface); }
+.rv-table tbody th { white-space: normal; }
+.rv-table small { display: block; margin-inline-start: 18px; font: var(--type-cap); color: var(--text-2); white-space: nowrap; }
+.rv-play { display: flex; align-items: center; gap: 8px; font: var(--type-sub-strong); }
+.rv-play > span { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; }
+.rv-play .k-badge { height: 18px; padding-inline: 6px; font: var(--type-micro); }
+.rv-best { font-weight: 600; }
+
+.rv-figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 12px; padding: 14px 16px; }
+.rv-figures > div { position: relative; display: grid; gap: 1px; }
+.rv-figures .k-term::after { content: ""; position: absolute; inset: -4px 0; } /* name and number together explain themselves */
+.rv-figures dt { font: var(--type-foot); color: var(--text-2); }
+.rv-figures dd { margin: 0; font: var(--type-headline); font-family: var(--font-num); }
+
+.rv-more { display: grid; gap: 14px; }
+.rv-points { display: grid; gap: 10px; font: var(--type-sub); }
+.rv-points li { position: relative; padding-inline-start: 16px; text-wrap: pretty; }
+.rv-points li::before { content: ""; position: absolute; left: 2px; top: 8px; width: 5px; height: 5px; border-radius: 50%; background: var(--text-2); }
+.rv-terms { display: flex; flex-wrap: wrap; gap: 8px 16px; font: var(--type-sub); color: var(--text-2); }
+.rv-terms .k-term { position: relative; }
+.rv-terms .k-term::after { content: ""; position: absolute; inset: -12px -6px; }
+.rv-note { padding-inline: 16px; font: var(--type-foot); color: var(--text-2); text-align: center; text-wrap: balance; }
+
+.rv-grid, .rv-against { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.rv-against { gap: 18px; }
+.rv-beaten { font: var(--type-foot); color: var(--text-2); }
+.rv-people { display: flex; gap: 8px; overflow: auto hidden; overscroll-behavior-x: contain; scrollbar-width: none; margin: -4px -20px; padding: 4px 20px; scroll-padding-inline: 20px; }
+.rv-people > .k-pill { flex: none; }
+
+/* narrow tables: when even this is not enough, the badge and then the name of a play wrap */
+@container (max-width: 379px) {
+  .rv-unit { display: none; }
+}
+@container (max-width: 319px) {
+  .rv-table :is(tbody th, td, .rv-play) { font-size: 13px; }
+  .rv-table :is(th, td) { padding-inline-start: 8px; }
+  .rv-table :is(th, td):first-child { padding-inline-start: 12px; }
+  .rv-table :is(th, td):last-child { padding-inline-end: 12px; }
+}
+
+/* narrow cards */
+@container rv-card (max-width: 333px) {
+  .rv-win > span { display: none; }
+}
+@container rv-card (max-width: 299px) {
+  .rv-card .rv-chances[data-kind="bet"] { grid-template-columns: minmax(0, 1fr); }
+  .rv-card .rv-chances[data-kind="bet"] .ch-price-words { justify-content: space-between; }
+  .rv-card .rv-chances[data-kind="bet"] > .rv-win { order: 2; }
+  .rv-win > span { display: inline; }
+}
+/* low phones: the board has to stay in sight */
+@media (max-height: 600px) {
+  .rv-card .rv-text { font: 400 14px/18px var(--font); }
+  .rv-card .ch-mix-bar { height: 10px; }
+  .rv-card .ch-mix-part b { display: none; }
+}
+
+/* The panel keeps its height, or the tabs would move away from the pointer. */
+@media (min-width: 760px) {
+  .rv-sheet.k-sheet { height: min(86%, 820px); }
+}
+/* Two columns, so that a decision fits on the screen. */
+@media (min-width: 1000px) {
+  .rv-sheet.k-sheet { width: 1000px; }
+}
+
+/* From here on the dock is 640px wide and stands 14px over the edge. */
+@media (min-width: 760px) {
+  .rv-card.k-sheet { top: auto; max-height: calc(100% - 24px); }
+  .rv-buttons > .k-btn { font-size: 17px; }
+  /* the marked row reaches a little beyond the text around it */
+  .rv-card .rv-table { width: calc(100% + 20px); margin: -4px -10px 0; border-collapse: separate; border-spacing: 0; }
+  .rv-card .rv-table :is(th, td):first-child { padding-inline-start: 10px; border-start-start-radius: 10px; border-end-start-radius: 10px; }
+  .rv-card .rv-table :is(th, td):last-child { padding-inline-end: 10px; border-start-end-radius: 10px; border-end-end-radius: 10px; }
+
+  .rv-hint.k-sheet { --dock-b: 14px; inset: auto 0 calc(var(--dock-b) + 114px + 6px); width: min(640px, 100% - 32px); margin-inline: auto; }
+  .rv-hint-body { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+  .rv-hint-body[data-loading] { grid-template-columns: minmax(0, 1fr); min-height: 88px; }
+}
+/* Upright tablets have no room beside the table: there the card lies over the dock, as on a phone. */
+@media (min-width: 760px) and (max-width: 1099px) {
+  .rv-card.k-sheet { inset: auto 0 14px; width: min(640px, 100% - 32px); margin-inline: auto; }
+  .rv-card.k-sheet[data-closed] { translate: 0 calc((100% + 24px) * var(--slide)); }
+  @starting-style { .rv-card.k-sheet { translate: 0 calc((100% + 24px) * var(--slide)); } }
+}
+/* A phone on its side: the dock is a column at the right edge. The card covers it, the hint ends before it. */
+@media (orientation: landscape) and (max-height: 500px) {
+  :is(.rv-card, .rv-hint).k-sheet { --dock-r: max(6px, var(--safe-r)); --home: 0px; bottom: max(6px, var(--safe-b) - 12px); max-height: calc(100% - 12px); margin: 0; }
+  .rv-card.k-sheet { left: auto; right: var(--dock-r); width: 360px; }
+  .rv-card.k-sheet[data-closed] { translate: calc((100% + 80px) * var(--slide)) 0; }
+  @starting-style { .rv-card.k-sheet { translate: calc((100% + 80px) * var(--slide)) 0; } }
+  .rv-hint.k-sheet { left: max(6px, var(--safe-l)); right: calc(var(--dock-r) + 146px + 6px); width: auto; }
+}
