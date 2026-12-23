@@ -17,6 +17,9 @@ type ChipColor = (typeof VALUES)[number][0];
 /** More discs than this cannot be told apart at the size of a bet. */
 export const MOST_DISCS = 5;
 
+/** Of a disc, as a share of its width. */
+export const THICKNESS = 0.171;
+
 /** Amounts are divided by the big blind, which leaves crumbs behind. */
 const CRUMB = 1e-6;
 

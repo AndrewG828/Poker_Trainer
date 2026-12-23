@@ -12,7 +12,7 @@ import { isInteger, isRecord } from './validate';
 /* Will it still be there tomorrow?                                    */
 /* ------------------------------------------------------------------ */
 
-export type Persistence = 'durable' | 'session';
+type Persistence = 'durable' | 'session';
 
 const status = createStore<Persistence>('durable');
 const failing = new Set<string>();
@@ -148,7 +148,7 @@ export function createTextArea(storage: () => Storage, onHealth: (ok: boolean) =
   };
 }
 
-export interface Slot<T> {
+interface Slot<T> {
   /** Null when there is nothing, or nothing that can be used. The same object again as long as nothing changed. */
   read(): T | null;
   write(value: T): void;
@@ -156,7 +156,7 @@ export interface Slot<T> {
   watch(listener: () => void): () => void;
 }
 
-export interface SlotOptions<T> {
+interface SlotOptions<T> {
   readonly key: Key;
   /** Raise it when the format changes and teach `parse` to read the older ones. */
   readonly version: number;
@@ -231,7 +231,7 @@ export interface Database {
   write(changes: readonly Change[]): Promise<void>;
 }
 
-export interface DatabaseOptions {
+interface DatabaseOptions {
   readonly name: string;
   readonly version: number;
   readonly tables: readonly string[];

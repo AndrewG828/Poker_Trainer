@@ -9,9 +9,9 @@ import { Button, type ButtonProps } from '@/ui/kit';
 import { betsAfter, lastOf, potAfter } from '../line';
 import { size } from '../words';
 import type { Deal } from './deal';
-import { freeKeys } from './useKeys';
+import { freeKeys } from './useCommands';
 
-export interface DockProps {
+interface DockProps {
   readonly deal: Deal;
   readonly isAnswered: boolean;
   readonly onAnswer: (choice: number) => void;

@@ -75,8 +75,6 @@
 .s-fold { scroll-margin-bottom: 24px; }
 .s-fold > .k-row { border-radius: 0; }
 .s-fold + .s-fold > .k-row > .k-row-main::before { content: ""; position: absolute; inset: -.5px -16px auto 0; height: 1px; background: var(--line); }
-.s-fold-mark { flex: none; margin-inline-end: -2px; color: var(--text-3); transition: rotate calc(.25s * var(--slide)) var(--ease-move); }
-.s-fold[data-open] .s-fold-mark { rotate: 180deg; }
 .s-fold-body { display: grid; gap: 12px; padding: 2px 16px 18px 52px; font: var(--type-sub); color: var(--text-2); text-wrap: pretty; animation: s-unfold calc(var(--dur-fade) + .15s * var(--slide)) var(--ease-move); }
 @keyframes s-unfold { from { opacity: 0; translate: 0 calc(-8px * var(--slide)); } }
 .s-fold-wait { display: flex; align-items: center; gap: 10px; min-height: 44px; }
@@ -85,7 +83,7 @@
 .s-paste { width: 100%; padding: 12px 14px; border: 0; border-radius: 14px; resize: none; outline: none; font: var(--type-body); color: var(--text); background: rgb(0 0 0 / .25); box-shadow: inset 0 0 0 1px var(--line); -webkit-user-select: text; user-select: text; }
 .s-paste::placeholder { color: var(--text-3); }
 .s-paste:focus { box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / .6); }
-.s-paste[readonly] { font: 12px/16px ui-monospace, Menlo, monospace; word-break: break-all; }
+.s-paste[readonly] { font: 16px/20px ui-monospace, Menlo, monospace; word-break: break-all; }
 .s-offstage { position: fixed; left: 0; top: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; font-size: 16px; }
 
 .s-compare { width: 100%; border-collapse: collapse; outline: none; color: var(--text); }

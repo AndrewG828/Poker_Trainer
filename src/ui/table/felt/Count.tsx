@@ -1,5 +1,6 @@
 import { memo, useLayoutEffect, useRef } from 'react';
 import type { Stage } from '@/game/timeline';
+import { countTo } from '@/ui/kit';
 
 /** Counts to the number that is shown, from another one. */
 export interface Counting extends Stage {
@@ -10,6 +11,8 @@ interface CountProps {
   readonly value: number;
   /** Has to stay the same function as long as numbers are written the same way. */
   readonly format: (value: number) => string;
+  /** The smallest difference that it writes. */
+  readonly step: number;
   readonly counting: Counting | null;
 }
 
@@ -27,7 +30,7 @@ function inStepWith(goal: string, text: string): string {
  * The kit's `Amount` cannot wait for its turn and cannot be finished early, and
  * numbers here have to keep up with chips that do both.
  */
-export const Count = memo(function Count({ value, format, counting }: CountProps) {
+export const Count = memo(function Count({ value, format, step, counting }: CountProps) {
   const shown = useRef<HTMLSpanElement>(null);
   const text = format(value);
 
@@ -39,14 +42,10 @@ export const Count = memo(function Count({ value, format, counting }: CountProps
     if (!counting || counting.from === value) return;
     const { from, at, ms } = counting;
     node.nodeValue = at > 0 ? format(from) : inStepWith(text, format(from));
-    const start = performance.now() + at;
-    let frame = requestAnimationFrame(function step(now) {
-      const t = Math.min(1, (now - start) / ms);
-      if (t > 0) node.nodeValue = t === 1 ? text : inStepWith(text, format(from + (value - from) * (1 - (1 - t) ** 3)));
-      if (t < 1) frame = requestAnimationFrame(step);
+    return countTo({ from, to: value, step, delay: at, ms }, (number) => {
+      node.nodeValue = inStepWith(text, format(number));
     });
-    return () => cancelAnimationFrame(frame);
-  }, [value, text, format, counting]);
+  }, [value, text, format, step, counting]);
 
   return (
     <span className="num f-count" data-final={text}>

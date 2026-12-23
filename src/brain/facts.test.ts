@@ -9,13 +9,13 @@ import { decisionFacts, winnable } from './facts';
 /** Blinds of 1 and half a big blind of 100 cents; the hero has the button. */
 const BLINDS = { sb: 50, bb: 100, button: 0 };
 
-/** Facts of the hero's decision when nothing is known about anybody's cards. */
-function factsOf(state: HandState) {
+/** Facts of the hero's decision when nothing is known about anybody's cards, and everybody folds to a bet `fold` of the time. */
+function factsOf(state: HandState, fold = 0.4) {
   const { board, config } = state;
   const seats = config.seats.length;
   const options = legal(state)!;
   const even = new Float32Array(COMBO_COUNT).fill(0.5);
-  const response = { fold: 0.4, raise: 0.1, equityWhenCalled: 0.45, equityWhenFolded: 0.7 };
+  const response = { fold, raise: 0.1, equityWhenCalled: 0.45, equityWhenFolded: 0.7 };
   const raise = options.raise && ({ kind: options.toCall > 0 ? 'raise' : 'bet', to: options.raise.min } as const);
   return decisionFacts(
     state,
@@ -63,6 +63,32 @@ describe('the pot a player can win', () => {
   });
 });
 
+describe('the price of a call', () => {
+  /** Share of the final pot that the hero pays. */
+  const share = ({ pot, toCall }: { readonly pot: number; readonly toCall: number }): number => toCall / (pot + toCall);
+
+  it('leaves out what comes back when the big blind is all-in for less', () => {
+    // The hero on the button calls 1 bb. The big blind has 0.4 bb, so only the half of the small blind is matched.
+    const facts = factsOf(playHand([10_000, 10_000, 40], '', BLINDS));
+    expect(facts).toMatchObject({ pot: 90, toCall: 50 });
+    expect(share(facts)).toBeCloseTo(50 / 140, 12);
+  });
+
+  it('is the full one as soon as somebody else has paid it', () => {
+    const limped = playHand([10_000, 10_000, 40, 10_000], 'c', { ...BLINDS, button: 0 });
+    expect(limped.toAct).toBe(0);
+    expect(factsOf(limped)).toMatchObject({ spot: 'vs-limp', pot: 190, toCall: 100 });
+    expect(factsOf(playHand([10_000, 10_000, 10_000], '', BLINDS))).toMatchObject({ pot: 150, toCall: 100 });
+  });
+
+  it('counts what is in front of the hero already', () => {
+    // The small blind of the hero is worth more than the big blind that is left.
+    const state = playHand([10_000, 40, 10_000], 'c', { ...BLINDS, button: 2 });
+    expect(state.toAct).toBe(0);
+    expect(factsOf(state)).toMatchObject({ pot: 50 + 40 + 100, toCall: 50 });
+  });
+});
+
 describe('what a bet leads to', () => {
   const answers = (smallBlind: number, line: string): readonly unknown[] =>
     factsOf(playHand([10_000, smallBlind, 10_000], line, BLINDS)).options.flatMap(({ response }) => response ?? []);
@@ -74,6 +100,14 @@ describe('what a bet leads to', () => {
 
   it('is nothing to put in one figure once somebody is all-in and stays whatever happens', () => {
     expect(answers(1000, '300 a c c | x')).toEqual([]);
+  });
+
+  it('is unknown where a chart has everybody fold before the flop, because somebody can always hold aces', () => {
+    const raise = (line: string, fold: number): unknown => factsOf(playHand([10_000, 10_000, 10_000], line, BLINDS), fold).options.at(-1)?.response;
+    expect(raise('', 1)).toBeNull();
+    expect(raise('', 0.9)).toMatchObject({ fold: 0.9 });
+    // On a board everybody can have missed.
+    expect(raise('300 c c | x x', 1)).toMatchObject({ fold: 1 });
   });
 });
 

@@ -1,12 +1,12 @@
 import { useMemo } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import type { Grade } from '@/coach/types';
-import { EyeIcon, EyeOffIcon, GradeGlyph, IconButton, PauseIcon, PlayIcon, Slider, useElementSize } from '@/ui/kit';
+import { EyeIcon, EyeOffIcon, GradeGlyph, IconButton, PauseIcon, PlayIcon, Slider, StartIcon, StepBackIcon, StepIcon, useElementSize } from '@/ui/kit';
 import { axisOf } from './axis';
 import type { Replay } from './useReplay';
 
 /** A decision on the time line. */
-export interface Mark {
+interface Mark {
   readonly frame: number;
   readonly grade: Grade;
 }
@@ -39,9 +39,7 @@ export function Transport({ replay, last, open, onOpen, children, ...line }: Tra
         {open ? <EyeIcon /> : <EyeOffIcon />}
       </IconButton>
       <Scrubber replay={replay} last={last} {...line} />
-      <p className="hr-caption" role="status">
-        {children}
-      </p>
+      <p className="hr-caption">{children}</p>
     </div>
   );
 }
@@ -84,26 +82,3 @@ function Scrubber({ replay, last, marks, text, onDecision }: ScrubberProps) {
     </div>
   );
 }
-
-/* Solid like the play icon, and the way video editors draw them: a bar in front of the arrow means "to the edge". */
-const StepIcon = () => (
-  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-    <rect x="4" y="5" width="2.7" height="14" rx="1.35" />
-    <path d="M9.6 6.9c0-1.4 1.5-2.2 2.7-1.5l7.4 5c1.1.8 1.1 2.4 0 3.2l-7.4 5c-1.2.7-2.7-.1-2.7-1.5Z" />
-  </svg>
-);
-
-const StepBackIcon = () => (
-  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-    <rect x="17.3" y="5" width="2.7" height="14" rx="1.35" />
-    <path d="M14.4 6.9c0-1.4-1.5-2.2-2.7-1.5l-7.4 5c-1.1.8-1.1 2.4 0 3.2l7.4 5c1.2.7 2.7-.1 2.7-1.5Z" />
-  </svg>
-);
-
-const StartIcon = () => (
-  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-    <rect x="2.8" y="5" width="2.7" height="14" rx="1.35" />
-    <path d="M13.4 7.6c0-1.3-1.4-2-2.4-1.3l-5 4.3c-.9.7-.9 2.1 0 2.8l5 4.3c1 .7 2.4 0 2.4-1.3Z" />
-    <path d="M21.6 7.6c0-1.3-1.4-2-2.4-1.3l-5 4.3c-.9.7-.9 2.1 0 2.8l5 4.3c1 .7 2.4 0 2.4-1.3Z" />
-  </svg>
-);

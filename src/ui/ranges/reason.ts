@@ -4,9 +4,9 @@ import { IN_MIX } from '@/coach/grade';
 import { amount, capital } from '@/coach/words';
 import { classCells } from '@/poker/cards';
 import { rankWord } from '@/poker/evaluator';
-import { formatPercent } from '@/poker/format';
 import { isSound, regularActions, roughness, SELDOM, usualAction } from './hands';
 import { lastOf, potAfter, type Trail } from './line';
+import { percentsOf } from './look';
 import { doing, habitWithIt } from './words';
 
 /** Big blinds that make no difference, and what can still be called close. */
@@ -20,7 +20,7 @@ const CLOSE = 0.25;
 export function reasonFor(trail: Trail, hand: number, best = usualAction(lastOf(trail), hand), instead?: number): string {
   const node = lastOf(trail);
   const potBb = potAfter(trail);
-  const habit = `Balanced play ${habitWithIt(node.actions[best])} ${formatPercent(node.freq[best][hand])} of the time.`;
+  const habit = `Balanced play ${habitWithIt(node.actions[best])} ${percentsOf(node, hand)[best]} of the time.`;
   // Said openly, because its numbers stand right above.
   if (!isSound(node, hand, potBb)) return `${habit} Its EV numbers are only rough estimates here.`;
   const reasons = [worth(node, hand, best, instead ?? runnerUp(node, hand, best)), border(node, hand, best, instead, roughness(potBb))].filter((text) => text !== null);

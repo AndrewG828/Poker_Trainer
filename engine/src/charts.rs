@@ -343,10 +343,13 @@ pub struct Library {
 }
 
 impl Library {
+    /// Charts can arrive in the middle of a hand, which knows them by their
+    /// place in the list. So nobody ever moves.
     pub fn add(&mut self, c: Chart) {
-        self.charts.retain(|x| x.players != c.players || (x.depth_bb - c.depth_bb).abs() > 0.1);
-        self.charts.push(c);
-        self.charts.sort_by(|a, b| a.depth_bb.total_cmp(&b.depth_bb));
+        match self.charts.iter_mut().find(|x| x.players == c.players && (x.depth_bb - c.depth_bb).abs() < 0.1) {
+            Some(old) => *old = c,
+            None => self.charts.push(c),
+        }
     }
 
     /// The chart for a table size whose stack depth is closest in proportion.
@@ -404,6 +407,18 @@ mod tests {
         let mut freq = [[0.0f32; N], [1.0; N]];
         drop_leftovers(&mut freq, &[[0.0; N], [-900.0; N]], 1000.0, 200.0);
         assert_eq!((freq[0][0], freq[1][0]), (1.0, 0.0));
+    }
+
+    #[test]
+    fn new_charts_leave_the_others_in_their_place() {
+        let chart = |depth: f32| Chart { players: 8, depth_bb: depth, nodes: vec![] };
+        let mut lib = Library::default();
+        for depth in [100.0, 20.0, 200.0, 100.0] {
+            lib.add(chart(depth));
+        }
+        assert_eq!(lib.charts.iter().map(|c| c.depth_bb).collect::<Vec<_>>(), [100.0, 20.0, 200.0]);
+        assert_eq!([15.0, 90.0, 170.0].map(|d| lib.nearest(6, d).unwrap().depth_bb), [20.0, 100.0, 200.0]);
+        assert!(lib.nearest(2, 100.0).is_none());
     }
 
     /// There is always something to do with aces, also behind an all-in and

@@ -73,7 +73,7 @@ export function stepsOf(trail: Trail): readonly Step[] {
   });
 }
 
-export type Bets = Readonly<Partial<Record<Position, number>>>;
+type Bets = Readonly<Partial<Record<Position, number>>>;
 
 /** What everybody has in front of them after a trail, in big blinds: blinds and bets. */
 export function betsAfter(trail: Trail): Bets {

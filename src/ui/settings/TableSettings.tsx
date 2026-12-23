@@ -55,7 +55,7 @@ export function TableSettings() {
       />
       <ToggleRow
         title="Deal the next hand by itself"
-        subtitle="After a few seconds, unless you open a review."
+        subtitle="After a few seconds, as long as no review is open."
         checked={autoNext}
         onChange={(next) => changeSettings({ autoNext: next })}
       />

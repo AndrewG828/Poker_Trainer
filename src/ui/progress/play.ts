@@ -1,5 +1,6 @@
 /** How well the player plays, from what each hand gave up against balanced play. */
 import type { Grade, HandSummary } from '@/coach/types';
+import { formatMix, GRADE_ORDER } from '@/ui/charts';
 
 /** From here on a rate per 100 hands says something. */
 export const ENOUGH_HANDS = 50;
@@ -95,8 +96,8 @@ export function curveOf(all: readonly HandSummary[], shown: number): Curve | nul
 
 export interface Costliest {
   readonly grade: Grade;
-  /** Of all decisions that were not obvious, 0..1. */
-  readonly decisions: number;
+  /** Of all decisions that were not obvious: "4%", as in the list of all grades, which add up to 100. */
+  readonly decisions: string;
   /** Of everything that was given up, 0..1. */
   readonly loss: number;
 }
@@ -106,10 +107,13 @@ export function costliestGrade(hands: readonly HandSummary[]): Costliest | null 
   const real = hands.flatMap((hand) => hand.decisions).filter((decision) => !decision.trivial);
   const total = sum(real, (decision) => decision.lossBb);
   if (total < 0.05) return null;
-  const parts = (['inaccuracy', 'mistake', 'blunder'] as const).map((grade): Costliest => {
-    const own = real.filter((decision) => decision.grade === grade);
-    return { grade, decisions: own.length / real.length, loss: sum(own, (decision) => decision.lossBb) / total };
-  });
+  const graded = (wanted: Grade) => real.filter(({ grade }) => grade === wanted);
+  const percents = formatMix(GRADE_ORDER.map((grade) => graded(grade).length));
+  const parts = (['inaccuracy', 'mistake', 'blunder'] as const).map((grade): Costliest => ({
+    grade,
+    decisions: percents[GRADE_ORDER.indexOf(grade)],
+    loss: sum(graded(grade), ({ lossBb }) => lossBb) / total,
+  }));
   const most = parts.reduce((a, b) => (b.loss > a.loss ? b : a));
   return most.loss > 0 ? most : null;
 }

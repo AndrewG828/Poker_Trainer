@@ -1,7 +1,8 @@
 import { BarList } from '@/ui/charts';
 import { listed } from '@/coach/words';
+import { SEAT_NAMES } from '@/poker/seatNames';
 import { counted } from '@/ui/hands/listing';
-import { seatName, STREET_NAMES } from '@/ui/hands/reading';
+import { STREET_NAMES } from '@/ui/hands/reading';
 import { Section } from '@/ui/kit';
 import { ENOUGH_DECISIONS, ENOUGH_HANDS } from './play';
 import { inBbColumn, seatWords, streetWords } from './sentences';
@@ -26,10 +27,10 @@ export function SpotSection({ study: { report } }: { readonly study: Study }) {
         {seats.known.length > 0 ? (
           <div className="pg-card k-surface">
             <h3 className="pg-say">{seatWords(seats.known)}</h3>
-            <BarList items={seats.known.map(({ position, hands, per100 }) => ({ key: position, label: <SeatLabel name={seatName(position)} hands={hands} />, you: per100 }))} max={longest(seats.known)} format={inBbColumn} />
+            <BarList items={seats.known.map(({ position, hands, per100 }) => ({ key: position, label: <SeatLabel name={SEAT_NAMES[position].title} hands={hands} />, you: per100 }))} max={longest(seats.known)} format={inBbColumn} />
             <p className="pg-foot">
               Per 100 hands in that seat.
-              {seats.unknown.length > 0 && ` Fewer than ${ENOUGH_HANDS} hands so far: ${listed(seats.unknown.map((position) => seatName(position).toLowerCase()))}.`}
+              {seats.unknown.length > 0 && ` Fewer than ${ENOUGH_HANDS} hands so far: ${listed(seats.unknown.map((position) => SEAT_NAMES[position].long))}.`}
             </p>
           </div>
         ) : (

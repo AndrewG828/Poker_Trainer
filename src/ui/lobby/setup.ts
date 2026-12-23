@@ -20,15 +20,17 @@ export const FIRST_TABLE: TableSetup = { players: 6, bb: 200, depth: 100, oppone
 export interface Mix {
   readonly value: OpponentMix;
   readonly label: string;
-  /** Who sits there, and what that is good for. */
+  /** Who sits there. */
   readonly text: string;
+  /** What that is good for. It is said where the choice is made. */
+  readonly goal: string;
 }
 
 export const MIXES: readonly Mix[] = [
-  { value: 'adaptive', label: 'Adaptive', text: 'Close to perfect play that leans on your habits. Best for finding your leaks.' },
-  { value: 'gto', label: 'Balanced', text: 'Close to perfect play that never changes. The hardest test of your own game.' },
-  { value: 'mixed', label: 'Mixed', text: 'Strong players next to some with clear habits. Best for learning to read people.' },
-  { value: 'friendly', label: 'Friendly', text: 'Most repeat the same mistakes. Best for learning how to win more from them.' },
+  { value: 'adaptive', label: 'Adaptive', text: 'Close to perfect play that leans on your habits.', goal: 'Best for finding your leaks.' },
+  { value: 'gto', label: 'Balanced', text: 'Close to perfect play that never changes.', goal: 'The hardest test of your own game.' },
+  { value: 'mixed', label: 'Mixed', text: 'Strong players next to some with clear habits.', goal: 'Best for learning to read people.' },
+  { value: 'friendly', label: 'Friendly', text: 'Most repeat the same mistakes.', goal: 'Best for learning how to win more from them.' },
 ];
 
 /** "$1/$2" */

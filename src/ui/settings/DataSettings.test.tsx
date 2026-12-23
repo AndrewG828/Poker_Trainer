@@ -81,6 +81,21 @@ it('warns only where nothing is stored', async () => {
   expect(text()).toContain('Not kept after you close this page');
 });
 
+it('explains the way to the Home Screen on an iPhone, as long as the app is not there', async () => {
+  const row = () => button('Add to your Home Screen');
+  await visit();
+  expect(row()).toBeUndefined();
+  const phone = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X)');
+  await visit();
+  await press('Add to your Home Screen');
+  expect(text()).toContain('open the Share menu');
+  expect(text()).not.toContain('make a backup here first'); // there is nothing to take along yet
+  vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
+  await visit();
+  expect(row()).toBeUndefined();
+  phone.mockRestore();
+});
+
 it('opens one row at a time', async () => {
   await visit();
   await press('Back up');

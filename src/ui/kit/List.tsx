@@ -40,7 +40,7 @@ export interface RowProps extends Omit<ComponentPropsWithRef<'button'>, 'title' 
   readonly subtitle?: ReactNode;
   /** Left of the text: an icon, avatar or badge. */
   readonly leading?: ReactNode;
-  /** Right-aligned value in secondary text. */
+  /** Right-aligned value in secondary text, or the choice so far in a row that opens a menu. */
   readonly value?: ReactNode;
   /** Anything else at the end: a switch, a badge. */
   readonly trailing?: ReactNode;
@@ -65,14 +65,20 @@ export function Row({ title, subtitle, leading, value, trailing, href, onClick, 
         <span className="k-row-text">
           <span className="k-row-line">
             <span>{title}</span>
-            {value !== undefined && <span className="k-row-value num">{value}</span>}
+            {chevron === 'menu' ? (
+              <span className="k-row-choice">
+                {value}
+                <ChevronUpDownIcon size={16} strokeWidth={2.85} />
+              </span>
+            ) : (
+              value !== undefined && <span className="k-row-value num">{value}</span>
+            )}
           </span>
           {subtitle !== undefined && <span className="k-row-subtitle">{subtitle}</span>}
         </span>
         {trailing}
         {selected !== undefined && <span className="k-row-check">{selected && <SelectedMark />}</span>}
         {chevron === true && <ChevronRightIcon size={16} className="k-row-chevron" />}
-        {chevron === 'menu' && <ChevronUpDownIcon size={16} className="k-row-chevron" />}
         {chevron === 'fold' && <ChevronDownIcon size={16} className="k-row-chevron" data-fold="" />}
       </span>
     </>

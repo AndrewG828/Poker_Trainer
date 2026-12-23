@@ -1,30 +1,11 @@
 /** Preflop charts in plain words. */
 import type { ChartNode } from '@/brain/types';
-import { at, capital, count, handName } from '@/coach/words';
+import { capital, count, handName } from '@/coach/words';
 import { COMBO_CLASS, COMBOS } from '@/poker/cards';
-import { formatPercent } from '@/poker/format';
+import { SEAT_NAMES } from '@/poker/seatNames';
 import type { ActionKind, Position } from '@/poker/types';
+import { formatMix, mixPercents } from '@/ui/charts';
 import type { Step } from './line';
-
-const NAMES: Readonly<Record<Position, string>> = {
-  BTN: 'button',
-  SB: 'small blind',
-  BB: 'big blind',
-  UTG: 'under the gun',
-  '+1': 'UTG+1',
-  LJ: 'lojack',
-  HJ: 'hijack',
-  CO: 'cutoff',
-};
-
-/** "Cutoff" */
-export const seatName = (seat: Position): string => capital(NAMES[seat]);
-
-/** What stands on a seat: "CO". Only "+1" would say nothing on its own. */
-export const seatCode = (seat: Position): string => (seat === '+1' ? NAMES[seat] : seat);
-
-/** "on the button". "In early position" is good enough at the table, but it means two seats, and here each has a chart of its own. */
-export const atSeat = (seat: Position): string => (seat === '+1' ? `in the ${NAMES[seat]} seat` : at(seat));
 
 /** "five-three suited", "pocket kings": what "53s" and "KK" stand for. */
 export const handWords = (hand: number): string => handName(COMBOS[COMBO_CLASS.indexOf(hand)]);
@@ -45,7 +26,7 @@ export function evText(bb: number): string {
  */
 function pastOf(steps: readonly Step[], hero: Position): string {
   if (steps.length === 0) return 'nobody has acted yet';
-  const name = (seat: Position) => (seat === hero ? 'you' : NAMES[seat]);
+  const name = (seat: Position) => (seat === hero ? 'you' : SEAT_NAMES[seat].long);
   const lastRaise = steps.findLastIndex(({ kind }) => kind === 'raise');
   const parts: string[] = [];
   const raisers = new Set<Position>();
@@ -76,7 +57,7 @@ function pastOf(steps: readonly Step[], hero: Position): string {
 const unbroken = (text: string): string => text.replaceAll(' blind', '\u00a0blind').replaceAll('re-raised', 're-\u2060raised');
 
 /** The situation as one sentence in two halves: what happened, and where the player sits. */
-export const situation = (steps: readonly Step[], hero: Position): readonly [string, string] => [unbroken(capital(pastOf(steps, hero))), unbroken(`you are ${atSeat(hero)}`)];
+export const situation = (steps: readonly Step[], hero: Position): readonly [string, string] => [unbroken(capital(pastOf(steps, hero))), unbroken(`you are ${SEAT_NAMES[hero].at}`)];
 
 type ChartOption = Pick<ChartNode['actions'][number], 'kind' | 'allIn' | 'toBb'>;
 
@@ -97,10 +78,11 @@ export function habitWithIt(option: ChartOption): string {
 /** The whole range in one line: "Raises 27%, folds 73%". Most aggressive first when the actions come like that. */
 export function habitsOf(options: readonly ChartOption[], shares: readonly number[]): string {
   const sizes = options.filter((option) => option.kind === 'raise' && !option.allIn).length;
+  const [texts, percents] = [formatMix(shares), mixPercents(shares)];
   const parts = options.flatMap((option, i) => {
-    if (!(shares[i] >= 0.005)) return [];
+    if (percents[i] === 0) return [];
     const verb = isAllInRaise(option) ? 'goes all-in' : option.kind === 'raise' && sizes > 1 ? `raises to ${size(option.toBb)}` : HABITS[option.kind];
-    return [`${verb} ${formatPercent(shares[i])}`];
+    return [`${verb} ${texts[i]}`];
   });
   return capital(parts.join(', '));
 }

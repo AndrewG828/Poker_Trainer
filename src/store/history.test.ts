@@ -33,7 +33,7 @@ function otherHand(n: number, changes: Partial<HandSummary> = {}): HandRecord {
   return { summary, script: { ...script, config: { ...script.config, seats } }, bots, review: null };
 }
 
-describe('lists', () => {
+it('lists show the newest hand first, and only what their filter lets through', () => {
   const hands = [
     sampleSummary(1, { net: -BIG_HAND_BB * 1000 }),
     sampleSummary(2, { decisions: [decision('good'), decision('mistake')] }),
@@ -41,30 +41,10 @@ describe('lists', () => {
     sampleSummary(4, { decisions: [decision('inaccuracy')] }),
     sampleSummary(5, { net: BIG_HAND_BB * 1000 - 1, decisions: [decision('blunder')] }),
   ];
-
-  it('shows the newest first and filters', () => {
-    expect(ids(selectHands(hands))).toEqual(['hand-5', 'hand-4', 'hand-2', 'hand-1']);
-    expect(ids(selectHands(hands, { filter: 'mistakes' }))).toEqual(['hand-5', 'hand-2']);
-    expect(ids(selectHands(hands, { filter: 'big' }))).toEqual(['hand-1']);
-    expect(ids(selectHands(hands, { filter: 'practice' }))).toEqual(['hand-3']);
-    expect(ids(selectHands(hands, { limit: 0 }))).toEqual([]);
-  });
-
-  it('pages through every hand exactly once, also when several share a moment', async () => {
-    await fc.assert(
-      fc.property(fc.array(fc.nat({ max: 12 }), { maxLength: 60 }), fc.integer({ min: 1, max: 7 }), (times, limit) => {
-        const list = [...times].sort((a, b) => a - b).map((time, i) => sampleSummary(i, { time }));
-        const seen: string[] = [];
-        for (let before = Infinity; ; ) {
-          const page = selectHands(list, { limit, before });
-          if (page.length === 0) break;
-          seen.push(...ids(page));
-          before = page.at(-1)!.time;
-        }
-        expect(seen).toEqual(ids(selectHands(list)));
-      }),
-    );
-  });
+  expect(ids(selectHands(hands, 'all'))).toEqual(['hand-5', 'hand-4', 'hand-2', 'hand-1']);
+  expect(ids(selectHands(hands, 'mistakes'))).toEqual(['hand-5', 'hand-2']);
+  expect(ids(selectHands(hands, 'big'))).toEqual(['hand-1']);
+  expect(ids(selectHands(hands, 'practice'))).toEqual(['hand-3']);
 });
 
 describe('hand history', () => {
@@ -95,7 +75,6 @@ describe('hand history', () => {
     expect(await next.getHand('hand-2')).toEqual(sampleRecord(2));
     expect(next.hasRecord('hand-2')).toBe(true);
     expect(await next.getHand('unknown')).toBeNull();
-    expect(ids(await next.listHands({ limit: 1 }))).toEqual(['hand-2']);
   });
 
   it('adds the review when it is ready, with tidy numbers', async () => {
@@ -111,7 +90,7 @@ describe('hand history', () => {
     expect(stored?.review?.decisions[0].facts.equity).toBe(0.3333);
     expect(stored?.review?.decisions[0].facts.rangeGrid[1]).toBeCloseTo(Math.PI % 1, 4);
     expect(stored?.summary).toEqual({ ...summary, lossBb: 2.4689 });
-    expect(ids(await next.listHands({ filter: 'mistakes' }))).toEqual(['hand-1']);
+    expect(ids(selectHands(await next.summaries(), 'mistakes'))).toEqual(['hand-1']);
   });
 
   it('turns numbers that are not numbers into 0 instead of losing the hand', async () => {
@@ -254,7 +233,7 @@ describe('hand history', () => {
     await history.saveHand(sampleRecord(1));
     await history.updateReview('hand-1', sampleReview('hand-1'), sampleSummary(1));
     expect((await history.getHand('hand-1'))?.review?.handId).toBe('hand-1');
-    expect(ids(await history.listHands())).toEqual(['hand-1']);
+    expect(ids(await history.summaries())).toEqual(['hand-1']);
   });
 
   it('nobody waits for a disk that does not answer', async () => {
@@ -653,7 +632,7 @@ it('is quick with 20,000 hands', async () => {
   await history.saveHand(sampleRecord(20_001));
   const saved = performance.now();
   for (let i = 0; i < 100; i++) await history.summaries();
-  await history.listHands({ filter: 'mistakes', limit: 50 });
+  selectHands(await history.summaries(), 'mistakes');
   const listed = performance.now();
   // Everything else goes on while the list is read.
   expect(beats).toBeGreaterThan(2);

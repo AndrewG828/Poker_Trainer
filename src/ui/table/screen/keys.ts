@@ -1,11 +1,10 @@
 /** Which key does what at the table. */
+import type { KeyPress } from '@/ui/kit';
 
 export type Command =
   | { readonly do: 'fold' | 'call' | 'bet' | 'all-in' | 'confirm' | 'back' | 'next' | 'review' | 'hint' }
   | { readonly do: 'preset'; readonly index: number }
   | { readonly do: 'size'; readonly direction: 1 | -1; readonly big: boolean };
-
-export type KeyPress = Pick<KeyboardEvent, 'key' | 'code' | 'shiftKey' | 'ctrlKey' | 'metaKey' | 'altKey' | 'repeat'>;
 
 const KEYS: Readonly<Record<string, Exclude<Command['do'], 'preset' | 'size'>>> = {
   f: 'fold',

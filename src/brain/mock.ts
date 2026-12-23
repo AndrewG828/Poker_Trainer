@@ -62,7 +62,7 @@ import type {
   Tier,
 } from './types';
 
-export interface MockOptions {
+interface MockOptions {
   /** Pretended thinking time per decision in ms. */
   readonly delay?: number;
 }

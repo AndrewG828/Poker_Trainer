@@ -27,7 +27,7 @@ export const Pot = memo(function Pot({ box, amount, collected, moves, bb, format
       <Piles piles={moves?.piles} amount={collected} bb={bb} height={box.h} />
       <span ref={label} className="f-amount">
         <span className="f-word">Pot </span>
-        <Count value={moves?.shown ?? amount} format={formats.bet} counting={moves?.counting ?? null} />
+        <Count value={moves?.shown ?? amount} format={formats.bet} step={formats.step} counting={moves?.counting ?? null} />
         {formats.unit && <span className="f-unit">{formats.unit}</span>}
       </span>
     </div>

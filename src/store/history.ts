@@ -28,13 +28,6 @@ const STEP = 8;
 
 export type HandFilter = 'all' | 'mistakes' | 'big' | 'practice';
 
-export interface HandQuery {
-  readonly limit?: number;
-  /** Only hands from before this time. For the next page, pass the time of the last hand of this one. */
-  readonly before?: number;
-  readonly filter?: HandFilter;
-}
-
 const FILTERS: Readonly<Record<HandFilter, (hand: HandSummary) => boolean>> = {
   /** Every hand that counts. Practice has a filter of its own. */
   all: (hand) => !hand.practice,
@@ -44,20 +37,7 @@ const FILTERS: Readonly<Record<HandFilter, (hand: HandSummary) => boolean>> = {
 };
 
 /** Newest first. `hands` is the full list, oldest first. */
-export function selectHands(
-  hands: readonly HandSummary[],
-  { limit = Infinity, before = Infinity, filter = 'all' }: HandQuery = {},
-): readonly HandSummary[] {
-  const found: HandSummary[] = [];
-  for (let i = hands.length - 1; i >= 0; i--) {
-    const hand = hands[i];
-    if (hand.time >= before || !FILTERS[filter](hand)) continue;
-    // Hands of the same millisecond stay on one page, otherwise `before` would skip some of them.
-    if (found.length >= limit && hand.time !== found.at(-1)?.time) break;
-    found.push(hand);
-  }
-  return found;
-}
+export const selectHands = (hands: readonly HandSummary[], filter: HandFilter): readonly HandSummary[] => hands.filter(FILTERS[filter]).toReversed();
 
 /* ---- which hand is which ---- */
 
@@ -358,8 +338,6 @@ export function createHistory(db: Database) {
     /** All summaries, practice included, oldest first. */
     summaries: (): Promise<readonly HandSummary[]> => inTurn(() => hands.get()!),
 
-    listHands: (query?: HandQuery): Promise<readonly HandSummary[]> => inTurn(() => selectHands(hands.get()!, query)),
-
     /**
      * Never fails: a hand that cannot be stored stays in memory, `persistence()` turns to 'session',
      * and it is tried again every minute. Resolves after the first try. The hand is in the list before that.
@@ -440,4 +418,4 @@ export type HandHistory = ReturnType<typeof createHistory>;
 /** In components: `useStore(handHistory)` gives all summaries, oldest first, or null while they are loading. */
 export const handHistory: HandHistory = createHistory(openDatabase({ name: 'poker-trainer', version: 1, tables: [PAGES, RECORDS] }));
 
-export const { saveHand, updateReview, getHand, listHands, summaries, hasRecord, deleteAll, subscribe } = handHistory;
+export const { saveHand, updateReview, getHand, summaries, hasRecord, deleteAll } = handHistory;

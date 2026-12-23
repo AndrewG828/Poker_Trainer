@@ -117,6 +117,8 @@
   --z-sheet: 30; /* scrims too: a second sheet comes later in the document and covers the first */
   --z-toast: 60;
 
+  --app-h: 100dvh; /* the height of the app, without the browser's own bars */
+
   /* ---- safe areas: use each edge once, on the control that touches it ---- */
   --safe-t: env(safe-area-inset-top, 0px);
   --safe-r: env(safe-area-inset-right, 0px);
@@ -152,9 +154,9 @@
   --lg-user: .5;
 
   /* ---- table furniture ---- */
-  --rail: linear-gradient(180deg, #343A44, #1B1F26 45%, #101318);
-  --rail-shadow: inset 0 1px 0 rgb(255 255 255 / .16), 0 18px 40px rgb(0 0 0 / .55);
-  --plate: rgb(15 18 24 / .86);
+  --rail: linear-gradient(180deg, #3E4551, #22272F 42%, #15181E);
+  --rail-shadow: inset 0 1px 0 rgb(255 255 255 / .22), inset 0 0 5px 1px rgb(255 255 255 / .07), 0 18px 40px rgb(0 0 0 / .55);
+  --plate: rgb(15 18 24 / .92);
   --plate-line: inset 0 0 0 1px rgb(255 255 255 / .12);
 }
 
@@ -172,7 +174,7 @@
 [data-felt="bordeaux"] { --felt-0: #6A2338; --felt-1: #4C1829; --felt-2: #2E0F1A; --felt-3: #1D0A11; }
 :root, [data-felt] {
   --felt: radial-gradient(90% 62% at 50% 40%, var(--felt-0) 0%, var(--felt-1) 40%, var(--felt-2) 76%, var(--felt-3) 100%);
-  --felt-shadow: inset 0 10px 34px rgb(0 0 0 / .5);
+  --felt-shadow: inset 0 10px 34px rgb(0 0 0 / .5), inset 0 2px 5px rgb(0 0 0 / .45);
 }
 
 /* ---- deck: on <html> for the app, or on one card to override it ---- */
@@ -187,6 +189,10 @@
 
 @media (min-width: 760px) {
   :root { --gutter: 24px; --header-space: calc(var(--safe-t) + 72px); --tabbar-space: 40px; }
+}
+/* 100dvh starts about 59px short in an installed app on a notched iPhone. */
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  :root { --app-h: 100vh; }
 }
 
 /* ---- reduced motion: the system setting unless the app says "full", or the app's own setting ---- */

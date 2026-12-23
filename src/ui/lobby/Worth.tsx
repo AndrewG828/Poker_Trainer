@@ -2,7 +2,7 @@ import { formatMoney } from '@/poker/format';
 import type { Cents } from '@/poker/types';
 import { reload, START, todayChange, totalWorth, worthSeries } from '@/store/bankroll';
 import { useStore } from '@/store/createStore';
-import { Sparkline } from '@/ui/charts';
+import { Sparkline } from '@/ui/charts/Sparkline'; // alone: the other charts would come along with the first screen
 import { Amount, Button, ChevronRightIcon, routeHref, toast, TrendDownIcon, TrendUpIcon, WalletIcon } from '@/ui/kit';
 
 /** The curve shows the latest changes only. All of them together would hide what happened lately. */

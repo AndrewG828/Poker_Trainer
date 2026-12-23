@@ -28,9 +28,11 @@ export const hasMoreStreets = (s: Spot): boolean => !isRiver(s) && s.leftAfterCa
 
 export const facesAllIn = (s: Spot): boolean => callEndsBetting(s.facts);
 /** Nothing can follow a call but the showdown, so the win chance is all it is worth. */
-export const callEndsHand = (s: Spot): boolean => facesAllIn(s) || (isRiver(s) && s.facts.behind === 0);
+const callEndsHand = (s: Spot): boolean => s.facts.behind === 0 && (facesAllIn(s) || isRiver(s));
+/** The rest of the hand changes what a call is worth, and a percentage can say how much. Above the whole pot none can. */
+export const playsOn = (s: Spot): boolean => !callEndsHand(s) && s.likes < 0.995;
 /** What counts against the price. */
-export const worth = (s: Spot): number => (callEndsHand(s) ? s.had : s.likes);
+export const worth = (s: Spot): number => (playsOn(s) ? s.likes : s.had);
 
 export const priceIsGood = (s: Spot): boolean => s.facing && s.had >= s.need && s.likes >= s.need + CLEAR;
 export const priceIsBad = (s: Spot): boolean => s.facing && s.had < s.need && s.likes <= s.need - CLEAR;
@@ -39,6 +41,9 @@ export const sparePoints = (s: Spot): number => Math.round(worth(s) * 100) - Mat
 /** Enough on paper, not enough once the rest of the hand is played. */
 export const fallsShort = (s: Spot): boolean =>
   s.facing && s.had >= s.need && sparePoints(s) < 0 && isPlausible(s.likes, s.had);
+/** The same where so much gets lost that no figure for it is worth printing. */
+export const fallsFarShort = (s: Spot): boolean =>
+  s.facing && s.had >= s.need && s.leftAfterCall > 0 && s.likes < s.need && !isPlausible(s.likes, s.had);
 
 /* Folds */
 
@@ -63,12 +68,14 @@ export const equityOfFolders = (s: Spot): number => 1 - (s.bet?.response?.equity
 
 /* Cards */
 
+const hasDraw = (s: Spot): boolean => s.holding?.flushDraw === true || s.holding?.straightDraw != null;
+
 /** Behind now, with a real draw that comes in often enough to matter. */
 export const isDraw = (s: Spot): boolean =>
-  hasCardsToCome(s) &&
-  s.ahead < 0.5 &&
-  (s.facts.next?.hit ?? 0) >= 0.15 &&
-  (s.holding?.flushDraw === true || s.holding?.straightDraw != null);
+  hasCardsToCome(s) && s.ahead < 0.5 && (s.facts.next?.hit ?? 0) >= 0.15 && hasDraw(s);
+
+/** As many outs as an open straight draw or more. The hand may already be a pair that is often ahead. */
+export const isStrongDraw = (s: Spot): boolean => hasCardsToCome(s) && hasDraw(s) && (s.facts.next?.outs ?? 0) >= 8;
 
 /** Chance that one of the outs comes by the river, if the hero sees it. */
 const hitByRiver = (s: Spot): number => {

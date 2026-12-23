@@ -27,8 +27,8 @@ describe('chairsFor', () => {
 });
 
 describe('setChair', () => {
-  it('always leaves one to seven opponents, in order, each on one chair', () => {
-    fc.assert(fc.property(tables, (taken) => {
+  it('always leaves one to seven opponents, in order, each on one chair', async () => {
+    await fc.assert(fc.property(tables, (taken) => {
       expect(taken.length).toBeGreaterThanOrEqual(1);
       expect(taken.length).toBeLessThanOrEqual(CHAIRS - 1);
       expect([...new Set(taken)].sort((a, b) => a - b)).toEqual(taken);
@@ -36,8 +36,8 @@ describe('setChair', () => {
     }));
   });
 
-  it('gives the same table back when nothing changes', () => {
-    fc.assert(fc.property(tables, chairs, (taken, chair) => {
+  it('gives the same table back when nothing changes', async () => {
+    await fc.assert(fc.property(tables, chairs, (taken, chair) => {
       expect(setChair(taken, chair, taken.includes(chair))).toBe(taken);
       expect(setChair(taken, 0, true)).toBe(taken);
     }));
@@ -48,16 +48,16 @@ describe('setChair', () => {
 describe('fingers', () => {
   const sizes = fc.integer({ min: 200, max: 640 });
 
-  it('finds the chair under a finger at every size', () => {
-    fc.assert(fc.property(sizes, chairs, fc.double({ min: 0, max: 20, noNaN: true }), fc.double({ min: 0, max: 6.28, noNaN: true }), (width, chair, off, angle) => {
+  it('finds the chair under a finger at every size', async () => {
+    await fc.assert(fc.property(sizes, chairs, fc.double({ min: 0, max: 20, noNaN: true }), fc.double({ min: 0, max: 6.28, noNaN: true }), (width, chair, off, angle) => {
       const height = width / RATIO;
       const { x, y } = PLACES[chair];
       expect(chairAt((x / 100) * width + off * Math.cos(angle), (y / 100) * height + off * Math.sin(angle), width, height, 25)).toBe(chair);
     }));
   });
 
-  it('finds none in the middle of the table', () => {
-    fc.assert(fc.property(sizes, (width) => {
+  it('finds none in the middle of the table', async () => {
+    await fc.assert(fc.property(sizes, (width) => {
       expect(chairAt(width / 2, width / RATIO / 2, width, width / RATIO, 34)).toBeNull();
     }));
   });
@@ -70,8 +70,8 @@ describe('fingers', () => {
     expect(new Set(passed.filter((chair) => chair !== null))).toEqual(new Set([1, 2, 3, 4, 5, 6, 7]));
   });
 
-  it('ends every way where the finger is', () => {
-    fc.assert(fc.property(fc.tuple(fc.nat(400), fc.nat(400)), fc.tuple(fc.nat(400), fc.nat(400)), (from, to) => {
+  it('ends every way where the finger is', async () => {
+    await fc.assert(fc.property(fc.tuple(fc.nat(400), fc.nat(400)), fc.tuple(fc.nat(400), fc.nat(400)), (from, to) => {
       const way = pointsBetween(from, to, 10);
       expect(way.at(-1)).toEqual(to);
       let [x, y] = from as readonly [number, number];

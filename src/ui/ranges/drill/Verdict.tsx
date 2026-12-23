@@ -13,7 +13,7 @@ import { verdictText } from './words';
 /** The same signs as in the reviews of the coach. */
 const GRADES: Readonly<Record<Mark, Grade>> = { right: 'best', fine: 'good', wrong: 'mistake' };
 
-export interface VerdictProps {
+interface VerdictProps {
   readonly deal: Deal;
   readonly answer: Answer;
   /** Room for a table with the worth of every action. */

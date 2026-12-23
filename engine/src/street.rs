@@ -22,8 +22,10 @@ pub struct Street {
     /// Something the player to act may do that was not on the menu.
     wanted: Option<Action>,
     /// Balanced play at every decision of this street, kept when the solver goes
-    /// on to assume habits: (node, actions x hands).
-    balanced: Vec<(usize, Vec<f32>)>,
+    /// on to assume habits.
+    balanced: Vec<Balanced>,
+    /// What is known about each player, if anything is.
+    habits: Vec<Shift>,
     /// How many actions of `path` have been checked for surprises, and the
     /// iteration at which enough is known to check the others.
     checked: usize,
@@ -33,6 +35,8 @@ pub struct Street {
     /// The surprises: which action of `path`, and how likely each of the 1326
     /// combos was to take it.
     surprises: Vec<(usize, Vec<f32>)>,
+    /// The same for what players with habits have done.
+    habitual: Vec<(usize, Vec<f32>)>,
     /// With a crowd it takes a while to find out which hands the latest surprise
     /// came from. That depends on the answers to it, and those on the hands.
     doubt: Option<Doubt>,
@@ -42,6 +46,15 @@ pub struct Street {
     /// have been left is kept, which takes a lot of memory.
     pub goes_back: bool,
     pub solver: Solver,
+}
+
+struct Balanced {
+    id: usize,
+    /// actions x hands
+    strategy: Vec<f32>,
+    /// What the actions are worth while nobody answers habits. Only kept for
+    /// players who have some.
+    values: Option<Vec<f32>>,
 }
 
 struct Doubt {
@@ -61,6 +74,10 @@ struct Doubt {
 
 /// Iterations between two guesses.
 const GUESS_EVERY: u32 = 4;
+
+/// A habit is followed with this probability, and otherwise the player plays
+/// well; see `examples/exploit.rs` for the evidence.
+pub const MODEL_WEIGHT: f32 = 0.8;
 
 /// How a player's frequencies differ from balanced play, in probability.
 /// `bet` applies when nobody has bet yet, `fold` and `raise` when facing a bet.
@@ -89,6 +106,11 @@ const SURPRISE_COUNTS_AS: f32 = 0.03;
 /// Habits are looked for in this many decisions at most, the likeliest ones:
 /// with two players and with more.
 const MOST_MODELS: [usize; 2] = [60, 30];
+
+/// Ways the board can run out that are enough to tell how a habit shows. Six
+/// times as many made no more of a difference than another seed, and with three
+/// players they took half a second.
+const HABIT_RUNOUTS: usize = 50;
 
 /// What a bet or raise leads to, seen from one hand.
 #[derive(Clone, Copy, Debug, Default)]
@@ -147,6 +169,7 @@ impl Street {
         let solver = Solver::new(&root, board, &ranges, &cfg, path, extra);
         let mut s = Street {
             mass: masses(&ranges, &solver),
+            habits: vec![Shift::default(); ranges.len()],
             root,
             board: board.to_vec(),
             ranges,
@@ -160,6 +183,7 @@ impl Street {
             check_at: 0,
             changed_at: 0,
             surprises: vec![],
+            habitual: vec![],
             doubt: None,
             work: 0.0,
             goes_back: false,
@@ -202,6 +226,13 @@ impl Street {
     /// More than two players.
     pub fn has_crowd(&self) -> bool {
         self.solver.np > 2
+    }
+
+    /// What is known about the players. From now on that also says which hands
+    /// their actions come from. Answers to it are only looked for in `exploit`.
+    pub fn set_habits(&mut self, habits: Vec<Shift>) {
+        assert_eq!(habits.len(), self.solver.np);
+        self.habits = habits;
     }
 
     /// Child indices of `path` in the current tree.
@@ -319,9 +350,9 @@ impl Street {
         true
     }
 
-    /// Looks for surprises among the latest actions and tells the solver where
-    /// they come from, so that everybody's answers make sense. True if there
-    /// was one.
+    /// Looks for surprises and habits among the latest actions and tells the
+    /// solver where they come from, so that everybody's answers make sense. True
+    /// if there was a surprise.
     fn check(&mut self) -> bool {
         let mut found = false;
         self.doubt = None;
@@ -342,6 +373,9 @@ impl Street {
                     let equity = self.solver.estimates(&self.steps[..k].to_vec()).equity;
                     self.doubt = Some(Doubt { k, equity, guess: share.clone(), share, guesses: 0, next: now + GUESS_EVERY });
                 }
+            } else if let Some(share) = self.as_usual(k, &r) {
+                self.habitual.push((k, self.spread(&share)));
+                self.expect_habit(k, &share);
             }
         }
         self.checked = self.path.len();
@@ -386,6 +420,71 @@ impl Street {
         self.solver.add_model(id, Model { weight: share.to_vec(), strategy });
     }
 
+    /// If action `k` was taken by somebody with a habit: how likely each hand is
+    /// to take it. None if the solver assumes the habit already.
+    fn as_usual(&mut self, k: usize, reach: &[Vec<f32>]) -> Option<Vec<f32>> {
+        let (id, i, m) = (self.node(k), self.steps[k], self.solver.num_hands());
+        if self.solver.has_model(id) {
+            return None;
+        }
+        let who = self.solver.tree.nodes[id].player as usize;
+        if self.habits[who].is_zero() {
+            return None;
+        }
+        let values = self.rough_values(id, &self.steps[..k].to_vec(), reach);
+        let habit = self.with_habit(id, &values, &reach[who], self.habits[who])?;
+        let usual = self.solver.play(id);
+        Some((i * m..(i + 1) * m).map(|h| MODEL_WEIGHT * habit[h] + (1.0 - MODEL_WEIGHT) * usual[h]).collect())
+    }
+
+    /// From here on the solver takes it that each hand takes action `k` as often
+    /// as `share` says. What it does instead does not matter any more. Hands that
+    /// were added since then have no share, and play as they like.
+    fn expect_habit(&mut self, k: usize, share: &[f32]) {
+        let (id, i) = (self.node(k), self.steps[k]);
+        let others = (self.solver.tree.nodes[id].num_actions as usize - 1).max(1) as f32;
+        let strategy = (0..self.solver.tree.nodes[id].num_actions as usize)
+            .flat_map(|j| share.iter().map(move |&x| if j == i { x } else { (1.0 - x) / others }))
+            .collect();
+        let weight = share.iter().map(|&x| if x > 0.0 { 1.0 } else { 0.0 }).collect();
+        self.solver.add_model(id, Model { weight, strategy });
+    }
+
+    /// What the options at a decision are worth to every hand, precisely enough
+    /// for a habit. `reach` is what everybody holds.
+    fn rough_values(&mut self, id: usize, steps: &[usize], reach: &[Vec<f32>]) -> Vec<f32> {
+        let node = self.solver.tree.nodes[id];
+        let live = self.solver.live_players(node.data as usize);
+        let equity = self.solver.equity_over(node.player as usize, reach, live, HABIT_RUNOUTS);
+        self.solver.estimates_with(steps, Some(equity)).ev
+    }
+
+    /// How somebody with a habit plays a decision (actions x hands) at which the
+    /// options are worth `values` and they hold `reach`. None if the habit says
+    /// nothing about such decisions.
+    fn with_habit(&mut self, id: usize, values: &[f32], reach: &[f32], habit: Shift) -> Option<Vec<f32>> {
+        let m = self.solver.num_hands();
+        let table = self.solver.tree.tables[self.solver.tree.nodes[id].data as usize];
+        let goals: Vec<(u8, f32)> =
+            if table.to_call == 0 { vec![(RAISE, habit.bet)] } else { vec![(FOLD, habit.fold), (RAISE, habit.raise)] };
+        if goals.iter().all(|g| g.1 == 0.0) {
+            return None;
+        }
+        let p = self.solver.play(id);
+        let kinds: Vec<Kind> = self.actions(id).iter().map(|a| a.kind).collect();
+        let total: f32 = reach.iter().sum();
+        let usual = |mask: u8| -> f32 {
+            let hit: f32 = (0..kinds.len())
+                .filter(|&i| mask & (1 << kinds[i] as u8) != 0)
+                .map(|i| reach.iter().zip(&p[i * m..]).map(|(a, b)| a * b).sum::<f32>())
+                .sum();
+            hit / total.max(1e-12)
+        };
+        let goals: Vec<(u8, f32)> = goals.into_iter().map(|(k, d)| (k, (usual(k) + d).clamp(0.01, 0.98))).collect();
+        let tilt = Tilt::new(&p, values, &kinds, TAU * table.pot as f32);
+        Some(tilt.apply(&tilt.fit(reach, &goals)))
+    }
+
     /// Makes room for a hand that nobody was expected to hold. Returns true if
     /// it was missing, in which case it needs some iterations of its own.
     pub fn include(&mut self, combo: usize) -> bool {
@@ -410,6 +509,10 @@ impl Street {
             let share: Vec<f32> = self.solver.combos.iter().map(|&c| share[c as usize]).collect();
             self.expect_surprise(k, &share);
         }
+        for (k, share) in self.habitual.clone() {
+            let share: Vec<f32> = self.solver.combos.iter().map(|&c| share[c as usize]).collect();
+            self.expect_habit(k, &share);
+        }
         self.focus();
         self.changed_at = self.solver.iterations;
     }
@@ -423,7 +526,7 @@ impl Street {
     /// Second phase of a solve: keeps the balanced solution aside, then assumes
     /// that players with a shift follow a matching habit with probability
     /// `weight` at every decision still ahead. Run some more iterations
-    /// afterwards; `play` then answers the habit, `play_balanced` ignores it.
+    /// afterwards; `play` then answers the habits, `play_balanced` does not.
     /// Returns false if there is nothing to exploit from here on.
     pub fn exploit(&mut self, shifts: &[Shift], weight: f32) -> bool {
         let now = self.node(self.path.len());
@@ -436,7 +539,7 @@ impl Street {
         let m = self.solver.num_hands();
         // Anything that has not come up so far starts out balanced anyway.
         let seen = self.solver.decisions().into_iter().filter(|&id| self.solver.has_seen(id));
-        self.balanced = seen.map(|id| (id, self.solver.free(id))).collect();
+        self.balanced = seen.map(|id| Balanced { id, strategy: self.solver.free(id), values: None }).collect();
         let mut models = vec![];
         let (_, reach) = self.solver.reach_after(&self.steps);
         // Decisions still ahead, with how likely everybody is to get there.
@@ -448,7 +551,17 @@ impl Street {
             let (odds, id, steps, reach) = open.swap_remove(k);
             let node = self.solver.tree.nodes[id];
             let me = node.player as usize;
-            let expected = self.solver.strategy(id);
+            let mut expected = self.solver.strategy(id);
+            if !shifts[me].is_zero() {
+                let values = self.rough_values(id, &steps, &reach);
+                if let Some(habit) = self.with_habit(id, &values, &reach[me], shifts[me]) {
+                    expected.iter_mut().zip(&habit).for_each(|(p, q)| *p += weight * (q - *p));
+                    models.push((id, habit));
+                }
+                if let Some(kept) = self.balanced.iter_mut().find(|x| x.id == id) {
+                    kept.values = Some(values);
+                }
+            }
             for i in 0..node.num_actions as usize {
                 let next = self.solver.tree.nodes[node.first_child as usize + i];
                 if next.kind != NodeKind::Decision {
@@ -461,28 +574,6 @@ impl Street {
                     open.push((odds, node.first_child as usize + i, [&steps[..], &[i]].concat(), r));
                 }
             }
-            let s = shifts[me];
-            let table = self.solver.tree.tables[node.data as usize];
-            let goals: Vec<(u8, f32)> =
-                if table.to_call == 0 { vec![(RAISE, s.bet)] } else { vec![(FOLD, s.fold), (RAISE, s.raise)] };
-            if goals.iter().all(|g| g.1 == 0.0) {
-                continue;
-            }
-            let p = self.solver.play(id);
-            let ev = self.solver.estimates(&steps).ev;
-            let kinds: Vec<Kind> = self.actions(id).iter().map(|a| a.kind).collect();
-            let tilt = Tilt::new(&p, &ev, &kinds, TAU * table.pot as f32);
-            let w = &reach[me];
-            let total: f32 = w.iter().sum();
-            let usual = |mask: u8| -> f32 {
-                let hit: f32 = (0..kinds.len())
-                    .filter(|&i| mask & (1 << kinds[i] as u8) != 0)
-                    .map(|i| w.iter().zip(&p[i * m..]).map(|(a, b)| a * b).sum::<f32>())
-                    .sum();
-                hit / total.max(1e-12)
-            };
-            let goals: Vec<(u8, f32)> = goals.into_iter().map(|(k, d)| (k, (usual(k) + d).clamp(0.01, 0.98))).collect();
-            models.push((id, tilt.apply(&tilt.fit(w, &goals))));
         }
         if models.is_empty() {
             self.balanced.clear();
@@ -530,6 +621,16 @@ impl Street {
         ev.chunks(m).flat_map(|v| self.spread(v)).collect()
     }
 
+    /// The same while nobody answers habits. Those who have some do not know
+    /// that they are seen through.
+    pub fn values_balanced(&mut self, upto: usize) -> Vec<f32> {
+        let (id, m) = (self.node(upto), self.solver.num_hands());
+        match self.balanced.iter().find(|x| x.id == id).and_then(|x| x.values.as_ref()) {
+            Some(ev) => ev.chunks(m).flat_map(|v| self.spread(v)).collect(),
+            None => self.values(upto),
+        }
+    }
+
     fn spread_all(&self, r: &[Vec<f32>]) -> Vec<Vec<f32>> {
         r.iter()
             .enumerate()
@@ -561,16 +662,8 @@ impl Street {
     /// As `play`, but always the balanced strategy.
     pub fn play_balanced(&mut self, upto: usize) -> (usize, Vec<Action>, Vec<f32>) {
         let id = self.node(upto);
-        match self.balanced.iter().find(|x| x.0 == id) {
-            Some((_, p)) => {
-                let p = p.clone();
-                self.spread_strategy(upto, &p)
-            }
-            None => {
-                let p = self.solver.free(id);
-                self.spread_strategy(upto, &p)
-            }
-        }
+        let kept = self.balanced.iter().find(|x| x.id == id).map(|x| x.strategy.clone());
+        self.spread_strategy(upto, &kept.unwrap_or_else(|| self.solver.free(id)))
     }
 
     fn spread_strategy(&self, upto: usize, p: &[f32]) -> (usize, Vec<Action>, Vec<f32>) {
@@ -879,6 +972,25 @@ mod tests {
         assert!(f.ev[1].max(*f.ev.last().unwrap()) > 900.0);
     }
 
+    /// The same for a player with a habit. That others know about it does not
+    /// mean that this hand cannot be here.
+    #[test]
+    fn surprise_hands_get_along_with_habits() {
+        let quads = combo("Tc Td");
+        let mut s = turn_spot(&[], &[]);
+        s.ranges.iter_mut().for_each(|r| r[quads] = 0.0);
+        s = Street::new(s.root.clone(), &s.board.clone(), s.ranges.clone(), cfg(), &[], &[]);
+        s.set_habits(vec![Shift { bet: 0.1, fold: 0.2, raise: 0.05 }; 2]);
+        s.run(200);
+        s.push(Action::new(Check, 0), 30);
+        s.push(Action::new(Bet, 900), 30);
+        assert_eq!(s.habitual.len(), 2);
+        assert!(s.include(quads));
+        s.run(200);
+        let f = s.facts(2, quads);
+        assert!(f.freq[0] < 0.01 && f.ev[1].max(*f.ev.last().unwrap()) > 900.0, "a set never folds here: {:?}, worth {:?}", f.freq, f.ev);
+    }
+
     /// `hand_vs` is the same quantity as `equity`, one hand at a time.
     #[test]
     fn single_hand_equity_matches_range_equity() {
@@ -930,8 +1042,8 @@ mod tests {
     fn one_reply_at_a_time_gets_there_too() {
         let (mut all, mut one) = (crowd(f64::INFINITY), crowd(0.0));
         assert!(one.work() < 0.4 * all.work(), "{} against {}", one.work(), all.work());
-        all.run(300);
-        one.run(3000);
+        all.run(1200);
+        one.run(12000);
         let (x, y, r) = (all.values(0), one.values(0), all.ranges_after(0).swap_remove(0));
         let total: f32 = r.iter().sum();
         for i in 0..x.len() / NUM_COMBOS {
@@ -1012,6 +1124,50 @@ mod tests {
             (0..NUM_COMBOS).map(|h| r[h] * p[h]).sum::<f32>() / r.iter().sum::<f32>()
         });
         assert!(answers.iter().all(|x| (0.78..0.94).contains(x)), "they fold {answers:?}");
+    }
+
+    /// Somebody who hardly ever folds holds more hands when they call, whether
+    /// the others have thought about answers to that yet or not.
+    #[test]
+    fn habits_tell_which_hands_went_along() {
+        let held = |fold: f32, is_answered: bool| -> f32 {
+            let mut s = turn_spot(&[], &[]);
+            let habits = [Shift::default(), Shift { fold, ..Shift::default() }];
+            s.set_habits(habits.to_vec());
+            s.run(200);
+            if is_answered {
+                assert!(s.exploit(&habits, MODEL_WEIGHT));
+                s.run(200);
+            }
+            s.push(Action::new(Bet, 900), 30);
+            s.push(Action::new(Call, 900), 30);
+            s.ranges_after(2)[1].iter().sum()
+        };
+        let usual = held(0.0, false);
+        for is_answered in [false, true] {
+            let (loose, tight) = (held(-0.2, is_answered), held(0.2, is_answered));
+            assert!(loose > 1.12 * usual && tight < 0.88 * usual, "{loose} and {tight} instead of {usual} hands, answered: {is_answered}");
+        }
+    }
+
+    /// Somebody who is seen through does not know it. What they think their
+    /// options are worth stays the same.
+    #[test]
+    fn answers_to_a_habit_are_no_news_to_its_owner() {
+        let mut s = turn_spot(&[], &[]);
+        s.run(300);
+        let habits = [Shift::default(), Shift { fold: 0.3, ..Shift::default() }];
+        s.push(Action::new(Bet, 900), 30);
+        let before = s.values(1);
+        s.rewind(0);
+        assert!(s.exploit(&habits, MODEL_WEIGHT));
+        s.run(500);
+        s.push(Action::new(Bet, 900), 30);
+        assert!(s.values_balanced(1) == before);
+        // Calling has become better in the meantime: there are more bluffs.
+        let (r, now) = (s.ranges_after(1).swap_remove(1), s.values(1));
+        let gain = (NUM_COMBOS..2 * NUM_COMBOS).map(|h| r[h - NUM_COMBOS] * (now[h] - before[h])).sum::<f32>() / r.iter().sum::<f32>();
+        assert!(gain > 30.0, "calling gains {gain} chips");
     }
 
     /// Habits are answered in a crowd as well, and balanced play stays known.

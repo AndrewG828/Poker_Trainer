@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { saveSession } from '@/store/session';
 import { createTextArea } from '@/store/storage';
 import { sampleSession } from '@/store/testing';
@@ -10,10 +10,16 @@ import { createWallet } from '@/store/wallet';
 import { navigate, Screen } from '@/ui/kit';
 import { App } from './App';
 
-// The shell is tested without the real screens.
-const page = (title: string, link?: string) => ({ default: () => <Screen title={title}>{link && <a href={link}>{link}</a>}</Screen> });
+// The shell is tested without the real screens, and without the engine.
+const { page, table, loadEngine, keepOffline } = vi.hoisted(() => ({
+  page: (title: string, link?: string) => ({ default: () => <Screen title={title}>{link && <a href={link}>{link}</a>}</Screen> }),
+  table: { broken: false },
+  loadEngine: vi.fn(),
+  keepOffline: vi.fn(),
+}));
+vi.mock('@/ui/lobby/start', () => ({ loadEngine }));
+vi.mock('./offline/keep', () => ({ keepOffline }));
 vi.mock('@/ui/lobby/LobbyScreen', () => page('Play'));
-const table = vi.hoisted(() => ({ broken: false }));
 vi.mock('@/ui/table/TableScreen', () => ({
   default: () => {
     if (table.broken) throw new Error('This table cannot be read');
@@ -47,6 +53,8 @@ afterEach(() => {
   act(() => root.unmount());
   media.clear();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
 });
 
 const title = () => document.querySelector('h1')?.textContent;
@@ -113,8 +121,52 @@ it('goes home from a table that was closed in another tab, and says why', async 
   expect(document.querySelector('.k-toast')?.textContent).toContain('this table is closed');
 });
 
+describe('a screen that cannot open without a connection', () => {
+  const ways = () => [...document.querySelectorAll('main button, main a')].map((el) => el.textContent?.trim());
+  beforeEach(() => {
+    vi.spyOn(console, 'error').mockImplementation(() => {}); // React reports what the guard catches
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    table.broken = true;
+  });
+  afterEach(() => {
+    table.broken = false;
+    Reflect.deleteProperty(navigator, 'serviceWorker');
+  });
+
+  it('does not offer to load the app again, because then all of it would be gone', async () => {
+    act(() => navigate('table'));
+    await settled();
+    expect(title()).toBe('You are offline');
+    expect(ways()).toEqual(['Back to Play']);
+  });
+
+  it('offers it where the browser has given out its own copy of the app', async () => {
+    Object.defineProperty(navigator, 'serviceWorker', { value: { controller: {} }, configurable: true });
+    act(() => navigate('table'));
+    await settled();
+    expect(title()).toBe('Something broke');
+    expect(ways()).toEqual(['Load again', 'Back to Play']);
+  });
+});
+
+it('asks the browser to keep the finished app, but not before the first hand can be played', async () => {
+  act(() => root.unmount());
+  vi.stubEnv('PROD', true);
+  vi.useFakeTimers();
+  let arrive = () => {};
+  loadEngine.mockReturnValue(new Promise<void>((resolve) => (arrive = resolve)));
+  root = createRoot(document.body.firstElementChild as HTMLElement);
+  act(() => root.render(<App />));
+  await act(() => vi.advanceTimersByTimeAsync(5000));
+  vi.useRealTimers();
+  await vi.waitFor(() => expect(loadEngine).toHaveBeenCalledTimes(1));
+  expect(keepOffline).not.toHaveBeenCalled();
+  arrive();
+  await vi.waitFor(() => expect(keepOffline).toHaveBeenCalledTimes(1));
+});
+
 it('leads home from a table that cannot open, and only from there', async () => {
-  const complain = vi.spyOn(console, 'error').mockImplementation(() => {}); // React reports what the guard catches
+  vi.spyOn(console, 'error').mockImplementation(() => {});
   table.broken = true;
   act(() => navigate('table'));
   await settled();
@@ -131,5 +183,4 @@ it('leads home from a table that cannot open, and only from there', async () => 
   act(() => navigate('table'));
   await settled();
   expect(title()).toBe('Table');
-  complain.mockRestore();
 });

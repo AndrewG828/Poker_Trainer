@@ -56,7 +56,7 @@ export const playHand = (stacks: readonly Cents[], line: string, options?: DealO
   play(createHand(deal(stacks, options)), line);
 
 /** An event as a short line: "0 sb 100", "2 raise 600", "flop Ah Kd 7c", "refund 1 400", "award 0:600 2:600". */
-export function describeEvent(e: HandEvent): string {
+function describeEvent(e: HandEvent): string {
   switch (e.t) {
     case 'post':
       return `${e.seat} ${e.blind} ${e.amount}`;

@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
     <title>Poker Trainer</title>
     <meta name="description" content="Play no-limit hold'em for play money against near-perfect opponents, and get better after every hand." />
+    <!-- The app is dark whatever the system prefers, so one colour does for both. -->
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content="#0B0D11" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -12,19 +13,47 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Poker Trainer" />
     <meta name="format-detection" content="telephone=no" />
+    <!-- What a shared link looks like. Most readers of these tags want a full address: put the site's own in front of preview.jpg once it is known. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Poker Trainer" />
+    <meta property="og:title" content="Poker Trainer" />
+    <meta property="og:description" content="Play no-limit hold'em for play money, and hear after every hand what you could have done better." />
+    <meta property="og:image" content="./preview.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="A hand at the poker table, next to the coach's review of it" />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="./icon-192.png" sizes="192x192" type="image/png" />
     <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
     <link rel="manifest" href="./manifest.webmanifest" />
-    <!-- The page colour before any stylesheet arrives. Safari also tints its own bars with it. -->
+    <!-- The page before the app arrives: its colour, which Safari also gives to its own bars, and a mark for whoever has to wait. -->
     <style>
       html, body { margin: 0; background: #0B0D11; color-scheme: dark; }
-      noscript { display: grid; place-items: center; min-height: 100vh; padding: 32px; color: #F4F6F8; font: 17px/24px -apple-system, system-ui, sans-serif; text-align: center; }
+      .boot, noscript { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 24px; padding: 32px; color: #F4F6F8; font: 17px/24px -apple-system, system-ui, sans-serif; text-align: center; }
+      .boot svg { width: 52px; fill: #818A98; animation: boot .4s .3s ease-out backwards; }
+      .boot div { display: none; }
+      .boot p { max-width: 300px; margin: 0 0 20px; }
+      .boot button { height: 48px; padding: 0 24px; border: 0; border-radius: 24px; background: #F4F6F8; color: #101318; font: 600 17px/24px -apple-system, system-ui, sans-serif; }
+      .no-app .boot div { display: block; }
+      @keyframes boot { from { opacity: 0; } }
     </style>
+    <!-- When the app does not arrive, or the browser cannot read it, nobody else can say so. -->
+    <script>
+      addEventListener('error', ({ target }) => (target === window || target instanceof HTMLScriptElement) && document.documentElement.classList.add('no-app'), true);
+    </script>
   </head>
   <body>
     <noscript>Poker Trainer deals, plays and coaches with JavaScript. Please turn it on and load the page again.</noscript>
-    <div id="root"></div>
+    <div id="root">
+      <div class="boot">
+        <svg viewBox="0 0 100 100" role="img" aria-label="Poker Trainer is loading"><path d="M50 5C57 24 92 41 92 63c0 13-9 21-20 21-7 0-13-3-17-8 1 9 4 15 10 19H35c6-4 9-10 10-19-4 5-10 8-17 8C17 84 8 76 8 63 8 41 43 24 50 5Z" /></svg>
+        <div role="alert">
+          <p>Poker Trainer could not start. Please check your connection, or try a newer browser.</p>
+          <button type="button" onclick="location.reload()">Try again</button>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -28,24 +28,25 @@ Kitsch to avoid: gold gradients on text, glossy bevels, all-caps slogans, neon f
 --bg-0:#0B0D11; --bg-1:#12151B; --bg-2:#1B2029; --line:rgb(255 255 255 / .10);
 --page: radial-gradient(120% 80% at 50% 30%, #1B2029, #0B0D11 75%);
 /* text */
---text:#F4F6F8; --text-2:#A9B1BD; --text-3:#7B8492;
+--text:#F4F6F8; --text-2:#A9B1BD; --text-3:#818A98; --text-3-raised:#8F98A6; /* the last one on raised surfaces */
 --gold:#E8C774;
 /* actions: charts, bars, last-action text */
---fold:#4C7DF0; --check:#3CCB9F; --bet-s:#FFD166; --bet-m:#FF8C42; --bet-l:#E5383B; --allin:#8F1238; /* all-in always with a 1px outline of white at 25% */
+--fold:#3D6EE6; --check:#3CCB9F; --bet-s:#FFD166; --bet-m:#FF8C42; --bet-l:#DF3137; --allin:#8F1238; /* all-in always with a 1px outline of white at 25% */
 /* actions: buttons with white labels */
 --btn-fold:#2B303B; --btn-call:#0F7A5C; --btn-raise:#C2410C; --btn-allin:#A8152F;
 /* grades, always with glyph + word */
---best:#2FBF9B; --good:#A7E3A1; --inaccuracy:#FFD166; --mistake:#FF8C42; --blunder:#E5383B;
-/* suits on the ivory card face #FBFAF7 */
+--best:#2FBF9B; --good:#A7E3A1; --inaccuracy:#FFD166; --mistake:#FF8C42; --blunder:#DF3137;
+/* suits on the card face, white to ivory (#F3F1EC) */
 --suit-s:#15171C; --suit-h:#C41E1A; --suit-d:#1450F0; --suit-c:#1F7A59;
 ```
 
 Bet colour by size: up to 40% pot `--bet-s`, up to 90% `--bet-m`, larger `--bet-l`, all-in `--allin`.
 Text on yellow, light green, orange or teal fills is near-black (#101318); on blue, red and wine it is white.
+`src/styles/contrast.test.ts` reads the values out of the stylesheets and computes every pair of text and ground, on the page and over whatever may lie under glass. A new colour or a new pair belongs in there.
 
 Grade glyphs: best ★, good ✓, inaccuracy ?!, mistake ?, blunder ??. Draw them as text in a small filled circle; always next to the word.
 
-Felt (radial-gradient(90% 62% at 50% 40%, c0 0%, c1 40%, c2 76%, c3 100%), plus `inset 0 10px 34px rgb(0 0 0/.5)`):
+Felt (radial-gradient(90% 62% at 50% 40%, c0 0%, c1 40%, c2 76%, c3 100%), plus `inset 0 10px 34px rgb(0 0 0/.5)` and, where the rail lies on it, `inset 0 2px 5px rgb(0 0 0/.45)`):
 
 | felt | c0 | c1 | c2 | c3 |
 |---|---|---|---|---|
@@ -54,8 +55,8 @@ Felt (radial-gradient(90% 62% at 50% 40%, c0 0%, c1 40%, c2 76%, c3 100%), plus 
 | graphite | #3A424F | #2A303A | #1A1E25 | #12151A |
 | bordeaux | #6A2338 | #4C1829 | #2E0F1A | #1D0A11 |
 
-Rail: `linear-gradient(180deg,#343A44,#1B1F26 45%,#101318)`, 1px top highlight white 16%, one soft shadow `0 18px 40px rgb(0 0 0/.55)`.
-Seat plate: solid `rgb(15 18 24/.86)` with a 1px inner line of white 12%. No blur.
+Rail (`--rail`, `--rail-shadow`, for every table in the app): padded, not flat. `linear-gradient(180deg,#3E4551,#22272F 42%,#15181E)`, 1px top highlight white 22%, a faint light just inside the edge, a dark seam towards the cloth, one soft shadow `0 18px 40px rgb(0 0 0/.55)`.
+Seat plate: `rgb(15 18 24/.92)` with a 1px inner line of white 12%. No blur.
 
 Type: `-apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, Roboto, "Segoe UI", sans-serif`. Amounts: `ui-rounded, "SF Pro Rounded", -apple-system, system-ui` with `font-variant-numeric: tabular-nums`.
 Scale (size/leading): 34/41 bold large title, 28/34, 22/28, 20/25 semibold, 17/22 body and headline, 15/20, 13/18, 12/16, 11/13. Nothing under 11px except the position badge (10px).
@@ -66,14 +67,14 @@ Radii: concentric. Child radius = parent radius − padding, minimum 10px. Capsu
 
 ## 3. Liquid Glass
 
-The complete recipe lives in `src/styles/glass.css` and `src/ui/kit/glass.ts`. Rules that must not be broken:
+The complete recipe lives in `src/styles/glass.css` and `src/ui/kit/glassEffects.ts`. Rules that must not be broken:
 
 - One variable, `--lg-k` (0 clear … 1 tinted). Table controls .5, menus .6, tab bar .75, coach sheet .8, full-height sheet 1. The Settings slider writes a global value; surfaces add their own offset.
 - The iOS look is a **bright line on the top and bottom walls** and a **dark hairline left and right**. No uniform white border.
 - Never put opacity, filter, mask, clip-path or mix-blend-mode on a glass element's ancestor (the blur vanishes). Never fade glass itself: animate its transform and material, fade only its content.
 - Refraction (`backdrop-filter:url()`) is Chromium only and switched on by a class from JavaScript, never by `@supports`.
 - At most four glass elements on the table screen, blur ≤ 20px, nothing animating underneath all the time.
-- White cards must never rest under glass that carries text.
+- White cards must never rest under glass that carries text. Where one passes, `--lg-through` limits how much of its light gets through: .44 under icons, .3 under white text, .16 under paler text.
 - `data-glass="solid"` on `<html>` turns all glass opaque; the same happens for `prefers-contrast: more` and `prefers-reduced-transparency`.
 
 ---
@@ -86,6 +87,8 @@ Hash routes: `#play` (lobby), `#table`, `#hands`, `#hands/<id>`, `#ranges`, `#pr
 - From 760px: the same bar floats at the top centre. Content is centred, at most 1120px wide.
 - `html, body` have the page's edge colour, do not scroll, and use `100dvh` (`100vh` when installed). Each screen has its own scroller with `overscroll-behavior: contain`.
 - Every edge that carries controls respects `env(safe-area-inset-*)`, once.
+- A tap on the tab one is on scrolls its screen to the top. A press beside an open menu closes the menu and does nothing else (`src/ui/kit/shield.ts`).
+- What the finger holds is a control, not a web page: no selection, no callout, no dragged links, no zoom on a double tap. Safari forgets the last one inside everything that scrolls, so a new scroller says `touch-action: manipulation` again. Text fields are 16px, or the page zooms.
 - Do not use `position: fixed` for the table's dock: the table screen is a grid (header, table, dock).
 
 ---
@@ -94,17 +97,19 @@ Hash routes: `#play` (lobby), `#table`, `#hands`, `#hands/<id>`, `#ranges`, `#pr
 
 Design for **390 × 664** visible pixels (iPhone in Safari with its bars), not 844. Budget: header 44, table region 390 × 500, dock 120.
 
-**Layout** comes from `layout(n, W, H, mode)` in `src/ui/table/layout.ts` (tested for 2–8 seats in portrait, desktop and sideways phone with zero overlaps). Do not position seats any other way. Seat 0 is the hero at the bottom centre, the others follow clockwise from the hero's left.
+**Layout** comes from `layout(players, width, height)` in `src/ui/table/felt/layout.ts`. It chooses between upright phone, desktop and sideways phone, and is tested for 2–8 seats with zero overlaps, amounts of the highest stakes included. Do not position anything at the table any other way. Seat 0 is the hero at the bottom centre, the others follow clockwise from the hero's left. In a small region cards and table shrink first; seats and text stop where they could no longer be read.
 
 - Side seats never sit level with the board on a phone.
-- Bets lie beside side seats, below top seats and above the hero's cards.
-- The dealer button sits on the felt next to its seat's bet spot.
-- Pot label above the board; side pots in one row under it. The pot total appears once.
+- Bets lie beside side seats, below top seats and above the hero's cards. With seven players on an upright phone they take two rows above the board, which lies lower then.
+- The dealer button lies on the felt beside the plate of its seat, for the hero beside his cards, and never in the way of an amount.
+- Pot label above the board; side pots in one row under it, and they add up to the pot. The pot total appears once.
 - Revealed cards grow upward over the avatar, never toward the pot.
-- Folded seats go to 42% opacity and lose their card backs. The hero's own folded cards stay visible at 45%.
+- Who has folded sits in the dark: seats lose their card backs, seats and the hero's own cards go dark but stay solid, so that the rail never shows through. "Fold" itself stays a little brighter until the street ends.
 - Sizes at scale 1 (portrait / desktop): hero cards 64×90 / 84×118, board 50×70 / 72×101, revealed 40×56 / 56×78, avatar 44 / 60, plate 76×30 / 128×44.
 
-**Seat plate**, by priority: stack (13px bold, one decimal, bb by default), position badge on the avatar's outer edge, two card backs while in the hand, last action (replaces the name until the street ends, in the action's colour), name, 3px gold ring when it is that player's turn. Tap a seat for its style, blurb and observed statistics.
+**Seat plate**, by priority: stack (13px bold, one decimal, bb by default), position badge on the avatar's outer edge (the hero has no avatar: inside his plate), two card backs while in the hand, last action (replaces the name until the street ends, in the action's colour), name, 3px gold ring when it is that player's turn. Tap a seat for its style, blurb and observed statistics; the hero's own seat is not a button.
+
+**Sound and speech** of everything that happens at the table, and the call to the player, come from `Felt` and from nowhere else. A screen around it only adds what the table cannot know, such as the price of a call. `replay` switches the call off where a finished hand is played back.
 
 **Cards** are SVG or DOM with SVG suits, never text glyphs. Aspect 1:1.4, radius 0.12w, one large index: rank weight 700 at 0.56w, small suit 0.34w under it, large suit 0.5w bottom right. "10" with −0.1em tracking. Under 30px width use solid suit-coloured tiles with a white rank (spade tile #3A404C).
 
@@ -135,7 +140,8 @@ Three slots that never move in row B: Fold (flex 1) | Check or Call (1.25) | Bet
 Deal 260 per card, 55 apart · hero cards flip 240 · bet to spot 240 · pause after an action 250 · bets into the pot 400 after 300 · flop slides out 200 then three flips of 280, 90 apart · turn/river 160 + 260 · pause before the next street 350 · showdown flips 260, 120 apart, last aggressor first · winning five lift 200 · pot to winner 450 while the stack counts up · result hold 1000 · fold 220, moving 45% to the centre and fading · button press 100 · dock or sheet change 220. All-in run-out: 1250 between streets, equities count over 400.
 
 - Movement easing `cubic-bezier(.22,.8,.24,1)`, chips to pot `cubic-bezier(.33,1,.68,1)`, exits `cubic-bezier(.4,0,1,1)`. Visible bounce only from sampled Web Animations keyframes (`springFrames`). No CSS `linear()` for table motion, no overshooting béziers, no `playbackRate`, no per-frame React state.
-- Animate transform and opacity only. Remove `will-change` and `preserve-3d` once a card is at rest.
+- Animate transform and opacity only. No `will-change` and no `preserve-3d`: each side of a turning card has its own perspective, and at rest only one side exists.
+- Two cards never turn like one door: the second follows a fifth of the time later. A shadow stays on the table and narrows while its card turns. Bets land on top of each other and are a stack before the pot takes them over.
 - State first, motion second: the game state is committed before its animation plays. A tap on the felt skips the current animation.
 - Bot thinking time depends on action and pot size only, never on hand strength: fold 350–700, check 400–800, call 600–1100, raise 800–1600, up to 2600 for all-ins and big river bets.
 - Reduced motion: every movement becomes a 150ms cross-fade.
@@ -143,7 +149,7 @@ Deal 260 per card, 55 apart · hero cards flip 240 · bet to spot 240 · pause a
 
 ### Showdown
 
-Winning five rise 4px with a 2px gold ring and a soft glow; all other cards drop to brightness .55, saturate .7. The winner's plate shows the amount and the hand name. All-in equity replaces the stack ("14%") with a 3px bar.
+Winning five rise 4px with a 2px gold ring and a soft glow; those at an opponent's seat only get the ring, because the header is close above. All other cards drop to brightness .55, saturate .7. The winner's plate shows the amount and the hand name. All-in equity replaces the stack ("14%") with a 3px bar.
 
 ---
 
@@ -163,7 +169,7 @@ Winning five rise 4px with a 2px gold ring and a soft glow; all other cards drop
 - Range: 13×13 grid, each cell a horizontal split by action share, fill height = how much of the hand is in the range, hero's cell ringed. Press and drag to read a cell in a magnified read-out above the finger. The opponent's range by strength class.
 - Luck: win chance per street against the range (solid) and against the real cards (dotted), clearly marked as hindsight.
 
-Verdict first, then the reason, then result and luck. Never open with the money. Whole percents, 0.1bb.
+Verdict first, then the reason, then result and luck. Never open with the money. Whole percents, 0.1bb. The percents of one mix always add up to 100, in the bar, in the ring and in its legend (`mixPercents`).
 
 ## 7. Voice
 
@@ -174,7 +180,7 @@ Verdict first, then the reason, then result and luck. Never open with the money.
 
 ## 8. Accessibility and quality bar
 
-- Contrast 4.5:1 for text (3:1 from 18px bold). Hit areas at least 44×44.
+- Contrast 4.5:1 for text (3:1 from 24px, or 18.66px bold). Hit areas at least 44×44, also where the drawing is smaller.
 - Everything reachable by keyboard, visible focus ring, `aria-label` on icon buttons, results announced in a `role="status"` region.
 - Colour is never the only signal: words, glyphs and positions carry the meaning too.
 - `prefers-reduced-motion` and the in-app setting are both honoured.

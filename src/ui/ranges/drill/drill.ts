@@ -28,7 +28,7 @@ export type DrillState =
   | { readonly at: 'failure' };
 
 /** At which table, and which situations. */
-export type Practice = Pick<DrillLog, 'setup' | 'focus'>;
+type Practice = Pick<DrillLog, 'setup' | 'focus'>;
 
 export interface Drill extends Readable<DrillState> {
   /** Deals the first question. One that is already on the table stays. */

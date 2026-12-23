@@ -14,7 +14,7 @@ import type { Drill } from './drill';
 import { ScoreLine, Situations } from './Practice';
 import { RangeSheet } from './RangeSheet';
 import { Scene } from './Scene';
-import { useKeys } from './useKeys';
+import { useCommands } from './useCommands';
 import { Verdict } from './Verdict';
 import { FOCUS_WORDS } from './words';
 import './drill.css';
@@ -36,7 +36,7 @@ export function DrillView({ drill, index }: DrillViewProps) {
   const log = useStore(memory, (all) => all.drill);
   const [showsRange, setShowsRange] = useState(false);
   useEffect(() => drill.open(index), [drill, index]);
-  useKeys((command) => {
+  useCommands((command) => {
     if (command.do === 'next') return drill.next();
     if (state.at === 'question' && command.index < lastOf(state.deal.trail).actions.length) drill.answer(command.index);
   });

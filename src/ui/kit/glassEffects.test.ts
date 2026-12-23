@@ -43,7 +43,7 @@ const filters = () => document.querySelectorAll('filter').length;
 
 describe('the lens', () => {
   it('comes with the first glass and leaves nothing behind', async () => {
-    const { attachGlass } = await import('./glass');
+    const { attachGlass } = await import('./glassEffects');
     const undo = Array.from({ length: 5 }, () => mountGlass(attachGlass));
     expect(hasLens()).toBe(true);
     expect(filters()).toBe(5);
@@ -52,7 +52,7 @@ describe('the lens', () => {
   });
 
   it('stays off once the device was too slow for it, also for glass that mounts later', async () => {
-    const { attachGlass, governLens } = await import('./glass');
+    const { attachGlass, governLens } = await import('./glassEffects');
     mountGlass(attachGlass);
     governLens();
     runFrames(200, (i) => (i % 5 ? 16 : 60)); // every fifth frame is late
@@ -63,7 +63,7 @@ describe('the lens', () => {
   });
 
   it('is not taken away for one slow moment, or for a steady 30 frames per second', async () => {
-    const { attachGlass, governLens } = await import('./glass');
+    const { attachGlass, governLens } = await import('./glassEffects');
     mountGlass(attachGlass);
     governLens();
     runFrames(91, (i) => (i % 5 ? 16 : 60));

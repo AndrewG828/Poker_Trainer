@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ChartIndex, ChartNode } from '@/brain/types';
 import { className } from '@/poker/cards';
 import { formatPercent } from '@/poker/format';
+import { SEAT_NAMES } from '@/poker/seatNames';
 import { RangeGrid } from '@/ui/charts';
 import { Segmented, useMediaQuery, useWide } from '@/ui/kit';
 import type { Place, Setup } from './address';
@@ -9,13 +10,13 @@ import { type Book, reaches, seek } from './book';
 import { HandCard, RangeCard } from './HandCard';
 import { NEARLY_ALL } from './hands';
 import { lastOf, stepsOf } from './line';
-import { lookOf } from './look';
+import { lookOf, percentsOf } from './look';
 import { examplesFor, moveTo, type Question, questionOf } from './questions';
 import { SetupPicker } from './SetupPicker';
 import { Strip } from './Strip';
 import type { Address } from './useAddress';
 import { useLookahead, useTrail } from './useTrail';
-import { atSeat, evText, habitsOf, situation } from './words';
+import { evText, habitsOf, situation } from './words';
 
 const QUESTIONS: readonly { readonly value: Question; readonly short: string; readonly long: string }[] = [
   { value: 'first', short: 'First in', long: 'Who opens what' },
@@ -96,7 +97,7 @@ export function Charts({ book, index, place, go }: ChartsProps) {
       </div>
       <Strip book={book} setup={setup} trail={trail} isRoomy={isRoomy} hand={isStacked ? hand : null} onHand={setHand} onLine={(line) => void travel({ line, hand })} />
       <div className="r-grid">
-        <RangeGrid actions={range.actions} reach={range.reach} freq={range.freq} label={`What to do ${atSeat(node.position ?? 'BB')}`} selected={hand} onSelect={setHand} readout={(cell) => <Readout node={node} hand={cell} />} />
+        <RangeGrid actions={range.actions} reach={range.reach} freq={range.freq} label={`What to do ${SEAT_NAMES[node.position ?? 'BB'].at}`} selected={hand} onSelect={setHand} readout={(cell) => <Readout node={node} hand={cell} />} />
       </div>
       <div className="r-side">
         {hand !== null && <HandCard trail={trail} hand={hand} onClose={() => setHand(null)} />}
@@ -110,6 +111,7 @@ export function Charts({ book, index, place, go }: ChartsProps) {
 function Readout({ node, hand }: { readonly node: ChartNode; readonly hand: number }) {
   const { range } = lookOf(node);
   const reach = node.reach[hand];
+  const percents = percentsOf(node, hand);
   return (
     <div className="ch-readout">
       <div className="ch-readout-head">
@@ -121,7 +123,7 @@ function Readout({ node, hand }: { readonly node: ChartNode; readonly hand: numb
           <div key={action} className="ch-readout-row r-readout-row">
             <i style={{ background: lookOf(node).actions[action].gridColor }} />
             <span>{range.actions[i].label}</span>
-            <b>{formatPercent(range.freq[i][hand])}</b>
+            <b>{percents[action]}</b>
             <em>{evText(node.ev[action][hand])}</em>
           </div>
         ))}

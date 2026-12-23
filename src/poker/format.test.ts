@@ -11,10 +11,13 @@ describe('formatBb', () => {
     [250_000, '1,250'],
     [1_234_567_00, '617,283.5'],
     [0, '0'],
-    [5, '0'],
+    [10, '0.1'],
+    [9, '<0.1'],
+    [0.4, '<0.1'],
+    [1e-9, '0'],
     [19_999, '100'],
     [-740, '−3.7'],
-    [-5, '0'],
+    [-5, '−<0.1'],
   ])('%i cents at a big blind of 200 are %s', (cents, text) => {
     expect(formatBb(cents, 200)).toBe(text);
   });
@@ -23,9 +26,10 @@ describe('formatBb', () => {
     expect(formatBb(2500, 200, { sign: true })).toBe('+12.5');
     expect(formatBb(-740, 200, { sign: true })).toBe('−3.7');
     expect(formatBb(0, 200, { sign: true })).toBe('0');
-    expect(formatBb(5, 200, { sign: true })).toBe('0');
+    expect(formatBb(5, 200, { sign: true })).toBe('+<0.1');
     expect(formatBb(20_000, 200, { fixed: true })).toBe('100.0');
     expect(formatBb(0, 200, { fixed: true })).toBe('0.0');
+    expect(formatBb(5, 200, { fixed: true })).toBe('<0.1');
   });
 });
 

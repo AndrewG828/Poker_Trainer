@@ -1,9 +1,9 @@
 /** Broken rules, and decisions that are close or unusual but fine. */
 import type { OptionFacts } from '@/brain/types';
-import { CLEAR, equityWhenCalled, getsEnoughFolds, getsSomeFolds, isBlurred, isRiver, priceIsGood } from '../conditions';
+import { CLEAR, equityWhenCalled, getsEnoughFolds, getsSomeFolds, isBlurred, isPreflop, isRiver, playsOn, priceIsGood, worth } from '../conditions';
 import { findKind, highestEv, LIVE, ofClass, optionClass, played } from '../facts';
 import { gapTolerance, IN_MIX } from '../grade';
-import { average, byLevel, doing, folds, foldsGot, hand, here, isVisible, playing, rivalName, sizeOf, winsWhenCalled } from '../phrases';
+import { against, average, byLevel, doing, folds, foldsGot, hand, here, isVisible, playing, rivalName, sizeOf, winsWhenCalled } from '../phrases';
 import { isPlausible } from '../price';
 import type { Spot } from '../spot';
 import type { ActionClass } from '../types';
@@ -94,8 +94,11 @@ function whyRaise(s: Spot): string {
   if (getsEnoughFolds(s) && getsSomeFolds(s)) {
     return `${folds(s)} ${foldsGot(s)} of the time and you win ${winsWhenCalled(s)} when called`;
   }
-  return `it is worth about ${average(s, s.best.ev - (findKind(s.facts, 'call')?.ev ?? 0))} more than a call`;
+  return `it is worth about ${average(s, overCall(s))} more than a call`;
 }
+
+/** What the best option earns beyond a call. */
+const overCall = (s: Spot): number => s.best.ev - (findKind(s.facts, 'call')?.ev ?? 0);
 
 /** The best option is not better than what the hero did, as far as anybody can tell. */
 const isLevel = (s: Spot): boolean => !isVisible(s, s.behindBest) || (s.behindBest <= s.tolerance && !isBlurred(s));
@@ -148,9 +151,14 @@ export const RULES: readonly Template[] = [
     when: (s) => s.facts.spot !== 'open' && priceIsGood(s),
     headline: () => 'Too good to fold: raise',
     body: (s) => {
-      const [had, need] = [s.had, s.need].map(percent);
+      const need = percent(s.need);
+      // With players still to act the figure is not the whole story, so it says what it counts.
+      const had = isPreflop(s) && s.facts.behind > 0 ? `${percent(s.had)} ${against(s)}` : percent(s.had);
       const loss = average(s, s.verdict.loss);
       const better = doing(s, s.best);
+      if (!isVisible(s, overCall(s))) {
+        return [`Folding was the mistake: you had ${had} when ${need} was enough, and gave up about ${loss}. Calling and ${better} are both right.`];
+      }
       return [
         `Folding was the mistake: you had ${had} when ${need} was enough, and gave up about ${loss}. ${capital(better)} is best: ${whyRaise(s)}.`,
         `You needed only ${need} and had ${had}, so folding gave up about ${loss}. Calling was already right, and ${better} is even better: ${whyRaise(s)}.`,
@@ -170,9 +178,9 @@ export const RULES: readonly Template[] = [
       const mix = mixedHalves(s);
       if (!mix) return [];
       const both = `${mix.mine} and ${mix.its}`;
-      const isOnTheLine = Math.abs(s.likes - s.need) <= CLEAR && isPlausible(s.likes, s.had);
+      const isOnTheLine = Math.abs(worth(s) - s.need) <= CLEAR && isPlausible(s.likes, s.had);
       const isCallOrFold = both.includes('folding') && both.includes('calling') && isOnTheLine;
-      const line = `Right on the line: you needed ${percent(s.need)} and this hand plays like ${percent(s.likes)}.`;
+      const line = `Right on the line: you needed ${percent(s.need)} and this hand ${playsOn(s) ? 'plays like' : 'has'} ${percent(worth(s))}.`;
       if (isBlurred(s, mix.gap)) {
         return byLevel(s, {
           beginner: [`${capital(both)} are both fine with this hand. The two are too close to matter.`],

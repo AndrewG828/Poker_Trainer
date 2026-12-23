@@ -39,7 +39,8 @@ describe('text at the table', () => {
 
   it('gives up the position in the plate before the amount gets smaller', () => {
     const sizes = textSizes(PHONE);
-    expect(hasRoomFor('85.0', 'BTN', sizes, 66)).toBe(true);
+    expect(['BTN', 'UTG+1'].map((position) => hasRoomFor('85.0', position, sizes, 66))).toEqual([true, true]);
+    expect(['BTN', 'UTG+1'].map((position) => hasRoomFor('100.0', position, sizes, 66))).toEqual([true, false]);
     expect(hasRoomFor('$20,000', 'BTN', sizes, 66)).toBe(false);
   });
 });

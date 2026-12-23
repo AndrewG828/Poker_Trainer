@@ -1,9 +1,9 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import type { OptionFacts, Tier } from '@/brain/types';
+import type { DecisionFacts, OptionFacts, Tier } from '@/brain/types';
 import { classFromName, parseCards } from '@/poker/cards';
 import type { ActionKind, Hole } from '@/poker/types';
-import { isInRange, withFloor } from './facts';
+import { isInRange, withSoundCalls } from './facts';
 import { tolerance, verdict } from './grade';
 import { decision, option } from './testing';
 import type { Grade, Level } from './types';
@@ -29,7 +29,7 @@ function choice(freq: number, loss: number, potBb: number, extra: { tier?: Tier;
 describe('the 21 reference cases', () => {
   const cases: readonly [string, Parameters<typeof verdict>[0], Grade, Level?][] = [
     ['15% action, tiny gap', choice(0.15, 0.02, 10), 'good'],
-    ['15% action, large gap that must be noise', choice(0.15, 2, 20), 'good'],
+    ['15% action, large gap that may be noise', choice(0.15, 1.5, 20), 'good'],
     ['45% action', choice(0.45, 0, 10), 'best'],
     ['never played, 0.04 bb before the flop', choice(0, 0.04, 1.5), 'good'],
     ['never played, 0.2 bb before the flop', choice(0, 0.2, 1.5), 'inaccuracy'],
@@ -59,8 +59,24 @@ describe('the 21 reference cases', () => {
     expect(verdict(choice(0, 1, 10, { tier: 'none' }), 'standard')).toMatchObject({ trivial: true, loss: 0, free: true });
   });
 
-  it('charges nothing for a regular part of the mix, however large the gap looks', () => {
-    expect(verdict(choice(0.15, 2, 20), 'standard')).toMatchObject({ free: true, loss: 0, lossBb: 0, edge: false });
+  it('charges nothing for a regular part of the mix, unless the gap is too large for solver error', () => {
+    expect(verdict(choice(0.15, 1.5, 20), 'standard')).toMatchObject({ free: true, loss: 0, lossBb: 0, edge: false });
+    expect(verdict(choice(0.15, 3, 20), 'standard')).toMatchObject({ free: false, grade: 'inaccuracy', loss: 300 });
+  });
+
+  it('never calls a gap too close to matter that everybody can see', () => {
+    // Calling 7 bb into 21 with half the win chance it needs, where the solver is unsure by 2 bb.
+    const base = choice(0, 6.6, 21, { tier: 'multiway' });
+    const unsure = { ...base, options: base.options.map((o) => ({ ...o, noise: 200 })) };
+    expect(verdict(unsure, 'standard')).toMatchObject({ free: false, edge: false, loss: 660 });
+    // A third of a small pot is as visible.
+    const small = choice(0, 0.9, 3, { tier: 'multiway', gapNoise: 0.25 });
+    expect(verdict(small, 'standard')).toMatchObject({ free: false, loss: 90 });
+  });
+
+  it('has the harshest word for a lot of money, however many players there are', () => {
+    expect(verdict(choice(0, 17.9, 147, { tier: 'multiway' }), 'standard').grade).toBe('blunder');
+    expect(verdict(choice(0, 9, 100, { tier: 'multiway' }), 'standard').grade).toBe('mistake');
   });
 
   it('flags a never-played action that costs nothing as an edge case', () => {
@@ -86,6 +102,13 @@ describe('tolerance', () => {
     expect(tolerance(10, 0, 'multiway')).toBeCloseTo(0.2, 10);
     expect(tolerance(10, 0, 'estimate')).toBeCloseTo(0.5, 10);
     expect(tolerance(1.5, 0.1, 'estimate')).toBeCloseTo(0.466, 10);
+  });
+
+  it('ends where no solver error reaches', () => {
+    for (const tier of ['solver', 'multiway', 'estimate'] as const) {
+      expect(tolerance(20, 5, tier)).toBeCloseTo(1.6, 10);
+      expect(tolerance(3, 5, tier)).toBeCloseTo(0.5, 10);
+    }
   });
 });
 
@@ -170,7 +193,7 @@ describe('properties', () => {
       fc.property(anyDecision, level, (facts, lvl) => {
         const v = verdict(facts, lvl);
         // A call cannot lose more than its price, whatever a rough solution says.
-        const { options } = withFloor(facts);
+        const { options } = withSoundCalls(facts);
         const [me, best] = [options[facts.chosen], options[v.best]];
         if (me && best) expect(v.lossBb).toBeLessThanOrEqual(Math.max(0, best.ev - me.ev) / BB + 1e-9);
       }),
@@ -181,7 +204,7 @@ describe('properties', () => {
   it('only recommends what balanced play really does, and nothing that is visibly worth less', async () => {
     await fc.assert(
       fc.property(anyDecision, level, (facts, lvl) => {
-        const { options, bb } = withFloor(facts);
+        const { options, bb } = withSoundCalls(facts);
         const best = options[verdict(facts, lvl).best];
         expect(best?.freq).toBeGreaterThanOrEqual(0.035);
         for (const o of options) if (o.freq >= 0.035) expect(best?.ev).toBeGreaterThan(o.ev - 0.05 * bb);
@@ -202,11 +225,15 @@ describe('properties', () => {
     expect(verdict(ahead, 'standard').best).toBe(2);
   });
 
-  it('never charges for an action that is played at least a tenth of the time, whatever its size', async () => {
+  it('never charges for an action that is played at least a tenth of the time, unless it is far behind', async () => {
     await fc.assert(
       fc.property(anyDecision, level, (facts, lvl) => {
         const me = facts.options[facts.chosen];
-        if (me && me.freq >= 0.1 && isInRange(facts)) expect(verdict(facts, lvl).free).toBe(true);
+        if (!me || me.freq < 0.1 || !isInRange(facts)) return;
+        const gap = Math.max(...facts.options.map((o) => o.ev)) - me.ev;
+        const v = verdict(facts, lvl);
+        if (gap <= 0.08 * facts.pot) expect(v.free).toBe(true);
+        else expect(v.free || v.grade === 'inaccuracy').toBe(true);
       }),
       { numRuns: 2000 },
     );
@@ -295,12 +322,73 @@ describe('a hand that balanced play never brings here', () => {
     const v = verdict(raise(8.23, 0), 'standard');
     expect(v.grade).toBe('blunder');
     expect(v.lossBb).toBeCloseTo(8.23, 10);
-    expect(verdict(raise(8.23, 1), 'standard')).toMatchObject({ free: true, loss: 0 });
+    expect(verdict(raise(8.23, 1), 'standard')).toMatchObject({ grade: 'inaccuracy', loss: 823 });
   });
 
   it('is still excused where the difference is small', () => {
     expect(verdict(raise(0.9, 0), 'standard').free).toBe(true);
     expect(verdict(raise(1, 0), 'standard').free).toBe(false);
+  });
+});
+
+describe('what a call is worth', () => {
+  /** 15.3 bb to win 20.8 bb with a win chance of 41.9%. The chart for round stacks says 0.62 bb less than a fold. */
+  const allIn = (extra: Partial<DecisionFacts> = {}): DecisionFacts =>
+    decision({
+      street: 0,
+      spot: 'vs-3bet',
+      pot: 20.8 * BB,
+      toCall: 15.3 * BB,
+      effective: 15.3 * BB,
+      equity: 0.419,
+      options: [option('fold', { freq: 1, ev: 0 }), option('call', { to: 15.3 * BB, freq: 0, ev: -62, allIn: true })],
+      chosen: 1,
+      ...extra,
+    });
+  const callOf = (facts: DecisionFacts): number => withSoundCalls(facts).options[1].ev;
+
+  it('follows from the price and the win chance once nothing but the showdown can follow', () => {
+    expect(callOf(allIn())).toBe(Math.round(0.419 * 3610) - 1530);
+    expect(verdict(allIn(), 'standard')).toMatchObject({ free: true, lossBb: 0 });
+    // Two points short is two points of the 36 bb in the middle.
+    expect(verdict(allIn({ equity: 0.4 }), 'standard').lossBb).toBeCloseTo(0.86, 10);
+  });
+
+  it('is left to the solver as long as anything else can follow', () => {
+    expect(callOf(allIn({ behind: 1, opponents: 2 }))).toBe(-62);
+    expect(callOf(allIn({ opponents: 2 }))).toBe(-62);
+    const flop = allIn({ street: 1, spot: 'vs-bet', effective: 60 * BB });
+    expect(callOf({ ...flop, options: flop.options.map((o) => ({ ...o, allIn: false })) })).toBe(-62);
+  });
+
+  it('is never less than the chips it takes', () => {
+    const flop = allIn({ street: 1, spot: 'vs-bet', effective: 60 * BB });
+    const options = [flop.options[0], { ...flop.options[1], allIn: false, ev: -2000 }];
+    expect(callOf({ ...flop, options })).toBe(-1530);
+  });
+});
+
+describe('an estimated spot', () => {
+  /** Pocket nines behind a raise to 6.5 bb: going all-in for 52 bb looks far better, if hardly anybody folds. */
+  const nines = (call: number, tier: Tier): DecisionFacts =>
+    decision({
+      street: 0,
+      spot: 'vs-open',
+      tier,
+      pot: 9.5 * BB,
+      toCall: 5.5 * BB,
+      options: [
+        option('fold', { to: BB, freq: 0, ev: 0 }),
+        option('call', { to: 6.5 * BB, freq: 0, ev: call * BB }),
+        option('raise', { to: 52.8 * BB, freq: 1, ev: 8.38 * BB, allIn: true, response: { fold: 0.11, equityWhenCalled: 0.59 } }),
+      ],
+      chosen: 1,
+    });
+
+  it('has the harshest word only for what does not rest on a guess about folds', () => {
+    expect(verdict(nines(1.5, 'estimate'), 'standard')).toMatchObject({ grade: 'mistake', best: 2 });
+    expect(verdict(nines(1.5, 'solver'), 'standard').grade).toBe('blunder');
+    expect(verdict(nines(-2.5, 'estimate'), 'standard').grade).toBe('blunder');
   });
 });
 
@@ -363,6 +451,7 @@ describe('obvious spots', () => {
         street: 3,
         pot: 10 * BB,
         toCall: 5 * BB,
+        equity: (5 - gap) / 15,
         options: [option('fold', { freq: 1, ev: 0 }), option('call', { to: 5 * BB, freq: 0, ev: -gap * BB })],
         chosen: 0,
       });

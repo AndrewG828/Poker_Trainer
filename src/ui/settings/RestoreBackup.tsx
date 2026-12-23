@@ -5,9 +5,8 @@ import { inspectBackup, type BackupInfo } from '@/store/backup';
 import { totalWorth } from '@/store/bankroll';
 import { useStore } from '@/store/createStore';
 import { handHistory } from '@/store/history';
-import { Button } from '@/ui/kit';
+import { Button, useReadTime } from '@/ui/kit';
 import { copiedText, restore } from './backup';
-import { useReadTime } from './useReadTime';
 import { countOf, dayOf, messageOf } from './words';
 
 interface RestoreBackupProps {

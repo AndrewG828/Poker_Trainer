@@ -17,8 +17,6 @@ export interface PlayingCardProps {
   readonly dimmed?: boolean;
   /** One of the winning five: rises and gets a gold ring. */
   readonly winning?: boolean;
-  /** The hero's own cards after folding: still readable, clearly out. */
-  readonly folded?: boolean;
   /** Overrides the deck of the app, for previews. */
   readonly deck?: 'four' | 'two';
   /** Length of the turn when `faceDown` changes. Default 240. */
@@ -39,7 +37,6 @@ export const PlayingCard = memo(function PlayingCard({
   faceDown = false,
   dimmed = false,
   winning = false,
-  folded = false,
   deck,
   flipMs = 240,
   flipDelay = 0,
@@ -61,7 +58,7 @@ export const PlayingCard = memo(function PlayingCard({
   useLayoutEffect(() => {
     if (!turning) return;
     const [leaving, arriving] = down ? [face.current, back.current] : [back.current, face.current];
-    const flips = leaving && arriving ? turnOver(leaving, arriving, timing.current.flipMs, timing.current.flipDelay) : [];
+    const flips = leaving && arriving ? turnOver(leaving, arriving, { duration: timing.current.flipMs, delay: timing.current.flipDelay }) : [];
     let current = true;
     Promise.all(flips.map((f) => f.finished)).then(
       () => current && setResting(down),
@@ -83,7 +80,6 @@ export const PlayingCard = memo(function PlayingCard({
       data-deck={deck}
       data-dimmed={dimmed || undefined}
       data-winning={winning || undefined}
-      data-folded={folded || undefined}
       role={decorative ? undefined : 'img'}
       aria-label={decorative ? undefined : down ? 'Face-down card' : spokenCard(card)}
       style={{ '--w': `${width}px`, ...style } as CSSProperties}
@@ -118,9 +114,10 @@ function Face({ card, width }: { readonly card: Card; readonly width: number }) 
 
 /**
  * Turns both sides together. Each side carries its own perspective, so no parent needs preserve-3d, which Safari
- * drops as soon as an ancestor has a filter. The styles vanish with the animation.
+ * drops as soon as an ancestor has a filter. The shadow stays on the table and is as wide as the card looks from
+ * above. The styles vanish with the animation.
  */
-function turnOver(leaving: HTMLElement, arriving: HTMLElement, ms: number, delay: number): Animation[] {
+function turnOver(leaving: HTMLElement, arriving: HTMLElement, { duration, delay }: { readonly duration: number; readonly delay: number }): Animation[] {
   if (prefersStill()) {
     const timing = { duration: FADE_MS, delay, fill: 'backwards' } as const;
     return [arriving.animate([{ opacity: 0 }, { opacity: 1 }], timing), leaving.animate([{ opacity: 1 }, { opacity: 0 }], timing)];
@@ -131,6 +128,11 @@ function turnOver(leaving: HTMLElement, arriving: HTMLElement, ms: number, delay
       transform: `perspective(640px) rotateY(${from + (to - from) * offset}deg) scale(${offset === 0.5 ? 1.06 : 1})`,
       backfaceVisibility: 'hidden',
     }));
-  const timing = { duration: ms, delay, easing: EASE.move, fill: 'both' } as const;
-  return [leaving.animate(turn(0, 180), timing), arriving.animate(turn(-180, 0), timing)];
+  const timing = { duration, delay, easing: EASE.move, fill: 'both' } as const;
+  const flips = [leaving.animate(turn(0, 180), timing), arriving.animate(turn(-180, 0), timing)];
+  const shadow = leaving.parentElement?.animate(SHADOW_OF_TURN, { ...timing, pseudoElement: '::before' });
+  return shadow ? [...flips, shadow] : flips;
 }
+
+const STEPS = 6;
+const SHADOW_OF_TURN: Keyframe[] = Array.from({ length: STEPS + 1 }, (_, i) => ({ transform: `scaleX(${Math.abs(Math.cos((Math.PI * i) / STEPS))})` }));

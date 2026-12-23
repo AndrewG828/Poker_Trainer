@@ -1,5 +1,5 @@
 /** When no reason of the situation can be proved: what the pot, the price and the result say, and nothing else. */
-import { callEndsHand, isBlurred, isPreflop, isRiver, isWorthThePot, sparePoints, worth } from '../conditions';
+import { isBlurred, isPreflop, isRiver, isWorthThePot, playsOn, sparePoints, worth } from '../conditions';
 import { highestEv, trust } from '../facts';
 import { average, chips, doing, folds, isVisible, lead, made, priceSentence, rivalName, stakes } from '../phrases';
 import { isPlausible } from '../price';
@@ -119,8 +119,8 @@ export const PLAIN: readonly Template[] = [
     body: (s) => {
       const praise = s.did === 'fold' ? 'Good fold' : 'Good call';
       return [
-        lead(s, praise, `you needed ${percent(s.need)}, and this hand ${callEndsHand(s) ? 'has' : 'plays like'} ${percent(worth(s))}.${stakes(s)}`),
-        lead(s, praise, `${priceSentence(s)}${callEndsHand(s) ? ` and had ${percent(worth(s))}` : `, and over the rest of the hand yours is worth ${percent(worth(s))}`}.${stakes(s)}`),
+        lead(s, praise, `you needed ${percent(s.need)}, and this hand ${playsOn(s) ? 'plays like' : 'has'} ${percent(worth(s))}.${stakes(s)}`),
+        lead(s, praise, `${priceSentence(s)}${playsOn(s) ? `, and over the rest of the hand yours is worth ${percent(worth(s))}` : ` and had ${percent(worth(s))}`}.${stakes(s)}`),
       ];
     },
     terms: ['pot-odds', 'realised-equity'],

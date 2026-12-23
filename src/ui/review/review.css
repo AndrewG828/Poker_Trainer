@@ -12,7 +12,9 @@
 
 /* ---- chances ---- */
 .rv-win { font: var(--type-foot); color: var(--text-2); }
-.rv-win b { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+.rv-win b, .rv-likes b { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+.rv-likes { --c: var(--mistake); display: none; align-items: center; gap: 6px; font: var(--type-foot); color: var(--text-2); white-space: nowrap; }
+.rv-likes[data-enough="true"] { --c: var(--best); }
 .rv-chances { display: grid; gap: 10px; }
 .rv-chances > .rv-win { order: -1; font: var(--type-sub); }
 
@@ -34,14 +36,14 @@
 .rv-dot[aria-checked="true"] > .k-grade-glyph { box-shadow: 0 0 0 2px var(--surface-solid), 0 0 0 4px #FFF; }
 
 /* ---- card ---- */
-:is(.rv-card, .rv-hint) .k-sheet-head { padding-top: 15px; }
+:is(.rv-card, .rv-hint) .k-sheet-head { padding-top: 14px; }
 :is(.rv-card, .rv-hint) .k-sheet-title { position: relative; display: block; min-height: 0; }
 :is(.rv-card, .rv-hint) .k-sheet-title h2 { font: inherit; white-space: normal; overflow: visible; }
-:is(.rv-card, .rv-hint) .k-sheet-actions { position: absolute; inset: -6px -4px auto auto; gap: 10px; }
-:is(.rv-card, .rv-hint) .rv-head { row-gap: 5px; }
+:is(.rv-card, .rv-hint) .k-sheet-actions { position: absolute; inset: -5px -4px auto auto; gap: 10px; }
+:is(.rv-card, .rv-hint) .rv-head { row-gap: 4px; }
 :is(.rv-card, .rv-hint) .rv-eyebrow { padding-inline-end: 94px; }
-.rv-card .k-sheet-body { padding-block: 6px; mask-image: none; }
-.rv-card .k-sheet-foot { flex-direction: column; gap: 9px; padding-bottom: calc(12px + var(--home)); }
+.rv-card .k-sheet-body { padding-block: 4px 2px; mask-image: none; }
+.rv-card .k-sheet-foot { flex-direction: column; gap: 8px; padding-bottom: calc(12px + var(--home)); }
 .rv-card .ch-price { gap: 5px; }
 .rv-card .ch-price-track { margin-block: 3px; }
 .rv-card :is(.ch-price-words, .rv-win) { font: var(--type-foot); }
@@ -52,11 +54,11 @@
 .rv-card .rv-chances[data-kind="bet"] > .rv-win { order: 0; white-space: nowrap; }
 .rv-card .rv-chances[data-kind="bet"] .ch-price-track { order: 1; grid-column: 1 / -1; }
 .rv-card .rv-chances[data-kind="bet"] .ch-price-note { display: none; }
-:is(.rv-card, .rv-hint) .ch-mix-bar { height: 24px; }
-:is(.rv-card, .rv-hint) .ch-mix-part { line-height: 24px; }
+:is(.rv-card, .rv-hint) .ch-mix-bar { height: 20px; }
+:is(.rv-card, .rv-hint) .ch-mix-part { line-height: 20px; }
 .rv-card-body { container: rv-card / inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .rv-pager { display: flex; align-items: flex-start; overflow: auto hidden; margin-inline: -20px; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; outline: none; transition: height calc(.22s * var(--slide)) var(--ease-move); }
-.rv-page { flex: 0 0 100%; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 0 20px 4px; scroll-snap-align: start; scroll-snap-stop: always; }
+.rv-page { flex: 0 0 100%; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 0 20px 3px; scroll-snap-align: start; scroll-snap-stop: always; }
 .rv-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; min-height: 28px; }
 /* The dots share what the result leaves over, 22 to 40px each: six fit beside the longest label on an iPhone. The first one stands on the edge of the text. */
 .rv-dots { flex: 1 1 calc(22px * var(--n)); max-width: calc(40px * var(--n)); display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); }
@@ -171,7 +173,19 @@
   .rv-table :is(th, td):last-child { padding-inline-end: 12px; }
 }
 
+/* Where it fits, what a hand plays like stands between the two numbers of the price. The boxes around them step aside. */
+@container rv-card (min-width: 316px) {
+  .rv-card .rv-chances:has(.rv-likes) { grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 5px 8px; }
+  .rv-card .rv-chances:has(.rv-likes) :is(.ch-price, .ch-price-words) { display: contents; }
+  .rv-card .rv-chances:has(.rv-likes) .ch-price-words > :last-child { order: 1; }
+  .rv-card .rv-chances:has(.rv-likes) .ch-price-track { order: 2; grid-column: 1 / -1; }
+  .rv-card .rv-chances:has(.rv-likes) .ch-price-note { display: none; }
+  .rv-card .rv-likes { display: flex; }
+}
 /* narrow cards */
+@container rv-card (max-width: 349px) {
+  .rv-chances:not(:has(.ch-price-tick)) > .rv-win > span { display: none; } /* "No folds needed" takes more room than a number */
+}
 @container rv-card (max-width: 333px) {
   .rv-win > span { display: none; }
 }
@@ -223,4 +237,6 @@
   .rv-card.k-sheet[data-closed] { translate: calc((100% + 80px) * var(--slide)) 0; }
   @starting-style { .rv-card.k-sheet { translate: calc((100% + 80px) * var(--slide)) 0; } }
   .rv-hint.k-sheet { left: max(6px, var(--safe-l)); right: calc(var(--dock-r) + 146px + 6px); width: auto; }
+  .rv-hint-body { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+  .rv-hint-body[data-loading] { grid-template-columns: minmax(0, 1fr); min-height: 88px; }
 }

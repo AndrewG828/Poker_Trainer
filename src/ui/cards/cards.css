@@ -15,7 +15,7 @@
 /* A lattice under about 36px turns into noise, so small backs are drawn more simply. */
 .c-back { background: #F8F6F0 url("./back.svg?inline") center / 100% 100% no-repeat; }
 .c-back[data-small] { background-image: url("./back-small.svg?inline"); }
-/* The shadow belongs to the card, not to its sides: it must not turn with them. */
+/* The shadow belongs to the card, not to its sides: it lies on the table while they turn. */
 .c-card::before { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: 0 1px 1px rgb(0 0 0 / .3), 0 calc(var(--w) * .06) calc(var(--w) * .16) rgb(0 0 0 / .32); }
 .c-side::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 .5px rgb(0 0 0 / .18); }
 .c-card::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; box-shadow: 0 0 0 2px var(--gold), 0 6px 18px rgb(232 199 116 / .35); transition: opacity .2s; }
@@ -28,7 +28,6 @@
 .c-face [data-suit="c"] { fill: var(--suit-c); }
 
 .c-card[data-dimmed], .c-tile[data-dimmed] { filter: brightness(.55) saturate(.7); }
-.c-card[data-folded] { opacity: .45; }
 .c-card[data-winning] { translate: 0 -4px; }
 .c-card[data-winning]::after { opacity: 1; }
 

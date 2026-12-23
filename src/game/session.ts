@@ -23,7 +23,7 @@ import { systemClock, type Clock } from './clock';
 import { Coaching, decisionsIn } from './coaching';
 import { checkOrFold, LiveHand } from './liveHand';
 import { pace, type Pace } from './pacing';
-import { buyInOf, chipsOf, deal, handId, HERO, newTable, nextStacks, profilesOf, rated, readTable, settled, withStacks, type Table } from './table';
+import { buyInOf, chipsOf, deal, HERO, newTable, nextStacks, profilesOf, rated, readTable, settled, withStacks, type Table } from './table';
 import type { Session, SessionState } from './types';
 
 interface SessionOptions {
@@ -164,8 +164,10 @@ export function createSession({ brain, clock = systemClock, rng = secureRng() }:
     }
   }
 
-  /** The news of other pages may come with a save. Then the store changes twice, and only the second time counts. */
-  let isSaving = false;
+  /** The table that is on its way to the store. News of other pages may come with it, and then the store changes twice. */
+  let saving: Table | null = null;
+  /** A hand that was over first on another page. It is played to its end here, but it does not count. */
+  let outrun: Played | null = null;
 
   /**
    * With every step the store also takes in what other pages have done to the money. If one of them has closed this
@@ -174,9 +176,9 @@ export function createSession({ brain, clock = systemClock, rng = secureRng() }:
    */
   function closeIfReplaced(): void {
     const saved = savedSession.get();
-    if (!table || isSaving || saved === table) return;
-    // A hand that was over first on another page is played to its end here, and not saved in the meantime.
-    if (saved?.startedAt !== table.startedAt || !table.script) close();
+    if (!table || saved === table || (saving && saved === saving)) return;
+    if (saved?.startedAt === table.startedAt && table.script) outrun = game;
+    else close();
   }
   savedSession.subscribe(closeIfReplaced);
   // The player is told at once that this table is closed. Then no hand may go on there.
@@ -184,10 +186,12 @@ export function createSession({ brain, clock = systemClock, rng = secureRng() }:
 
   /** False when there is no table any more. */
   function save(next: Table): boolean {
-    table = next;
-    isSaving = true;
+    const wasOpen = table !== null;
+    saving = next;
     saveSession(next);
-    isSaving = false;
+    saving = null;
+    if (wasOpen && !table) return false;
+    table = next;
     closeIfReplaced();
     return table === next;
   }
@@ -233,19 +237,27 @@ export function createSession({ brain, clock = systemClock, rng = secureRng() }:
 
   /** The rules have moved on. The money and the brain know at once, long before it can be seen. */
   function onAction(played: Played, hand: HandState, isByHero: boolean): void {
-    if (!table) return;
-    const { bots } = table;
-    if (!played.practice && !save(hand.over ? settled(table, hand) : { ...table, script: scriptOf(hand) })) return;
-    brain.sync(hand, profilesOf(bots));
-    if (!hand.over) {
-      if (isByHero) played.coaching.judge(hand);
-      return;
-    }
-    played.coaching.finish(hand, bots, clock.date());
-    if (!played.practice) onFinished(played);
+    if (hand.over) return finish(played, hand);
+    if (!table || (!played.practice && !save({ ...table, script: scriptOf(hand) }))) return;
+    brain.sync(hand, profilesOf(table.bots));
+    if (isByHero) played.coaching.judge(hand);
   }
 
-  function onFinished(played: Played): void {
+  /** The hand is over. `decided` is how far the player has really played it. */
+  function finish(played: Played, hand: HandState, decided = hand): void {
+    const before = table;
+    if (!before) return;
+    const after = settled(before, hand);
+    if (!played.practice && !save(after)) return;
+    const isOutrun = played === outrun;
+    // The money has the result of the other page, and so has the history.
+    if (isOutrun && !save({ ...before, stacks: after.stacks, script: null, lastHand: null })) return;
+    brain.sync(decided, profilesOf(before.bots));
+    const { coaching } = played;
+    coaching.finish(hand, clock.date(), decided);
+    if (!isOutrun) coaching.keep(before.bots);
+    void coaching.examine();
+    if (played.practice || isOutrun) return;
     unrated.add(played);
     // Until the old notes are loaded, the new ones must not replace them.
     if (hasMemory) brain.exportMemory().then(saveMemory, nothing);
@@ -282,8 +294,8 @@ export function createSession({ brain, clock = systemClock, rng = secureRng() }:
   /** Between two hands, the last one is still on the table. */
   async function recall(): Promise<void> {
     const of = table;
-    if (!of || game || of.handNumber === 0) return;
-    const record = await getHand(handId(of));
+    if (!of?.lastHand || game) return;
+    const record = await getHand(of.lastHand);
     if (!record || table !== of) return;
     const hand = replay(record.script);
     game = put(hand, 'at-rest');
@@ -293,12 +305,14 @@ export function createSession({ brain, clock = systemClock, rng = secureRng() }:
   }
 
   let hasMemory = false;
-  /** What the bots know about the player from earlier visits. */
-  async function remember(): Promise<void> {
-    if (hasMemory) return;
-    const memory = loadMemory();
-    if (memory !== null) await brain.importMemory(memory).catch(clearMemory);
-    hasMemory = true;
+  let remembering: Promise<void> | null = null;
+  /** The bots hear once what they knew about the player on earlier visits. They have to be there already. */
+  function remind(): Promise<void> {
+    return (remembering ??= (async () => {
+      const memory = loadMemory();
+      if (memory !== null) await brain.importMemory(memory).catch(clearMemory);
+      hasMemory = true;
+    })());
   }
 
   /** The table whose brain is being loaded, as a token: whoever has waited looks whether it is still the same. */
@@ -315,7 +329,7 @@ export function createSession({ brain, clock = systemClock, rng = secureRng() }:
     };
     tell({ ready: false, progress: 0, error: null });
     try {
-      await Promise.all([recall(), brain.init(tell).then(remember)]);
+      await Promise.all([recall(), brain.init(tell, table?.setup).then(remind)]);
     } catch (error) {
       tell({ ready: false, progress: 0, error: error instanceof Error ? error.message : String(error) });
       return;
@@ -339,18 +353,13 @@ export function createSession({ brain, clock = systemClock, rng = secureRng() }:
   /** Throws the player's cards away, and the bots finish the hand in the simplest way. */
   function foldUp(): void {
     if (!table || !game) return;
-    const played = game;
-    const { hand } = played.live;
+    const { hand } = game.live;
     const isHeroNext = hand.toAct === HERO;
     // Out of turn nobody can fold. Such a hand stays unfinished, so it is not part of the history.
     if (hand.over || (!isHeroNext && !hand.players[HERO].folded)) return;
     let end = isHeroNext ? act(hand, legal(hand)!.fold!) : hand;
     while (!end.over) end = act(end, checkOrFold(end));
-    const { bots } = table;
-    if (!save(settled(table, end))) return;
-    brain.sync(hand, profilesOf(bots));
-    played.coaching.finish(end, bots, clock.date(), hand);
-    onFinished(played);
+    finish(game, end, hand);
   }
 
   function leave(): void {
@@ -373,13 +382,13 @@ export function createSession({ brain, clock = systemClock, rng = secureRng() }:
   /* Settings                                                          */
   /* ---------------------------------------------------------------- */
 
-  let { level } = settings.get();
+  let { level, units } = settings.get();
   brain.setExploit(settings.get().exploit);
   settings.subscribe(() => {
     const now = settings.get();
     brain.setExploit(now.exploit);
-    if (now.level !== level) {
-      level = now.level;
+    if (now.level !== level || now.units !== units) {
+      ({ level, units } = now);
       game?.coaching.reword();
       practice?.coaching.reword();
     }
@@ -421,6 +430,7 @@ export function createSession({ brain, clock = systemClock, rng = secureRng() }:
     },
 
     leave,
+    remember: () => brain.init().then(remind),
 
     act: (action) => touch((live) => live.act(action)),
     queue: (queued) => touch((live) => live.queue(queued)),

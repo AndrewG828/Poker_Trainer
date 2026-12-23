@@ -1,0 +1,138 @@
+# How the bots and the coach think
+
+The engine is a poker solver written in Rust (`engine/`, no dependencies), compiled to WebAssembly (`src/brain/engine.wasm`, checked in) and run in two web workers: one plays the bots, the other one coaches. There is no server. Everything below happens on the player's device while the hand is being played.
+
+- [Nobody cheats](#nobody-cheats)
+- [Before the flop](#before-the-flop)
+- [After the flop](#after-the-flop)
+- [Three or more players](#three-or-more-players)
+- [Habits and how they are answered](#habits-and-how-they-are-answered)
+- [The bots](#the-bots)
+- [The coach](#the-coach)
+- [How good is it?](#how-good-is-it)
+- [What it cannot do](#what-it-cannot-do)
+- [Tools](#tools)
+
+## Nobody cheats
+
+The engine works with *ranges*: for every player the likelihood of each of the 1,326 possible hands, given what everybody has done so far. It is never told which cards an opponent holds. The type that crosses the border to the bots' worker (`PublicHand` in `src/brain/hand.ts`) has no field for hole cards or for the cards to come. A bot looks up the row of its own hand only after the strategy for all its hands has been worked out.
+
+## Before the flop
+
+The complete betting game before the flop is solved with CFR+ (counterfactual regret minimisation) over the 169 kinds of starting hands. When players go on to the flop, the pot is divided by exact all-in equity plus a *realisation* term: how much more or less than its equity a hand is worth with this position, initiative and stack. Those terms are not rules of thumb. They were measured with the postflop solver on sampled flops for every common kind of pot (`engine/src/bin/calibrate.rs`), and the two solves were repeated until the charts stopped moving.
+
+The app ships twelve charts: stacks of 12, 20, 35, 60, 100 and 200 big blinds, each for heads-up and for a table of eight. A table with six players is one with eight at which the first two have folded, so the second set covers three to eight players. Between two depths the strategies are blended.
+
+Whatever the charts do not contain (limps, odd raise sizes, uneven stacks) is solved on the spot, starting from the ranges at that moment.
+
+## After the flop
+
+Every street is solved when it begins, with the real stacks, the real pot and everybody's range:
+
+- **Public chance sampling.** Each round deals one turn and one river and updates every hand of every player at once, with linear weights so that the clumsy first rounds are soon forgotten.
+- **No shortcuts on the current street.** All hands are kept apart. Only on the streets to come, which matter through the value they feed back, are hands grouped by how they fare against the ranges in this very hand.
+- **Real bet sizes.** If somebody bets an amount that is not in the tree, the tree gets that amount and the solve goes on. Nothing is rounded to the nearest known size.
+- **Surprises.** After an action that balanced play practically never takes, the ranges would be meaningless. The engine then works out which hands the action most plausibly came from.
+
+The work per decision is fixed, not the time, so a slow phone plays exactly as well as a fast one, only later. Typical numbers for the bots: 700 rounds on the flop, 900 on the turn, 1,200 on the river. The coach does more (900, 1,200, 1,600) with more bet sizes.
+
+## Three or more players
+
+With three or more players there is no guarantee that play of this kind is unbeatable; nobody has one. The method is the one that top multiplayer programs use. To make good use of the time, the solver looks only at what can still happen from the current decision on, starts again after every action, and follows one randomly chosen reply per opponent where following all of them would take too long. The coach shows such results as approximate and allows twice the usual tolerance.
+
+## Habits and how they are answered
+
+Adaptive bots keep a small memory of every player who is not balanced: thirteen habits, from "enters too many pots" to "folds too many rivers". What counts is not how often somebody did a thing, but how much more or less often than balanced play *would have done it in the same spots*. So nobody looks loose merely because good hands came along. The surplus is shrunk towards zero until there is enough evidence, fades with a half-life of 750 hands, and never counts for more than 25 percentage points.
+
+A habit is turned into a model of the player: balanced play in which one kind of action is worth a bit more than it really is. Close decisions tip over first and blunders stay rare, as with real people. The bot then solves the street a second time against an opponent who follows the habit 80% of the time and plays well otherwise. Two safety nets keep it from being trapped: it only uses actions that balanced play uses as well (at least 5% of the time), and the player can turn the whole thing down in the settings.
+
+## The bots
+
+| Style | What it is |
+|---|---|
+| Balanced | Plays the solution as it is. |
+| Adaptive | Balanced play that answers the habits it has seen. |
+| Tight-aggressive | A solid regular: a few hands fewer, plays them hard. |
+| Loose-aggressive | More hands, more pressure. |
+| Tight | Waits for good hands and folds too much. |
+| Calling station | Plays half of all hands, calls, rarely raises. |
+| Maniac | Bets and raises with almost anything. |
+
+The five styles with habits are the same balanced play, bent by bonuses in `engine/src/style.rs`. The bonuses are tuned so that each style lands near the statistics published for that kind of player.
+
+## The coach
+
+The coach follows the hand from the player's seat, always against balanced opponents, and starts while the hand is still being played. For every decision it knows:
+
+- the chance of winning against everything the others can hold at that point (not against the cards that turn up later),
+- the price of a call, and what the hand *plays like* once later betting is taken into account,
+- what every option is worth on average, and how often balanced play takes it.
+
+The grade depends on what the decision cost compared with the best option, measured against the size of the pot (`src/coach/grade.ts`). An action that balanced play takes at least 10% of the time is never called a mistake, and neither is a difference that is smaller than the error of the solution. The reasons in the text are picked from what can be checked in the numbers: each one has its conditions, and it is only used where they hold.
+
+Luck is kept apart from skill: all-in pots are also counted with their average result, and the review shows how the chances moved from street to street.
+
+## How good is it?
+
+Everything here can be measured again with the [tools](#tools). The first group is also part of the engine's tests.
+
+**Against known answers**
+
+| | Known | This engine |
+|---|---|---|
+| All-in or fold, 10 big blinds, how often the button is all-in / the big blind calls | 58.3% / 37.4% | within 0.5 points, also at 5 and 20 big blinds |
+| Twenty flops, button against big blind, value for the big blind (published library) | 1.90 to 2.28 bb of a 5.5 bb pot | off by 0.46% of the pot on average |
+| A flop with one bet and one raise only | 10.43 / 9.57 of 20 | within 0.03 |
+
+**What a perfect opponent could still win.** For the charts that is the most anybody could gain by playing the best answer to them, in big blinds per hand, as long as pots after the flop are worth what the realisation tables say:
+
+| Stacks (bb) | 12 | 20 | 35 | 60 | 100 | 200 |
+|---|---|---|---|---|---|---|
+| Heads-up | 0.000 | 0.000 | 0.002 | 0.010 | 0.004 | 0.094 |
+| Eight players, all together | 0.002 | 0.003 | 0.003 | 0.009 | 0.017 | 0.029 |
+
+After the flop the price of grouping hands on later streets was measured by playing the strategy against an opponent who knows it and has unlimited time: 0.3 to 0.8% of the pot on the flop, 0.02 to 0.4% on the turn. On the river nothing is grouped.
+
+**With several players** there is no exact answer to compare with. Two long solves judged the decisions of the bots in pots with four players instead: on the river they gave away 0.04 to 0.17 bb per decision in pots of about 48 bb.
+
+**Answering habits.** Against a player who folds rivers 15 points too often, or too rarely, the plan made for the habit earns about 1% of the pot more per river than balanced play does.
+
+**The styles** as they come out in 300 deals at a table with six players, 100 big blinds deep:
+
+| | VPIP | PFR | 3-bet | Aggression | To showdown | Folds to a flop bet |
+|---|---|---|---|---|---|---|
+| Balanced | 25 | 18 | 10 | 2.4 | 24 | 37 |
+| Tight-aggressive | 23 | 18 | 7 | | | |
+| Loose-aggressive | 27 | 21 | 11 | 2.8 | 31 | 38 |
+| Tight | 15 | 12 | 5 | 2.2 | 25 | 52 |
+| Calling station | 48 | 7 | 2 | 0.9 | 35 | 30 |
+| Maniac | 52 | 41 | 21 | 3.6 | 20 | 31 |
+
+## What it cannot do
+
+- Before the flop, the value of later streets is a measured average, not solved hand by hand.
+- With three or more players the strategy is strong, but there is no proof how strong.
+- There is no rake, and there are no tournament prizes: every chip is worth the same.
+- The coach judges against balanced opponents. Against a calling station a bluff that is fine in theory still loses money.
+
+## Tools
+
+Nothing here is needed to run or change the web app. With Rust installed:
+
+```bash
+npm run engine:test     # the engine's own tests
+npm run engine:build    # compile to WebAssembly (rustup target add wasm32-unknown-unknown)
+```
+
+The programs in `engine/src/bin` make the data and measure the bots; every file says at the top how it is used:
+
+| Program | Purpose |
+|---|---|
+| `gen_equity` | exact all-in equities of all starting hands (`engine/data/equity169.bin`) |
+| `calibrate` | what hands are worth beyond their equity (`engine/data/realize.bin`) |
+| `make_chart` | one preflop chart; `node scripts/charts.mjs pack FOLDER` puts them into the app, `unpack` gets them out again |
+| `selfplay` | bots against bots, with the statistics poker trackers show |
+| `quality`, `bench` | accuracy and speed of the postflop solver |
+| `solve_preflop`, `explore` | look into preflop solutions |
+
+`engine/examples` has the smaller experiments behind the numbers above.

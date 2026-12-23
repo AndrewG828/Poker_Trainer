@@ -6,9 +6,7 @@
 
 /* Same colour on both elements: Safari tints its own bars from it. The document never scrolls, each
    screen has its own scroller, so nothing rubber-bands and no bar moves. */
-html, body { height: 100dvh; overflow: hidden; overscroll-behavior: none; background: var(--bg-0); }
-/* 100dvh launches about 59px short in an installed app on a notched iPhone. */
-@media (display-mode: standalone), (display-mode: fullscreen) { html, body { height: 100vh; } }
+html, body { height: var(--app-h); overflow: hidden; overscroll-behavior: none; background: var(--bg-0); }
 
 body {
   color: var(--text); font: var(--type-body); letter-spacing: var(--track-text);
@@ -18,12 +16,15 @@ body {
   -webkit-user-select: none; user-select: none;
   touch-action: manipulation; /* no double-tap zoom; pinch zoom stays */
 }
+/* Safari starts afresh inside everything that scrolls, so two quick taps on a stepper in there would zoom the page. */
+:is(a, button, input, label) { touch-action: manipulation; }
 #root { height: 100%; }
 
 h1, h2, h3, h4 { font: inherit; }
 b, strong { font-weight: 600; }
 ul, ol { padding: 0; list-style: none; }
 a { color: inherit; text-decoration: none; }
+:is(a, img) { -webkit-user-drag: none; } /* a held link would come along under the finger or the mouse, as on a web page */
 svg, img, canvas { display: block; }
 button, input, select, textarea { font: inherit; letter-spacing: inherit; color: inherit; }
 button { appearance: none; -webkit-appearance: none; border: 0; padding: 0; background: none; text-align: inherit; cursor: pointer; }

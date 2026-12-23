@@ -12,7 +12,7 @@ export interface Store<T> extends Readable<T> {
   update(change: (current: T) => T): void;
 }
 
-export type Equality<T> = (a: T, b: T) => boolean;
+type Equality<T> = (a: T, b: T) => boolean;
 
 export function createStore<T>(initial: T): Store<T> {
   let state = initial;

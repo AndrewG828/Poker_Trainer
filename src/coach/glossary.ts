@@ -17,7 +17,7 @@ export const GLOSSARY: Readonly<Record<TermKey, Term>> = {
   },
   'realised-equity': {
     title: 'Realised equity',
-    text: 'The part of your win chance that turns into money once later bets are played. A weak hand out of position often has 35% but plays like 25%, because it gets pushed out before the end.',
+    text: 'The part of your win chance that turns into money once everyone has acted and later bets are played. A weak hand out of position often has 35% but plays like 25%, because it gets pushed out before the end.',
   },
   range: {
     title: 'Range',

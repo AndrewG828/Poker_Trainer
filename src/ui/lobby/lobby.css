@@ -3,8 +3,12 @@
    right from 900px, and on a phone that lies on its side once the tab bar is at the top. LobbyScreen.tsx asks the
    same question. */
 
-.l { --chair: 40px; --rail-w: 9px; --under: 64px; } /* --under: what the floating button takes at the end of the page */
-.l .k-content { gap: var(--s-5); }
+.l {
+  --chair: 40px; --rail-w: 9px;
+  --above: calc(var(--tabbar-h) + 10px); /* how far the floating button hovers over the lower edge of the tab bar */
+  --dock-bottom: calc(var(--tabbar-bottom) + var(--above));
+}
+.l .k-content { gap: var(--s-4); }
 
 /* ---- bankroll ---- */
 .l-worth { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-inline: 4px; border-radius: var(--r-inner); transition: opacity var(--dur-state); }
@@ -78,10 +82,9 @@
 
 /* ---- the first visit ----
    The picture takes the height that the text leaves, so that on a short phone every way in stays above the tab bar. */
-.l-welcome { --under: 0px; }
-.l-hello { display: grid; align-content: center; justify-items: center; gap: clamp(14px, 3.6vh, 36px); min-height: calc(100dvh - var(--header-space) - var(--tabbar-space)); }
+.l-hello { display: grid; align-content: center; justify-items: center; gap: clamp(14px, 3.6vh, 36px); min-height: calc(var(--app-h) - var(--header-space) - var(--tabbar-space)); }
 .l-scene { width: 100%; padding: calc(var(--chair) / 2) 0 calc(28px + 2%); }
-.l-scene-table { position: relative; width: clamp(186px, calc((100dvh - 462px) * 2), min(100% - var(--chair), 440px)); margin-inline: auto; }
+.l-scene-table { position: relative; width: clamp(186px, calc((var(--app-h) - 462px) * 2), min(100% - var(--chair), 440px)); margin-inline: auto; }
 .l-scene .l-table { width: 100%; }
 .l-scene :is(.l-chair-own, .l-chair:not([data-taken])) { visibility: hidden; } /* the cards are where the player sits */
 .l-flop { position: absolute; left: 50%; top: 14%; translate: -50% 0; }
@@ -94,6 +97,9 @@
 .l-hello-text h2 { font: var(--type-title-1); letter-spacing: var(--track-title); }
 .l-hello-text p { margin: 4px 0 18px; color: var(--text-2); text-wrap: balance; }
 .l-hello-text .l-hello-price { margin: 10px 0 0; font: var(--type-foot); }
+.l-hello-ways { display: flex; flex-wrap: wrap; justify-content: center; column-gap: 8px; }
+.l-first { display: grid; gap: 14px; padding-inline: 4px; text-align: center; }
+.l-first p { font: var(--type-sub); color: var(--text-2); text-wrap: balance; }
 
 /* It arrives in the order of a hand: the players, the board, the cards, the verdict. */
 .l-scene .l-chair[data-taken] .l-chair-person { animation: l-arrive var(--lg-bouncy) backwards; animation-delay: calc(var(--seat) * 45ms * var(--slide)); }
@@ -105,10 +111,13 @@
 @keyframes l-arrive { from { opacity: 0; scale: calc(1 - .3 * var(--slide)); } }
 @keyframes l-deal { from { opacity: 0; transform: translateY(calc(-26px * var(--slide))) scale(calc(1 - .1 * var(--slide))); } }
 
-/* ---- the choices ---- */
-.l-menurow-line { display: flex; justify-content: space-between; gap: 10px; }
-.l-menurow-value { display: inline-flex; align-items: center; gap: 7px; flex: none; }
-.l-menurow-value > svg { color: var(--text-3-raised); }
+/* ---- the buy-in: its choices stand beside the price where the row is wide enough ---- */
+.l-list { container-type: inline-size; }
+@container (min-width: 340px) {
+  .l-buyin { grid-template-columns: auto minmax(0, 190px); justify-content: space-between; align-items: center; row-gap: 5px; }
+  .l-buyin > .k-control-head { gap: 8px; white-space: nowrap; }
+  .l-buyin > .k-row-subtitle { grid-column: 1 / -1; }
+}
 
 /* ---- the coach ---- */
 .l-coach { display: flex; align-items: center; gap: 12px; padding: 14px 16px; }
@@ -121,25 +130,43 @@
 .l-coach-title { font: var(--type-headline); text-wrap: balance; }
 .l-coach-tip { margin-top: 2px; font: var(--type-sub); color: var(--text-2); text-wrap: pretty; }
 
-/* The page grows dark towards the bottom, so that what scrolls under the two bars does not disturb them. */
-.l-edge { position: absolute; z-index: 1; inset: auto 0 0; height: calc(var(--tabbar-space) + 76px); pointer-events: none; background: linear-gradient(rgb(12 14 18 / 0), rgb(12 14 18 / .82) 46%, rgb(12 14 18 / .94)); }
+/* The list ends in the page just above the button: no line of it is cut in two, and nothing shows between the bars. */
+.l-edge {
+  position: absolute; z-index: 1; inset: auto 0 0; height: calc(var(--dock-bottom) + 54px + 22px); pointer-events: none;
+  background: linear-gradient(rgb(12 14 18 / 0), rgb(12 14 18 / .9) 18px, rgb(12 14 18) 30px); transition: translate var(--lg-snappy);
+}
 
 /* ---- the button that takes a seat ----
    Like an accessory of the tab bar: it hovers above it, and moves down beside it once the bar has shrunk. */
 .l-dock {
-  --above: calc(var(--tabbar-h) + 10px);
-  position: absolute; z-index: var(--z-header); left: max(16px, var(--safe-l)); bottom: calc(var(--tabbar-bottom) + var(--above)); width: min(calc(100% - 32px), 420px);
+  position: absolute; z-index: var(--z-header); left: max(16px, var(--safe-l)); bottom: var(--dock-bottom); width: min(calc(100% - 32px), 420px);
   transition: translate var(--lg-snappy), width var(--lg-snappy), left var(--lg-snappy);
 }
 .l-sit-float { display: grid; place-content: center; justify-items: center; width: 100%; height: 54px; padding-inline: 20px; }
 .l-sit-label { font: var(--type-headline); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .l-sit-note { font: 500 12px/14px var(--font); color: var(--text-2); white-space: nowrap; }
-.l .k-scroller { padding-bottom: calc(var(--tabbar-space) + var(--under)); scroll-padding-bottom: calc(var(--tabbar-space) + var(--under)); }
+.l:has(> .l-dock) .k-scroller { --under: calc(var(--tabbar-space) + 64px); padding-bottom: var(--under); scroll-padding-bottom: var(--under); }
 @media (max-width: 759px) {
-  .app:has(> .k-tabbar[data-min]) .l-dock { translate: 0 calc(var(--above) - 4px); left: calc(max(16px, var(--safe-l)) + var(--tabbar-h) + 10px); width: min(calc(100% - 42px - var(--tabbar-h)), 420px); }
+  .app:has(> .k-tabbar[data-min]) :is(.l-dock, .l-edge) { translate: 0 calc(var(--above) - 4px); }
+  .app:has(> .k-tabbar[data-min]) .l-dock { left: calc(max(16px, var(--safe-l)) + var(--tabbar-h) + 10px); width: min(calc(100% - 42px - var(--tabbar-h)), 420px); }
 }
 @media (min-width: 453px) { .l-dock { left: calc(50% - 210px); } }
-@media (min-width: 760px) { .l-dock { --above: 0px; bottom: max(20px, var(--safe-b)); } }
+@media (min-width: 760px) { .l { --dock-bottom: max(20px, var(--safe-b)); } }
+
+/* ---- an upright phone: what is seen above the button before anybody scrolls ----
+   Everything that a table is and costs, down to the buy-in: the drawn table takes the height that the rows leave, and
+   never less than eight chairs need. On the lowest phones no row has room, so none begins there. */
+@media (max-width: 759px) and (min-height: 601px) {
+  .l-table { width: min(100% - var(--chair) - 4px, 600px, max(252px, (var(--app-h) - var(--safe-t) - var(--tabbar-bottom) - 610px) * 2.1)); }
+}
+@media (max-width: 759px) and (min-height: 601px) and (max-height: 750px) {
+  .l-count { font-size: 38px; line-height: 38px; }
+  .l-count-stakes { display: none; } /* the row below says it too */
+}
+@media (max-width: 599px) and (max-height: 600px) {
+  .l-worth + .l-new { min-height: calc(var(--app-h) - var(--safe-t) - var(--dock-bottom) - 232px); }
+  .l-worth + .l-new > .l-seats { align-content: space-evenly; }
+}
 
 /* ---- the smallest phones ---- */
 @media (max-width: 500px) and (max-height: 600px) {
@@ -149,11 +176,14 @@
   .l { --chair: 36px; }
   .l-count { font-size: 36px; line-height: 36px; }
   .l-count-stakes { margin-top: 0; }
+  .l-hello-ways { column-gap: 0; } /* a second row would lie under the tab bar */
+  .l-hello-ways .k-btn { padding-inline: 8px; font: var(--type-sub-strong); }
 }
 
 /* ---- upright tablets: the text stays narrow, the bar at the top does not ---- */
 @media (min-width: 760px) {
   .l { --chair: 50px; --rail-w: 13px; }
+  .l .k-content { gap: var(--s-5); }
   .l :is(.k-content, .k-large-title) { max-width: calc(600px + 2 * var(--gutter)); }
   .l-scene-table { width: min(100% - var(--chair), 500px); }
   .l-count { font-size: 60px; line-height: 60px; }
@@ -164,7 +194,6 @@
 /* ---- two columns ---- */
 @media (min-width: 900px), (min-width: 760px) and (max-height: 500px) {
   .l :is(.k-content, .k-large-title) { max-width: calc(var(--content) + 2 * var(--gutter)); }
-  .l { --under: 0px; }
   .l-columns { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1fr); gap: var(--s-10); align-items: start; }
   .l-main { position: sticky; top: var(--header-space); display: grid; justify-items: center; gap: 24px; }
   .l-main .l-sit { max-width: 420px; }
@@ -188,12 +217,12 @@
   .l-count-word { font: var(--type-foot-strong); }
   .l-count-stakes { font: var(--type-foot); }
   .l-seats { gap: 27px; }
-  .l-table { width: clamp(190px, calc((100dvh - 232px) * 2.1), min(100% - var(--chair) - 4px, 400px)); }
+  .l-table { width: clamp(190px, calc((var(--app-h) - 232px) * 2.1), min(100% - var(--chair) - 4px, 400px)); }
   .l-columns { gap: var(--s-6); }
   .l-main { gap: 14px; }
   .l-main .l-new h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } /* the button says it too */
   .l-hello { gap: var(--s-6); }
-  .l-scene-table { width: min(100% - var(--chair), 400px, calc((100dvh - 190px) * 2)); }
+  .l-scene-table { width: min(100% - var(--chair), 400px, calc((var(--app-h) - 190px) * 2)); }
   .l-hello-text h2 { font: var(--type-large-title); }
   .l-hello-text p { margin-block: 4px 16px; font: var(--type-body); }
 }

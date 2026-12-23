@@ -11,7 +11,7 @@ const PLAYS = [
 ];
 
 const GRADES: readonly { readonly grade: Grade; readonly text: string }[] = [
-  { grade: 'best', text: 'What balanced play does most often here.' },
+  { grade: 'best', text: 'What balanced play usually does here.' },
   { grade: 'good', text: 'Less usual, and it costs nothing.' },
   { grade: 'inaccuracy', text: 'Costs a little. Good to know, no reason to worry.' },
   { grade: 'mistake', text: 'Costs real money when it becomes a habit.' },
@@ -31,7 +31,7 @@ export function CoachHelp() {
       <Section title="Win chance and price" padded>
         <PriceBar price={PRICE} />
         <p className="h-text">
-          “You had” is how often your hand wins against everything the others can hold there. “Needed” is the price of the call. With more than you needed, calling was right, whatever the last card was.
+          “You had” is how often your hand wins against everything the others can hold there. “Needed” is the price of the call. With clearly more than you needed a call is right, whatever the last card was. While more bets can follow, some hands are worth less than that. Then it says what yours plays like.
         </p>
       </Section>
       <Section title="EV: what a play is worth" padded>

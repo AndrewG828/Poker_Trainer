@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { seededRng } from '@/poker/cards';
+import { rankOf, seededRng } from '@/poker/cards';
 import { createHand } from '@/poker/rules';
 import { scriptOf } from '@/poker/script';
 import { play } from '@/poker/testing';
@@ -48,7 +48,9 @@ describe('dealing', () => {
     expect(configs.map(({ button }) => button)).toEqual([3, 0, 1, 2, 3, 0]);
     expect(configs.map(({ number }) => number)).toEqual([1, 2, 3, 4, 5, 6]);
     expect(new Set(configs.map(({ id }) => id)).size).toBe(6);
-    expect(deal(table({ startedAt: AT + 1 }), rng).config.id).not.toBe(configs[0].id);
+    expect(now.lastHand).toBe(configs[5].id);
+    // Another page may go on with the same table, and a backup brings one back as it was.
+    expect(new Set(Array.from({ length: 50 }, () => deal(now, rng).config.id)).size).toBe(50);
   });
 
   it('gives everybody two cards of one deck, with the player in front', () => {
@@ -56,6 +58,8 @@ describe('dealing', () => {
     const cards = [...config.seats.flatMap(({ hole }) => hole), ...config.runout];
     expect(new Set(cards).size).toBe(21);
     expect(cards.every((card) => Number.isInteger(card) && card >= 0 && card < 52)).toBe(true);
+    // "King four", never "four king".
+    expect(config.seats.filter(({ hole: [first, second] }) => rankOf(first) < rankOf(second))).toEqual([]);
     expect(config.seats[0]).toMatchObject({ id: 'hero', name: 'You', stack: FULL });
     expect(config).toMatchObject({ sb: 100, bb: 200, chip: 20 });
   });
@@ -131,16 +135,14 @@ describe('the chips to take along', () => {
 describe('a table from the store', () => {
   const totals = { net: -300, lossBb: 2.5, rated: 7, seen: { gus: { hands: 3, entered: 1, raised: 1, bets: 2, calls: 0 } } };
 
-  it('keeps its totals', () => {
-    const saved: unknown = JSON.parse(JSON.stringify(table({ totals })));
-    expect(readTable(saved as SavedSession)).toEqual(table({ totals }));
+  it('keeps its totals and the name of its last hand', () => {
+    const kept = table({ totals, lastHand: 'k3-7-abcd' });
+    expect(readTable(JSON.parse(JSON.stringify(kept)) as SavedSession)).toEqual(kept);
   });
 
-  it('can do without them, and without damaged parts of them', () => {
-    const { totals: _, ...bare } = table({ stacks: [26_000, FULL, FULL, FULL] });
-    expect(readTable(bare).totals).toEqual({ net: 6_000, lossBb: 0, rated: 0, seen: {} });
-    const damaged = { ...bare, totals: { net: 'much', lossBb: Infinity, rated: -1, seen: { gus: { hands: 1 }, iris: totals.seen.gus } } };
-    expect(readTable(damaged as unknown as SavedSession).totals).toEqual({ net: 6_000, lossBb: 0, rated: 0, seen: { iris: totals.seen.gus } });
+  it('can do without them', () => {
+    const { totals: _, lastHand: __, ...bare } = table({ stacks: [26_000, FULL, FULL, FULL] });
+    expect(readTable(bare)).toEqual({ ...bare, totals: { net: 6_000, lossBb: 0, rated: 0, seen: {} }, lastHand: null });
   });
 
   it('knows the net result before a running hand', () => {

@@ -1,14 +1,14 @@
 import { memo } from 'react';
 import type { Cents } from '@/poker/types';
-import { chipsFor } from './chips';
+import { chipsFor, THICKNESS } from './chipStack';
 
 /* A disc seen from the front and a little from above. All numbers are in units of the drawing, in which it is 28 wide. */
 const RX = 13.4;
 const RY = 5.8;
-const THICK = 4.8;
 /** Room for the outline. */
 const EDGE = 0.6;
 const WIDTH = 2 * (RX + EDGE);
+const THICK = THICKNESS * WIDTH;
 
 /** The visible half of the side, from the left corner to the right one. */
 const SIDE = `M${-RX} 0V${THICK}A${RX} ${RY} 0 0 0 ${RX} ${THICK}V0`;

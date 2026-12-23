@@ -71,7 +71,8 @@ describe('reviewHand', () => {
   it('opens the decision that the outcome is about, whatever its grade', () => {
     // Balanced play makes this fold now and then as well, so it is no mistake, but by its own numbers it is expensive.
     const fold = fixture('flop-overfold');
-    const rare = { ...fold, options: fold.options.map((o, i) => ({ ...o, freq: i === fold.chosen ? 0.05 : o.action.kind === 'call' ? 0.95 : 0 })) };
+    const options = fold.options.map((o, i) => ({ ...o, freq: i === fold.chosen ? 0.05 : o.action.kind === 'call' ? 0.95 : 0 }));
+    const rare = { ...fold, options, rangeGrid: fold.rangeGrid.map(() => 1) };
     const [inaccuracy, mistake] = [rare, MISTAKE].map((facts) => reviewDecision(facts, 'standard').verdict);
     expect([inaccuracy.grade, mistake.grade]).toEqual(['inaccuracy', 'mistake']);
     expect(inaccuracy.lossBb).toBeGreaterThan(mistake.lossBb);

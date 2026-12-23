@@ -2,6 +2,7 @@
 import type { OptionFacts } from '@/brain/types';
 import { classShare, drawShare, equityWhenCalled, hasCardsToCome, isPreflop } from '../conditions';
 import { addedBy } from '../facts';
+import { lossShare } from '../grade';
 import { average, chips, sizeOf, theBet } from '../phrases';
 import { callPrice, potShare, type Spot } from '../spot';
 import { capital, percent } from '../words';
@@ -18,7 +19,8 @@ const thatSize = (s: Spot, o: OptionFacts): string => (o.allIn ? 'going all-in' 
 const flushDrawHits = (s: Spot): number => 9 / (52 - 2 - s.facts.board.length);
 
 /** Too little to call the size wrong. */
-const isNearlyRight = (s: Spot): boolean => s.verdict.grade === 'inaccuracy';
+const isNearlyRight = (s: Spot): boolean =>
+  s.verdict.grade === 'inaccuracy' && lossShare(s.verdict.lossBb, s.facts.pot / s.facts.bb) <= 0.05;
 
 /** The plain comparison, in two ways. */
 function plain(s: Spot): readonly string[] {

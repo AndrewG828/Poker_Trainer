@@ -38,7 +38,7 @@ export interface Pool {
 /* What is measured                                                    */
 /* ------------------------------------------------------------------ */
 
-export type Measure = Pick<Pool, 'did' | 'freq'>;
+type Measure = Pick<Pool, 'did' | 'freq'>;
 
 const folding: Measure = { did: (d) => d.did === 'fold', freq: (d) => d.gto.fold };
 const playing: Measure = { did: (d) => d.did !== 'fold', freq: (d) => 1 - d.gto.fold };

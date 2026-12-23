@@ -1,7 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { applySettings } from '@/store/settings';
-import { governLens } from '@/ui/kit/glass';
+import { governLens } from '@/ui/kit/glassEffects';
 import { App } from './App';
 import './styles/tokens.css';
 import './styles/base.css';

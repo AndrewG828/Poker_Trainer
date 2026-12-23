@@ -1,4 +1,4 @@
-/** Made-up hands for the tests of this folder. */
+/** Made-up hands for tests. */
 import type { DecisionSummary, HandSummary } from '@/coach/types';
 
 const FLAGS: HandSummary['flags'] = {

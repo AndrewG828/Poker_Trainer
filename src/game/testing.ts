@@ -1,5 +1,5 @@
 /** Helpers for the tests of this folder. Not part of the app. */
-import type { BotDecision, Brain, BrainStatus, ChartIndex, ChartNode, DecisionFacts, Equity, HandFacts, SeatProfile, Tendency } from '@/brain/types';
+import type { BotDecision, Brain, BrainStatus, BrainTable, ChartIndex, ChartNode, DecisionFacts, Equity, HandFacts, SeatProfile, Tendency } from '@/brain/types';
 import { decision, option } from '@/coach/testing';
 import { seededRng, type Rng } from '@/poker/cards';
 import { legal } from '@/poker/rules';
@@ -96,6 +96,7 @@ interface Note {
   readonly at: number;
   readonly hand?: HandState;
   readonly board?: readonly Card[];
+  readonly table?: BrainTable;
 }
 
 /** "f" fold, "x" check, "c" call, "a" all-in, or the total to bet or raise to. */
@@ -164,7 +165,7 @@ export class StandIn implements Brain {
     return this.notes.filter((note) => note.what === what);
   }
 
-  private note(what: Note['what'], about: Pick<Note, 'hand' | 'board'> = {}): void {
+  private note(what: Note['what'], about: Pick<Note, 'hand' | 'board' | 'table'> = {}): void {
     this.notes.push({ what, at: this.clock.now(), ...about });
   }
 
@@ -178,8 +179,8 @@ export class StandIn implements Brain {
     if (this.fails(question)) throw new Error(`The engine failed at "${question}".`);
   }
 
-  async init(onStatus?: (s: BrainStatus) => void): Promise<void> {
-    this.note('init');
+  async init(onStatus?: (s: BrainStatus) => void, table?: BrainTable): Promise<void> {
+    this.note('init', { table });
     onStatus?.({ ready: false, progress: 0.5, error: null });
     await this.answer('init');
     this.isReady = true;

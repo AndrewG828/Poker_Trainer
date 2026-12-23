@@ -5,6 +5,7 @@ import { applies, wordings } from './explain';
 import { optionClass } from './facts';
 import { BAD_BEAT, FIXTURES, MISSED_VALUE } from './fixtures';
 import { verdict } from './grade';
+import { priceBar } from './price';
 import { reviewDecision } from './review';
 import { readSpot, stackOffPrice } from './spot';
 import { TEMPLATES } from './templates';
@@ -55,6 +56,14 @@ describe('the price', () => {
     // The rest of the hand cannot be the reason once all the chips are in.
     expect(pointsOf(call({ had: 0.39, likes: 0.24, effective: 750 }))).not.toMatch(/this hand has/);
     expect(pointsOf(call({ had: 0.39, likes: 0.24, effective: 750, behind: 1 }))).toMatch(/with players still to act it is worth about 24%\./);
+  });
+
+  it('tells what makes a small gap expensive', () => {
+    // 22% needed, 18% on paper, and still the call loses most of what it costs: the river brings another bet.
+    const queenHigh = (likes: number): DecisionFacts => facing({ street: 2, pot: 2550, toCall: 730, had: 0.18, likes, did: 'quiet' });
+    for (const body of bodies(queenHigh(0.05))) expect(body).toMatch(/18%(?: equity)?, most of which later bets would take away/);
+    expect(bodies(queenHigh(0.17)).join(' ')).not.toMatch(/later bets/);
+    expect(bodies(change(queenHigh(0.05), { effective: 730 })).join(' ')).not.toMatch(/later bets/);
   });
 
   it('is not embellished where it is good enough anyway', () => {
@@ -432,11 +441,11 @@ describe('a close call', () => {
   const CLOSE = /too close to matter/;
 
   it('is no nothing when everybody can see the gap', () => {
-    // 1 bb in a pot of 6, forgiven only because the numbers are not exact.
+    // 0.45 bb in a pot of 6, forgiven only because the numbers are not exact.
     const edge = (gap: number, noise: number): DecisionFacts => withEv(caseOf('EDGE'), 1, 210 - gap, noise);
     expect(bodies(edge(3, 0)).join(' ')).toMatch(TINY);
-    expect(idOf(edge(100, 50))).toBe('EDGE');
-    for (const text of bodies(edge(100, 50))) {
+    expect(idOf(edge(45, 50))).toBe('EDGE');
+    for (const text of bodies(edge(45, 50))) {
       expect(text).toMatch(CLOSE);
       expect(text).not.toMatch(TINY);
     }
@@ -450,7 +459,7 @@ describe('a close call', () => {
     const better = withEv(facts, 0, 520, 60);
     expect(idOf(better)).toBe('SIZE_EDGE');
     for (const text of bodies(better)) expect(text).toMatch(TINY);
-    const weaker = withEv(facts, 1, 300, 60);
+    const weaker = withEv(facts, 1, 355, 60);
     expect(idOf(weaker)).toBe('SIZE_EDGE');
     for (const text of bodies(weaker)) expect(text).toMatch(CLOSE);
     // The check that is part of the mix looks better than both sizes.
@@ -510,6 +519,21 @@ describe('a close call', () => {
   });
 });
 
+describe('a fold that was too tight', () => {
+  const folded = (raise: number, extra: Partial<DecisionFacts> = {}): DecisionFacts =>
+    facing({ street: 0, spot: 'vs-open', hole: hole('AhTs'), pot: 400, toCall: 200, had: 0.58, likes: 0.5, did: 'fold', behind: 0, bet: { to: 700, fold: 0.05, called: 0.45, ev: raise }, ...extra });
+
+  it('says what a raise adds, and that a call is as good where it adds nothing', () => {
+    expect(bodies(folded(160)).join(' ')).toMatch(/it is worth about 0\.6\sbb more than a call/);
+    for (const text of bodies(folded(102))) expect(text).toMatch(/Calling and raising to 7\sbb are both right\.$/);
+  });
+
+  it('says whom the win chance counts while others can still act', () => {
+    expect(bodies(folded(160)).join(' ')).not.toMatch(/against/);
+    for (const text of bodies(folded(160, { behind: 2, opponents: 3 }))) expect(text).toMatch(/had 58% against the players already in/);
+  });
+});
+
 describe('a fold for nothing', () => {
   it('is named even where there was nothing else to think about', () => {
     const facts = decision({ tier: 'none', options: [option('fold'), option('check', { freq: 1, ev: 90 })], chosen: 0 });
@@ -519,6 +543,22 @@ describe('a fold for nothing', () => {
 });
 
 describe('before the flop', () => {
+  it('an all-in with players behind is not judged by the win chance against all of them', () => {
+    const allIn = (had: number, likes: number, did: 'fold' | 'quiet'): DecisionFacts => {
+      const villains = [villain({ width: 0.1 }), villain({ seat: 2, name: 'Mara', position: 'BB' })];
+      const facts = facing({ street: 0, spot: 'vs-4bet', hole: hole('Kc5h'), pot: 7000, toCall: 3000, stack: 3000, effective: 3000, had, likes, did, behind: 1, opponents: 2, villains });
+      return change(facts, { options: facts.options.map((o) => ({ ...o, allIn: o.action.kind === 'call' })) });
+    };
+    expect(textOf(allIn(0.17, 0.35, 'quiet'))).toMatchObject({ id: 'STACKOFF', headline: 'All-in: call' });
+    for (const text of bodies(allIn(0.17, 0.35, 'quiet'))) expect(text).toMatch(/has 17% .*, and more as soon as one of them folds\. All in all that is worth 35%, and you needed 30%\./);
+    expect(textOf(allIn(0.34, 0.25, 'fold'))).toMatchObject({ id: 'STACKOFF', headline: 'All-in: fold' });
+    for (const text of bodies(allIn(0.34, 0.25, 'fold'))) expect(text).toMatch(/has 34% .*, and less as soon as somebody else joins in\. All in all that is worth 25%/);
+    // Where both say the same, the plain comparison is enough.
+    for (const text of bodies(allIn(0.4, 0.42, 'quiet'))) expect(text).toMatch(/40% against the players already in/);
+    // The card shows both, too.
+    expect(priceBar(allIn(0.17, 0.35, 'quiet'))).toMatchObject({ had: 0.17, playsLike: expect.closeTo(0.35, 6) });
+  });
+
   const blind = (cards: string, had: number, extra: Partial<DecisionFacts> = {}): DecisionFacts =>
     decision({
       street: 0,
@@ -627,7 +667,20 @@ describe('a draw', () => {
     expect(bodies(facts).join(' ')).toMatch(/for free/);
     const early = change(facts, { behind: 1, inPosition: false, spot: 'first-to-act' });
     expect(idOf(early)).toBe('DRAW_CHECK');
+    expect(textOf(early).headline).toBe('Strong draw: check');
     expect(bodies(early).join(' ')).not.toMatch(/for free/);
+  });
+
+  it('is still a draw when it is a pair as well', () => {
+    // KhTh on TsJhQs4h: a pair, an open straight draw and a flush draw, ahead of a little more than half.
+    const pairAndDraw = change(caseOf('POT_CONTROL'), { ...board('TsJhQs4h'), hole: hole('KhTh'), next: next(17, 0, 0.78, 46), villains: [villain({ beaten: 0.55 })] });
+    expect(bodies(pairAndDraw).join(' ')).not.toMatch(/medium|small pot/i);
+    const answered = (allIn: boolean, raise: number): DecisionFacts =>
+      change(pairAndDraw, { options: pairAndDraw.options.map((o) => ({ ...o, allIn: allIn && o.response !== null, response: o.response && { ...o.response, raise } })) });
+    expect(idOf(answered(false, 0.17))).toBe('DRAW_CHECK');
+    // An all-in cannot be raised, so its folds are what counts.
+    expect(idOf(answered(true, 0))).toBe('DRAW_CHECK');
+    expect(textOf(answered(true, 0)).body).toMatch(/^An all-in needs \d\d% folds and gets \d\d%, and when called this draw wins only 36%\./);
   });
 });
 
@@ -703,6 +756,9 @@ describe('a board', () => {
     const off = change(caseOf('VALUE_BET'), { rangeEquity: 0.08, nuts: { hero: 0.01, villain: 0.78 }, villains: [villain(made(['top-pair', 0.6, 1], ['nothing', 0.4, 1]))] });
     expect(pointsOf(off)).toMatch(/1% of it is a big favourite, against 78% of Kit's\./);
     expect(pointsOf(off)).not.toMatch(/very strong/);
+    const weak = change(off, { nuts: { hero: 0, villain: 0 } });
+    expect(pointsOf(weak)).toMatch(/none of it is a big favourite, against none of Kit's\./);
+    expect(textOf(weak, 'beginner').points.join(' ')).toMatch(/none of them are big favourites/);
   });
 
   it('that is nearly even favours nobody', () => {

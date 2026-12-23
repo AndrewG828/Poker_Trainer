@@ -3,14 +3,14 @@ import type { ReactNode } from 'react';
 import type { HandReview, HandSummary } from '@/coach/types';
 import { formatMoney } from '@/poker/format';
 import { replay } from '@/poker/script';
+import { SEAT_NAMES } from '@/poker/seatNames';
 import type { HandConfig } from '@/poker/types';
 import { useStore } from '@/store/createStore';
 import { getHand, handHistory, hasRecord } from '@/store/history';
 import type { HandRecord } from '@/store/types';
-import { BackIcon, Button, EmptyState, goBack, IconButton, QuestionIcon, routeHref, Screen, toast, useMediaQuery, useRoute, WarningIcon } from '@/ui/kit';
+import { BackIcon, Button, CopyIcon, EmptyState, goBack, IconButton, QuestionIcon, routeHref, Screen, toast, useMediaQuery, useRoute, WarningIcon } from '@/ui/kit';
 import { handText } from './handText';
 import { NeighbourButtons } from './NeighbourButtons';
-import { seatName } from './reading';
 import { Remembered } from './Remembered';
 import { Replayer } from './Replayer';
 import { Waiting } from './Waiting';
@@ -54,7 +54,7 @@ export default function HandScreen() {
         start={record.review && decisionIn(record.review, query.d)}
       >
         {!isRoomy && (
-          <Button block icon={<CopyIcon />} onClick={() => void copy(record)}>
+          <Button block icon={<CopyIcon size={20} />} onClick={() => void copy(record)}>
             Copy hand as text
           </Button>
         )}
@@ -92,7 +92,7 @@ export default function HandScreen() {
 const Facts = ({ hand: { practice, position, players, time }, config: { sb, bb } }: { readonly hand: HandSummary; readonly config: HandConfig }) => (
   <p className="hr-facts">
     {practice && 'Practice, not counted. '}
-    {seatName(position)}, {players} players, blinds {formatMoney(sb)}/{formatMoney(bb)}. {moment(time, Date.now())}.
+    {SEAT_NAMES[position].title}, {players} players, blinds {formatMoney(sb)}/{formatMoney(bb)}. {moment(time, Date.now())}.
   </p>
 );
 
@@ -124,10 +124,3 @@ async function copy({ script, summary }: HandRecord): Promise<void> {
     toast('This browser does not allow copying here', { icon: <WarningIcon /> });
   }
 }
-
-const CopyIcon = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <rect x="8.6" y="7.8" width="11" height="13" rx="2.6" />
-    <path d="M15.4 4.9a2.6 2.6 0 0 0-2.4-1.7H7a2.6 2.6 0 0 0-2.6 2.6v7.8a2.6 2.6 0 0 0 1.8 2.5" />
-  </svg>
-);

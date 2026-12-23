@@ -1,6 +1,6 @@
 import type { ComponentPropsWithRef, CSSProperties, ElementType, ReactNode, Ref } from 'react';
 import { cx } from './cx';
-import type { GlassOptions } from './glass';
+import type { GlassOptions } from './glassEffects';
 import { useGlass, useMergedRef } from './hooks';
 
 type GlassTag = 'div' | 'section' | 'nav' | 'header' | 'footer' | 'aside' | 'span' | 'button' | 'a';

@@ -1,9 +1,8 @@
-import type { ComponentProps } from 'react';
 import { buyInOf } from '@/game/table';
 import { formatMoney } from '@/poker/format';
 import type { Cents } from '@/poker/types';
 import type { TableSetup } from '@/store/types';
-import { ControlRow, Menu, Section, Segmented, ToggleRow } from '@/ui/kit';
+import { ControlRow, Menu, Row, Section, Segmented, ToggleRow } from '@/ui/kit';
 import type { MenuItem } from '@/ui/kit';
 import { bestFit, buyInsIn, comfort, DEPTHS, ENOUGH, MIXES, STAKES, stakesName } from './setup';
 
@@ -40,9 +39,9 @@ export function SetupList({ setup, money, onChange }: SetupListProps) {
   const cost = buyInOf(setup);
   const best = bestFit(money, depth);
 
-  const mixes = MIXES.map(({ value, label, text }): MenuItem => ({
+  const mixes = MIXES.map(({ value, label, text, goal }): MenuItem => ({
     label,
-    detail: text,
+    detail: `${text} ${goal}`,
     checked: value === opponents,
     onSelect: () => onChange({ opponents: value }),
   }));
@@ -60,10 +59,10 @@ export function SetupList({ setup, money, onChange }: SetupListProps) {
   });
 
   return (
-    <Section>
-      <Menu label="Opponents" width={320} align="end" items={mixes} trigger={<MenuRow title="Opponents" value={mix.label} detail={mix.text} />} />
-      <Menu label="Stakes" width={250} align="end" items={stakes} trigger={<MenuRow title="Stakes" value={stakesName(bb)} detail={advice(money, cost)} />} />
-      <ControlRow label="Buy-in" value={formatMoney(cost)} hint={DEPTH_WORDS[depth]}>
+    <Section className="l-list">
+      <Menu label="Opponents" width={320} align="end" items={mixes} trigger={<Row title="Opponents" value={mix.label} subtitle={mix.text} chevron="menu" />} />
+      <Menu label="Stakes" width={250} align="end" items={stakes} trigger={<Row title="Stakes" value={stakesName(bb)} subtitle={advice(money, cost)} chevron="menu" />} />
+      <ControlRow label="Buy-in" value={formatMoney(cost)} hint={DEPTH_WORDS[depth]} className="l-buyin">
         <Segmented label="Buy-in" options={DEPTH_OPTIONS} value={depth} onChange={(next) => onChange({ depth: next })} />
       </ControlRow>
       <ToggleRow
@@ -75,36 +74,3 @@ export function SetupList({ setup, money, onChange }: SetupListProps) {
     </Section>
   );
 }
-
-interface MenuRowProps extends Omit<ComponentProps<'button'>, 'value' | 'title'> {
-  readonly title: string;
-  readonly value: string;
-  readonly detail: string;
-}
-
-/** A row that is the button of a menu. The menu hands its attributes on through `rest`. */
-function MenuRow({ title, value, detail, ...rest }: MenuRowProps) {
-  return (
-    <button type="button" className="k-row" {...rest}>
-      <span className="k-row-main">
-        <span className="k-row-text">
-          <span className="l-menurow-line">
-            <span>{title}</span>
-            <span className="l-menurow-value">
-              {value}
-              <UpDown />
-            </span>
-          </span>
-          <span className="k-row-subtitle">{detail}</span>
-        </span>
-      </span>
-    </button>
-  );
-}
-
-/** The mark of a choice that opens in place. */
-const UpDown = () => (
-  <svg width="10" height="16" viewBox="0 0 10 16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M1.6 5.8 5 2.4l3.4 3.4M1.6 10.2 5 13.6l3.4-3.4" />
-  </svg>
-);

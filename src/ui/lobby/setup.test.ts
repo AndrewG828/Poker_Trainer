@@ -16,15 +16,15 @@ const CHEAPEST = STAKES[0] * DEPTHS[0];
 const money = fc.oneof(fc.integer({ min: 0, max: 3 * CHEAPEST }), fc.integer({ min: 0, max: 10_000_000 }));
 
 describe('payable', () => {
-  it('leaves a wish alone that the money can pay', () => {
-    fc.assert(fc.property(setups, money, (wish, has) => {
+  it('leaves a wish alone that the money can pay', async () => {
+    await fc.assert(fc.property(setups, money, (wish, has) => {
       fc.pre(buyInOf(wish) <= has);
       expect(payable(wish, has)).toEqual(wish);
     }));
   });
 
-  it('never costs more than there is, never raises the stakes, and changes nothing else', () => {
-    fc.assert(fc.property(setups, money, (wish, has) => {
+  it('never costs more than there is, never raises the stakes, and changes nothing else', async () => {
+    await fc.assert(fc.property(setups, money, (wish, has) => {
       const setup = payable(wish, has);
       if (!setup) {
         expect(has).toBeLessThan(CHEAPEST);
@@ -47,8 +47,8 @@ describe('payable', () => {
 });
 
 describe('what the money allows', () => {
-  it('recommends the highest stakes that leave enough buy-ins', () => {
-    fc.assert(fc.property(money, fc.constantFrom(...DEPTHS), (has, depth) => {
+  it('recommends the highest stakes that leave enough buy-ins', async () => {
+    await fc.assert(fc.property(money, fc.constantFrom(...DEPTHS), (has, depth) => {
       const best = bestFit(has, depth);
       if (best !== null) expect(buyInsIn(has, best * depth)).toBeGreaterThanOrEqual(ENOUGH);
       const next = STAKES[best === null ? 0 : STAKES.indexOf(best) + 1];
@@ -80,14 +80,14 @@ describe('what the money allows', () => {
 });
 
 describe('parseSetup', () => {
-  it('reads back every choice', () => {
-    fc.assert(fc.property(setups, (setup) => {
+  it('reads back every choice', async () => {
+    await fc.assert(fc.property(setups, (setup) => {
       expect(parseSetup(JSON.parse(JSON.stringify(setup)))).toEqual(setup);
     }));
   });
 
-  it('never gives a table that cannot be played, whatever was stored', () => {
-    fc.assert(fc.property(fc.anything(), (data) => {
+  it('never gives a table that cannot be played, whatever was stored', async () => {
+    await fc.assert(fc.property(fc.anything(), (data) => {
       const setup = parseSetup(data);
       if (!setup) return;
       expect(PLAYERS).toContain(setup.players);

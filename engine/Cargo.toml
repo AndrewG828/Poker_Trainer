@@ -3,7 +3,6 @@ name = "poker-engine"
 version = "0.1.0"
 edition = "2021"
 description = "GTO engine for the poker trainer: hand evaluation, equities, N-player CFR solving, preflop charts."
-license = "MIT"
 publish = false
 
 [lib]

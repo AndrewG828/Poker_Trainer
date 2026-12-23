@@ -1,15 +1,17 @@
 import { useState } from 'react';
 import { useStore } from '@/store/createStore';
 import { persistenceStatus } from '@/store/storage';
-import { ImportIcon, Section, ShareIcon, toast, TrashIcon, WarningIcon } from '@/ui/kit';
+import { ImportIcon, PlusIcon, Section, ShareIcon, toast, TrashIcon, WarningIcon } from '@/ui/kit';
+import { isInstalled, isIOS } from '@/ui/kit/ios';
 import { Fold } from './Fold';
+import { HomeScreen } from './HomeScreen';
 import { RestoreBackup } from './RestoreBackup';
 import { SaveBackup } from './SaveBackup';
 import { StartOver } from './StartOver';
 
 /** What the player has collected: how to keep it, move it to another device, or be rid of it. */
 export function DataSettings({ onRestored }: { readonly onRestored: () => void }) {
-  const [open, setOpen] = useState<'save' | 'restore' | 'reset' | null>(null);
+  const [open, setOpen] = useState<'home' | 'save' | 'restore' | 'reset' | null>(null);
   const isLost = useStore(persistenceStatus) === 'session';
   const foldOf = (name: NonNullable<typeof open>) => ({ open: open === name, onToggle: () => setOpen((now) => (now === name ? null : name)) });
   const close = () => setOpen(null);
@@ -22,6 +24,11 @@ export function DataSettings({ onRestored }: { readonly onRestored: () => void }
             <strong>Not kept after you close this page.</strong> This browser does not let the app store anything here. Copy a backup when you stop, and restore it next time.
           </p>
         </div>
+      )}
+      {isIOS && !isInstalled() && (
+        <Fold title="Add to your Home Screen" subtitle="A bigger table, and your hands are kept" icon={<PlusIcon />} {...foldOf('home')}>
+          <HomeScreen />
+        </Fold>
       )}
       <Fold title="Back up" subtitle="Hands, bankroll and settings in one file" icon={<ShareIcon />} {...foldOf('save')}>
         <SaveBackup />

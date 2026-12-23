@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cardName, newDeck, parseCards, seededRng, shuffle } from './cards';
-import { describeHole, describeMade, evaluate, holding, score, scoreMasks } from './evaluator';
+import { describeHole, evaluate, holding, score, scoreMasks, type Holding } from './evaluator';
 import { naiveScore } from './testing';
 import type { Card, HandCategory, Hole } from './types';
 
@@ -159,78 +159,83 @@ describe('describeHole', () => {
   });
 });
 
-describe('describeMade', () => {
+describe('holding', () => {
+  /** "top-pair + flush draw" */
+  const told = ({ made, flushDraw, straightDraw }: Holding): string => [made, flushDraw && 'flush draw', straightDraw].filter(Boolean).join(' + ');
+
   it.each([
-    ['Ah Kd', '', 'Ace-king offsuit'],
     // Pairs, relative to the board
-    ['Ah Kd', 'Kc 8s 3h', 'Top pair'],
-    ['Ah 8d', 'Kc 8s 3h', 'Middle pair'],
-    ['Ah 3d', 'Kc 8s 3c', 'Bottom pair'],
-    ['Ah 7d', 'Kc 9s 7h 2c', 'Low pair'],
-    ['Ah 2d', 'Kc 9s 7h 2c', 'Bottom pair'],
-    ['Qh Qd', 'Jc 8s 3h', 'Overpair'],
-    ['Qh Qd', 'Kc 8s 3h', 'Middle pair'],
-    ['5h 5d', 'Kc 8s 3h', 'Low pair'],
-    ['2h 2d', 'Kc 8s 3h', 'Underpair'],
+    ['Ah Kd', 'Kc 8s 3h', 'top-pair'],
+    ['Ah 8d', 'Kc 8s 3h', 'middle-pair'],
+    ['Ah 3d', 'Kc 8s 3c', 'bottom-pair'],
+    ['Ah 7d', 'Kc 9s 7h 2c', 'low-pair'],
+    ['Ah 2d', 'Kc 9s 7h 2c', 'bottom-pair'],
+    ['Qh Qd', 'Jc 8s 3h', 'overpair'],
+    ['Qh Qd', 'Kc 8s 3h', 'middle-pair'],
+    ['5h 5d', 'Kc 8s 3h', 'low-pair'],
+    ['2h 2d', 'Kc 8s 3h', 'underpair'],
     // A pair on the board belongs to everybody
-    ['Ah Kd', '9c 9s 4h', 'Ace high'],
-    ['Kh Jd', '9c 9s Ah', 'King high'],
-    ['Qh Qd', '9c 9s 4h', 'Overpair'],
-    ['Kh Jd', 'Kc 9s 9h', 'Top pair'],
-    ['Ah 4d', '9c 9s 4h', 'Bottom pair'],
-    ['7h 7d', '9c 9s 4h', 'Middle pair'],
-    ['Ah 9d', '9c 9s 4h', 'Trips'],
-    ['Kh 4d', 'Kc 9s 9h 4c', 'Top pair'],
-    ['Ah Qd', 'Kc Ks 9h 9c 4d', 'Ace high'],
-    ['Ah Ad', 'Kc Ks 9h 9c 4d', 'Overpair'],
-    ['Ah Kd', '7c 7s 7h', 'Ace high'],
-    ['Ah Kd', '7c 7s 7h 7d', 'Ace high'],
+    ['Ah Kd', '9c 9s 4h', 'high-card'],
+    ['Kh Jd', '9c 9s Ah', 'high-card'],
+    ['Qh Qd', '9c 9s 4h', 'overpair'],
+    ['Kh Jd', 'Kc 9s 9h', 'top-pair'],
+    ['Ah 4d', '9c 9s 4h', 'bottom-pair'],
+    ['7h 7d', '9c 9s 4h', 'middle-pair'],
+    ['Ah 9d', '9c 9s 4h', 'trips'],
+    ['Kh 4d', 'Kc 9s 9h 4c', 'top-pair'],
+    ['Ah Qd', 'Kc Ks 9h 9c 4d', 'high-card'],
+    ['Ah Ad', 'Kc Ks 9h 9c 4d', 'overpair'],
+    ['Ah Kd', '7c 7s 7h', 'high-card'],
+    ['Ah Kd', '7c 7s 7h 7d', 'high-card'],
     // A pocket pair that two better pairs or quads on the board have made worthless
-    ['5h 5d', 'Kc Ks 9h 9c', 'Pocket fives'],
-    ['5h 5d', 'Kc Ks 9h 9c 4d', 'Pocket fives'],
-    ['5h 5d', 'Kc Ks 9h 9c Ad', 'Playing the board'],
-    ['6h 6d', '7c 7s 7h 7d', 'Pocket sixes'],
+    ['5h 5d', 'Kc Ks 9h 9c', 'high-card'],
+    ['5h 5d', 'Kc Ks 9h 9c 4d', 'high-card'],
+    ['5h 5d', 'Kc Ks 9h 9c Ad', 'board'],
+    ['6h 6d', '7c 7s 7h 7d', 'high-card'],
     // The hole cards do not play at all
-    ['Qh Jd', 'Kc Ks 9h 9c Ad', 'Playing the board'],
-    ['3h 2d', 'Tc Js Qh Kc Ad', 'Playing the board'],
-    ['Ah Ad', 'Kc Qc 9c 5c 3c', 'Playing the board'],
-    ['Ah 2d', '7c 7s 7h 7d Ac', 'Playing the board'],
-    ['Ac Ad', 'Kc Qc 9c 5c 3c', 'Flush'],
-    ['Ah 2d', '9c Ts Jh Qc Kd', 'Straight'],
+    ['Qh Jd', 'Kc Ks 9h 9c Ad', 'board'],
+    ['3h 2d', 'Tc Js Qh Kc Ad', 'board'],
+    ['Ah Ad', 'Kc Qc 9c 5c 3c', 'board'],
+    ['Ah 2d', '7c 7s 7h 7d Ac', 'board'],
+    ['Ac Ad', 'Kc Qc 9c 5c 3c', 'flush'],
+    ['Ah 2d', '9c Ts Jh Qc Kd', 'straight'],
     // Better hands
-    ['Ah 8d', 'Ac 8s 3h', 'Two pair'],
-    ['8h 8d', 'Ac 8s 3h', 'Set'],
-    ['8h 8d', 'Ac 8s 3h 3c', 'Full house'],
-    ['8h 8d', 'Ac 8s 8c', 'Four of a kind'],
-    ['9h 8d', 'Tc Js Qh', 'Straight'],
-    ['9h 8h', '7h 6h 5h', 'Straight flush'],
-    ['Ah Kh', 'Qh Jh Th', 'Royal flush'],
-    ['Ah 2d', 'Kh Qh Jh Th 9h', 'Royal flush'],
-    ['Ah 8h', '7h 6h 2h', 'Flush'],
+    ['Ah 8d', 'Ac 8s 3h', 'two-pair'],
+    ['8h 8d', 'Ac 8s 3h', 'set'],
+    ['8h 8d', 'Ac 8s 3h 3c', 'full-house'],
+    ['8h 8d', 'Ac 8s 8c', 'quads'],
+    ['9h 8d', 'Tc Js Qh', 'straight'],
+    ['9h 8h', '7h 6h 5h', 'straight-flush'],
+    ['Ah Kh', 'Qh Jh Th', 'straight-flush'],
+    ['Ah 2d', 'Kh Qh Jh Th 9h', 'straight-flush'],
+    ['Ah 8h', '7h 6h 2h', 'flush'],
     // Draws
-    ['Ah Kh', 'Qh 8h 3c', 'Flush draw'],
-    ['Ah Kd', 'Qh 8h 3h', 'Flush draw'],
-    ['Ad Kd', 'Qh 8h 3h', 'Ace high'],
-    ['Ad Kd', 'Qh 8h 3h 2h', 'Ace high'],
-    ['Jh Td', '9c 8s 2h', 'Open-ended straight draw'],
-    ['5h 4d', '3c 2s Kh', 'Open-ended straight draw'],
-    ['Ah 2d', '3c 4s Kh', 'Gutshot'],
-    ['Ah Kd', 'Qc Js 2h', 'Gutshot'],
-    ['Jh 9d', '8c 7s 5h', 'Double gutshot'],
-    ['Qh Jd', 'Ac 9s 8h', 'Gutshot'],
-    ['Ah Kd', '9c 8s 7h 6c', 'Ace high'],
-    ['Kh 5d', '9c 8s 7h 6c', 'Straight'],
-    ['Ah Kh', 'Qh Jh 3c', 'Flush draw + gutshot'],
-    // Not "Flush + straight draw", which would read as a made flush
-    ['Jh Th', '9h 8h 2c', 'Flush draw + straight draw'],
-    ['Jh 9h', '8h 7c 5h', 'Flush draw + straight draw'],
-    ['Ah Qh', 'Qd 8h 3h', 'Top pair + flush draw'],
-    ['Jh Td', 'Tc 9s 8h', 'Top pair + straight draw'],
-    ['Qh 8d', '9c Ts 8h', 'Bottom pair + gutshot'],
+    ['Ah Kh', 'Qh 8h 3c', 'high-card + flush draw'],
+    ['Ah Kd', 'Qh 8h 3h', 'high-card + flush draw'],
+    ['Ad Kd', 'Qh 8h 3h', 'high-card'],
+    ['Ad Kd', 'Qh 8h 3h 2h', 'high-card'],
+    ['Jh Td', '9c 8s 2h', 'high-card + open-ended'],
+    ['5h 4d', '3c 2s Kh', 'high-card + open-ended'],
+    ['Ah 2d', '3c 4s Kh', 'high-card + gutshot'],
+    ['Ah Kd', 'Qc Js 2h', 'high-card + gutshot'],
+    ['Jh 9d', '8c 7s 5h', 'high-card + double-gutshot'],
+    ['Qh Jd', 'Ac 9s 8h', 'high-card + gutshot'],
+    ['Ah Kd', '9c 8s 7h 6c', 'high-card'],
+    ['Kh 5d', '9c 8s 7h 6c', 'straight'],
+    ['Ah Kh', 'Qh Jh 3c', 'high-card + flush draw + gutshot'],
+    ['Jh Th', '9h 8h 2c', 'high-card + flush draw + open-ended'],
+    ['Jh 9h', '8h 7c 5h', 'high-card + flush draw + double-gutshot'],
+    ['Ah Qh', 'Qd 8h 3h', 'top-pair + flush draw'],
+    ['Jh Td', 'Tc 9s 8h', 'top-pair + open-ended'],
+    ['Qh 8d', '9c Ts 8h', 'bottom-pair + gutshot'],
     // On the river a missed draw is nothing
-    ['Ah Kh', 'Qh 8h 3c 2d 7s', 'Ace high'],
+    ['Ah Kh', 'Qh 8h 3c 2d 7s', 'high-card'],
   ])('%s on %s: %s', (cards, board, text) => {
-    expect(describeMade(hole(cards), parseCards(board))).toBe(text);
+    expect(told(holding(hole(cards), parseCards(board)))).toBe(text);
+  });
+
+  it('knows the higher hole card', () => {
+    expect(holding(hole('Jd Kh'), parseCards('9c 9s Ah')).high).toBe(11);
   });
 
   it('does not credit the hero with a draw that lies on the board', () => {

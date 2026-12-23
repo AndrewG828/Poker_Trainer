@@ -5,6 +5,7 @@ import { playHand, randomHand } from '@/poker/testing';
 import type { HandState } from '@/poker/types';
 import { viewAt } from '@/poker/view';
 import { tableFormats } from './amounts';
+import { chipsFor, THICKNESS } from './chipStack';
 import { layout } from './layout';
 import type { Motion } from './motion';
 import { betMoves, buttonMove, potMoves, seatMoves, winnings, type Drawing } from './moves';
@@ -48,7 +49,7 @@ function everythingIn(scene: Scene, draw: Drawing): Moving {
   ];
   return {
     motions: motions.filter((motion) => motion !== null),
-    counts: [...seats.map(({ stack }) => stack), ...seats.map(({ turn }) => turn), ...piles.map(({ counting }) => counting)].filter((stage) => stage !== null),
+    counts: [...seats.map(({ stack }) => stack), ...seats.flatMap(({ turn }) => turn ?? []), ...piles.map(({ counting }) => counting)].filter((stage) => stage !== null),
   };
 }
 
@@ -123,10 +124,25 @@ describe('movements', () => {
     const award = [...scenesOf(state, FULL)].find(({ times }) => times?.award)!;
     const draw = drawing(3);
     const pot = potPile(draw.table, '2.5', true, draw.text);
-    const bet = betPile(draw.table.seats[1], '0.5', draw.text);
-    const goal = betMoves(award, draw, 1)?.piles[0].motion?.frames.at(-1)?.transform;
+    const bet = betPile(draw.table.seats[0], '1', draw.text);
+    const goal = betMoves(award, draw, 0)?.piles[0].motion?.frames.at(-1)?.transform;
     expect(potMoves(award, draw)?.shown).toBe(500);
     expect(goal).toMatch(`translate(${pot.x - bet.x}px, ${pot.y - bet.y}px)`);
+  });
+
+  it('pile up the bets that arrive in the pot, but no higher than the stack they become', () => {
+    const state = playHand(Array.from({ length: 8 }, () => 20_000), 'c c c c c c c x', { button: 0 });
+    const collect = [...scenesOf(state, FULL)].find(({ times }) => times?.collect)!;
+    const draw = drawing(8);
+    const landing = collect.now.seats.map(({ seat }) => {
+      const y = Number(/, (-?[\d.]+)px/.exec(String(betMoves(collect, draw, seat)?.piles[0].motion?.frames.at(-1)?.transform))?.[1]);
+      return y + betPile(draw.table.seats[seat], '1', draw.text).y;
+    });
+    const { y, size } = potPile(draw.table, '8', true, draw.text);
+    const floors = landing.map((foot) => Math.round((y - foot) / (THICKNESS * size)));
+    // 8 blinds are a stack of four chips: one green and three red ones.
+    expect(floors).toEqual([0, 1, 2, 3, 3, 3, 3, 3]);
+    expect(chipsFor(1600, 200)).toHaveLength(4);
   });
 
   it('hand back what nobody could call', () => {

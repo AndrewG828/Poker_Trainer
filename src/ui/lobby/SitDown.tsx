@@ -5,6 +5,7 @@ import { START } from '@/store/bankroll';
 import type { SavedSession } from '@/store/types';
 import { Button, Glass } from '@/ui/kit';
 import { chipsInPot } from './setup';
+import { ON_THE_WAY } from './start';
 
 /** How long the question stays before the button is itself again. */
 const ASK_MS = 4000;
@@ -17,6 +18,8 @@ interface SitDownProps {
   /** The table that is still open. Sitting down somewhere else closes it. */
   readonly open: SavedSession | null;
   readonly onPress: () => void;
+  /** Pressed, and the table is still loading. */
+  readonly waiting: boolean;
   /** Hovers over the content as glass. Otherwise it stands in its column. */
   readonly floating: boolean;
 }
@@ -25,7 +28,7 @@ interface SitDownProps {
  * The way to a new table, with the price on it. While another table is open that one is what the player most likely
  * wants, so this button steps back. In the middle of a hand it asks once more, in place, because chips are lost.
  */
-export function SitDown({ price, open, onPress, floating }: SitDownProps) {
+export function SitDown({ price, open, onPress, waiting, floating }: SitDownProps) {
   const lost = open ? chipsInPot(open) : 0;
   const [asks, setAsks] = useState(false);
   const pressedAt = useRef(-Infinity);
@@ -46,6 +49,7 @@ export function SitDown({ price, open, onPress, floating }: SitDownProps) {
   };
 
   const wordsFor = (): { readonly label: string; readonly note?: string } => {
+    if (waiting) return { label: ON_THE_WAY };
     if (price === null) return { label: `Fill up to ${formatMoney(START)}`, note: 'Free, it is play money' };
     if (asks) return { label: 'Give up the hand?', note: `${formatMoney(lost)} stays in the pot. Tap again to go.` };
     if (open) return { label: `New table · ${formatMoney(price)}`, note: 'Cashes out your open table first' };

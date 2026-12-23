@@ -1,6 +1,6 @@
 /** What a stored summary says about a hand, in a few words. */
 import type { DecisionSummary, Grade, HandSummary } from '@/coach/types';
-import type { Card, Position, Street } from '@/poker/types';
+import type { Card, Street } from '@/poker/types';
 
 const ORDER: readonly Grade[] = ['best', 'good', 'inaccuracy', 'mistake', 'blunder'];
 
@@ -25,18 +25,6 @@ const WHERE: Readonly<Record<Street, string>> = { 0: 'before the flop', 1: 'on t
 
 /** "before the flop", "on the turn" */
 export const onStreet = (street: Street): string => WHERE[street];
-
-const SEATS: Readonly<Record<Position, string>> = {
-  BTN: 'Button',
-  SB: 'Small blind',
-  BB: 'Big blind',
-  UTG: 'Under the gun',
-  '+1': 'Early position',
-  LJ: 'Lojack',
-  HJ: 'Hijack',
-  CO: 'Cutoff',
-};
-export const seatName = (position: Position): string => SEATS[position];
 
 const lastStreet = (board: readonly Card[]): Street => (board.length === 0 ? 0 : board.length === 3 ? 1 : board.length === 4 ? 2 : 3);
 

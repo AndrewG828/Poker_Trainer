@@ -12,6 +12,7 @@ import { useChances } from './chances';
 import { decisionAt, eventInto, filmOf, frameBefore, lastFrame, viewOf } from './film';
 import { tell } from './happening';
 import { NoReview } from './NoReview';
+import { Spoken } from './Spoken';
 import { Transport } from './Transport';
 import { useReplay } from './useReplay';
 import { useReplayKeys } from './useReplayKeys';
@@ -49,8 +50,8 @@ export function Replayer({ record, start, children }: ReplayerProps) {
   const chances = useChances(view, open);
   const text = tell(eventInto(film, frame), film.config, units);
   const decision = decisionAt(frames, frame);
-  /** With the review under the table instead of beside it, its verdict is said here as well. */
-  const verdict = !isSplit && frame === frames[decision] ? review?.decisions[decision] : undefined;
+  /** The decision that is open in this frame. */
+  const judged = frame === frames[decision] ? review?.decisions[decision] : undefined;
 
   const stepDecision = (direction: 1 | -1) => {
     const next = direction > 0 ? frames.find((at) => at > frame) : frames.findLast((at) => at < frame);
@@ -78,21 +79,22 @@ export function Replayer({ record, start, children }: ReplayerProps) {
     <div className="hr-page">
       <section ref={stage} className="hr-stage" aria-label="Table">
         <div className="hr-felt">
-          <Felt view={view} bots={bots} pace={replay.pace} open={open} chances={chances} />
+          <Felt view={view} bots={bots} pace={replay.pace} replay open={open} chances={chances} />
         </div>
         <Transport replay={replay} last={last} marks={marks} text={text} onDecision={stepDecision} open={open} onOpen={cardsUp.set}>
-          {verdict ? (
+          {judged && !isSplit ? ( // with the review under the table instead of beside it, its verdict is shown here as well
             <>
               <span className="hr-grade">
-                <GradeGlyph grade={verdict.verdict.grade} size={18} />
-                {GRADE_WORDS[verdict.verdict.grade]}
+                <GradeGlyph grade={judged.verdict.grade} size={18} />
+                {GRADE_WORDS[judged.verdict.grade]}
               </span>{' '}
-              <span className="hr-headline">{verdict.text.headline}</span>
+              <span className="hr-headline">{judged.text.headline}</span>
             </>
           ) : (
             <span className="hr-moment">{text}</span>
           )}
         </Transport>
+        <Spoken frame={frame} text={text} judged={judged} />
       </section>
       <section className="hr-review" aria-label="Review">
         {review && review.decisions.length > 0 ? (

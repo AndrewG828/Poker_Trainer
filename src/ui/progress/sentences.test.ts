@@ -37,7 +37,7 @@ describe('sentences', () => {
   });
 
   it('costs are summed up in words', () => {
-    expect(gradeWords({ grade: 'blunder', decisions: 0.04, loss: 0.72 })).toBe('Blunders are 4% of your decisions and 72% of what you give up');
+    expect(gradeWords({ grade: 'blunder', decisions: '4%', loss: 0.72 })).toBe('Blunders are 4% of your decisions and 72% of what you give up');
     expect(gradeWords(null)).toBe('You gave nothing away');
     expect(streetWords({ streets: [2, 3], share: 0.71 })).toBe('71% of it happens on the turn and on the river');
     expect(seatWords([{ position: 'BTN', hands: 60, per100: 4 }, { position: 'BB', hands: 60, per100: 9 }])).toBe('So far you give up most in the big blind');

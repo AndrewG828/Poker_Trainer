@@ -65,9 +65,9 @@ pub fn habits(style: Style) -> Option<Habits> {
     Some(match style {
         Style::Gto | Style::Adaptive => return None,
         Style::Tag => Habits {
-            open: [0.07, 0.0, 0.0, 0.0, 0.0],
-            versus: [0.14, 0.0, 0.0, 0.0, -0.03],
-            deep: [0.12, 0.0, 0.0, 0.0, -0.03],
+            open: [0.10, 0.0, 0.0, 0.0, 0.0],
+            versus: [0.20, 0.0, 0.0, 0.0, -0.14],
+            deep: [0.14, 0.0, 0.0, 0.0, -0.08],
             limp: None,
             post: [z, [0.03, 0.0, 0.0, 0.03, 0.01], [0.03, 0.0, 0.0, 0.0, -0.01], [0.03, 0.0, 0.0, -0.02, -0.03]],
             big: 0.03,

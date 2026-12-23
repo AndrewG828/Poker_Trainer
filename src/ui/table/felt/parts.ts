@@ -28,13 +28,12 @@ export interface PlateSpot {
   readonly room: number;
 }
 
-/** The position badge covers a part of the avatar, but never the letter in it. Where its text cannot get any smaller it grows away from there. */
+/** The position badge covers a part of the avatar, but never the letter in it. Where its text cannot get any smaller it grows upwards. */
 interface BadgeSpot {
   /** From the outer edge of the pod. */
   readonly out: number;
-  /** The edge next to the letter: the lower one of a badge above it, otherwise the upper one. */
+  /** Its lower edge, above the letter. */
   readonly y: number;
-  readonly isAbove: boolean;
 }
 
 export interface SeatParts {
@@ -79,16 +78,16 @@ const PODS: Readonly<Record<Mode, PodSpec>> = {
   portrait: {
     avatar: { x: 16, y: 0, w: 44, h: 44 },
     plate: { x: 0, y: 36, w: 76, h: 30 },
-    badge: { out: 0, y: 13, isAbove: true },
-    backs: { x: 47, y: 3, width: 19, step: 9, tilt: 8 },
+    badge: { out: 0, y: 13 },
+    backs: { x: 50, y: 3, width: 19, step: 8, tilt: 8 },
     faces: { x: 4.5, y: -15, width: 40, step: 27, tilt: 0 },
     hero: { plateHeight: 30, cards: { width: 64, step: 50, tilt: 3 } },
   },
   desktop: {
     avatar: { x: 34, y: 0, w: 60, h: 60 },
     plate: { x: 0, y: 48, w: 128, h: 44 },
-    badge: { out: 16, y: 17, isAbove: true },
-    backs: { x: 76, y: 3, width: 28, step: 13, tilt: 8 },
+    badge: { out: 16, y: 17 },
+    backs: { x: 80, y: 3, width: 28, step: 12, tilt: 8 },
     faces: { x: 16, y: -23, width: 56, step: 40, tilt: 0 },
     hero: { plateHeight: 40, cards: { width: 84, step: 66, tilt: 3 } },
   },
@@ -98,8 +97,9 @@ const PODS: Readonly<Record<Mode, PodSpec>> = {
     plate: { x: 23, y: 2, w: 69, h: 32 },
     strip: { x: 0, y: 20, w: 92, h: 16 },
     // Higher than the bet beside it, so that a long amount may stand out.
-    aside: { x: 62, y: -6, w: 34, h: 14 },
-    badge: { out: -4, y: 25, isAbove: false },
+    aside: { x: 62, y: -6, w: 33, h: 14 },
+    // No lower, or a long one would cover the first line of the plate.
+    badge: { out: -4, y: 4.5 },
     backs: { x: 66, y: -11, width: 17, step: 8, tilt: 8 },
     faces: { x: 0, y: -12, width: 34, step: 23, tilt: 0 },
     hero: { plateHeight: 24, cards: { width: 60, step: 48, tilt: 3 }, isRow: true },
@@ -111,8 +111,8 @@ const TWO_LINES = 28;
 /** Free space on both sides of a line. */
 const MARGIN = 5;
 
-/** A position in its badge, in em. The widest one is "UTG". */
-export const BADGE = { w: 2.9, h: 1.5 };
+/** A position in its badge, in em. The widest one is "UTG+1". */
+export const BADGE = { w: 4.1, h: 1.5 };
 /** What the badge leaves free around itself in the player's plate, together with the round end on the other side. The same as in felt.css. */
 const AROUND_BADGE = 22;
 
@@ -152,11 +152,14 @@ export function seatParts({ mode, seatScale: scale }: Pick<TableLayout, 'mode' |
     avatar: mirrored({ ...avatar, y: avatar.y + up }),
     closed,
     open: spec.strip && aside ? { plate: mirrored(scaled(spec.strip, scale)), isRow: true, aside, room: aside.w } : closed,
-    badge: { ...spec.badge, out: Math.round(spec.badge.out * scale), y: Math.round(spec.badge.y * scale) + up },
+    badge: { out: Math.round(spec.badge.out * scale), y: Math.round(spec.badge.y * scale) + up },
     backs: mirroredPair(pairOf(spec.backs, scale, up)),
     faces: mirroredPair(pairOf(spec.faces, scale)),
   };
 }
+
+/** px at scale 1 for the two cards of the player. */
+export const handWidth = (mode: Mode): number => PODS[mode].hero.cards.step + PODS[mode].hero.cards.width;
 
 export function heroParts(table: Pick<TableLayout, 'mode' | 'scale' | 'seatScale' | 'seats'>): HeroParts {
   const { mode, scale, seatScale, seats } = table;
@@ -166,7 +169,7 @@ export function heroParts(table: Pick<TableLayout, 'mode' | 'scale' | 'seatScale
   const plate = { x: 0, y: h - height, w, h: height };
   return {
     plate: { plate: isRow ? plate : roomy(plate), isRow, aside: null, room: w - AROUND_BADGE * seatScale - BADGE.w * textSizes(table).position },
-    cards: pairOf({ ...cards, x: (w / scale - cards.step - cards.width) / 2, y: 0 }, scale),
+    cards: pairOf({ ...cards, x: (w / scale - handWidth(mode)) / 2, y: 0 }, scale),
   };
 }
 
@@ -195,8 +198,11 @@ export interface PilePlace {
   readonly size: number;
 }
 
-/** px that chips take beside a text of this size. */
-export const chipRoom = ({ h }: Box, size: number): number => discSize(h) + PILE_GAP * size;
+/** px that a stack of chips of this height takes beside a text of this size. */
+export const chipRoom = (height: number, size: number): number => discSize(height) + PILE_GAP * size;
+
+/** em for the label of the pot. */
+export const potWidth = (amount: string, hasUnit = false): number => POT_WORD + widthOf(amount, hasUnit);
 
 const standing = ({ y, h }: Box, x: number): PilePlace => ({ x, y: y + h, size: discSize(h) });
 /** Chips and text stand side by side in the middle of the box. `width`: of the text, in px. */
@@ -211,5 +217,5 @@ export function betPile({ side, bet }: SeatPlace, amount: string, { bet: size }:
 
 /** The chips in the middle, beside "Pot 39 bb". */
 export function potPile({ pot }: Pick<TableLayout, 'pot'>, amount: string, hasUnit: boolean, { pot: size }: TextSizes): PilePlace {
-  return beside(pot, size * (POT_WORD + widthOf(amount, hasUnit)), size);
+  return beside(pot, size * potWidth(amount, hasUnit), size);
 }

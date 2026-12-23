@@ -2,6 +2,7 @@
 import type { Stage } from '@/game/timeline';
 import type { Cents, TableView } from '@/poker/types';
 import type { TableFormats } from './amounts';
+import { chipsFor, THICKNESS } from './chipStack';
 import type { Counting } from './Count';
 import type { TableLayout } from './layout';
 import { HERO } from './looks';
@@ -21,8 +22,8 @@ type TwoCards<T> = readonly [T, T];
 
 export interface SeatMoves {
   readonly cards: TwoCards<Motion | null>;
-  /** When the cards turn over. */
-  readonly turn: Stage | null;
+  /** When each of the cards turns over. */
+  readonly turn: TwoCards<Stage> | null;
   /** A hand that was just thrown away: it is drawn for the last time. */
   readonly thrown: TwoCards<Motion> | null;
   readonly stack: Counting | null;
@@ -32,6 +33,10 @@ export interface SeatMoves {
 const AT_REST: SeatMoves = { cards: [null, null], turn: null, thrown: null, stack: null };
 
 const both = <T,>(make: (order: 0 | 1) => T): TwoCards<T> => [make(0), make(1)];
+
+/** How much later the second card of a hand turns, as a share of the time for both. Together they would look like a door. */
+const FOLLOWS = 0.2;
+const oneByOne = (stage: Stage): TwoCards<Stage> => both((order) => partOf(stage, order * FOLLOWS, 1 - FOLLOWS + order * FOLLOWS));
 
 /** The view before this one, if it shows the same hand. */
 const beforeIn = ({ now, before }: Pick<Scene, 'now' | 'before'>): TableView | null => (before?.config.id === now.config.id ? before : null);
@@ -54,13 +59,13 @@ export function seatMoves(scene: Scene, { table }: Drawing, seat: number): SeatM
     const places = seat === HERO ? heroParts(table).cards : seatParts(table, place).backs;
     const stages = times.deal[seat];
     moves.cards = both((order) => dealt(table, middle(places, order), places[order].width, order, stages[order], pace));
-    if (seat === HERO) moves.turn = times.look;
+    if (seat === HERO && times.look) moves.turn = oneByOne(times.look);
   }
   if (times.reveal && seat !== HERO && was && !was.hole && is.hole) {
     const { backs, faces } = seatParts(table, place);
-    const stage = times.reveal;
-    moves.cards = both((order) => turnedUp(backs[order], faces[order], stage, pace));
-    moves.turn = stage;
+    const turn = oneByOne(times.reveal);
+    moves.cards = both((order) => turnedUp(backs[order], faces[order], turn[order], pace));
+    moves.turn = turn;
   }
   if (times.fold && seat !== HERO && was && !was.folded && is.folded) {
     const { backs } = seatParts(table, place);
@@ -105,6 +110,15 @@ const swapped = (was: Cents, is: Cents, stage: Stage, still: boolean): readonly 
   { amount: is, motion: appearAfter(stage, { still }) },
 ];
 
+/** The bets land on top of each other, so that they are a stack before they become the new one. It is the lowest that `seat` can stand on. */
+function discsUnder(scene: Scene, seat: number): number {
+  const last = beforeIn(scene);
+  if (!last) return 0;
+  const discs = (amount: Cents): number => chipsFor(amount, last.config.bb).length;
+  const landed = last.seats.slice(0, seat).reduce((sum, { bet }) => sum + discs(bet), discs(last.collected));
+  return Math.max(0, Math.min(landed, discs(last.pot) - discs(last.seats[seat].bet)));
+}
+
 /** What the chips in front of a player do: in from the stack, back to it, or into the pot with everybody else's. */
 export function betMoves(scene: Scene, drawing: Drawing, seat: number): PileMoves | null {
   const { table, text, formats } = drawing;
@@ -116,7 +130,9 @@ export function betMoves(scene: Scene, drawing: Drawing, seat: number): PileMove
   const plate = plateOf(table, seat);
 
   if (times.collect && was > 0) {
-    return { piles: [{ amount: was, motion: gathered(pileOf(was), potStack(scene, drawing), times.collect, pace) }], shown: was, counting: null, label: fadeOut(partOf(times.collect, 0, 0.25)) };
+    const stack = potStack(scene, drawing);
+    const place = { ...stack, y: stack.y - discsUnder(scene, seat) * THICKNESS * stack.size };
+    return { piles: [{ amount: was, motion: gathered(pileOf(was), place, times.collect, pace) }], shown: was, counting: null, label: fadeOut(partOf(times.collect, 0, 0.25)) };
   }
   if (!times.chips || was === bet) return null;
   if (bet < was) {
@@ -142,7 +158,7 @@ export function potMoves(scene: Scene, { table, text }: Drawing): PotMoves | nul
   if (!chips && !collect && !award) return null;
   const was = beforeIn(scene) ?? { pot: 0, collected: 0 };
   const shown = potShown(scene);
-  const shift = collect && was.collected === 0 && !pace.still ? passedOn({ x: chipRoom(table.pot, text.pot) / 2, y: 0 }, { x: 0, y: 0 }, collect, pace) : null;
+  const shift = collect && was.collected === 0 && !pace.still ? passedOn({ x: chipRoom(table.pot.h, text.pot) / 2, y: 0 }, { x: 0, y: 0 }, collect, pace) : null;
 
   if (award) {
     // The chips of this pot leave all at once. What is left are side pots for others.

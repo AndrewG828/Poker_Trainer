@@ -4,7 +4,9 @@
 use crate::brain::{Brain, Player};
 use crate::cards::{combo_index, Card};
 use crate::eval::eval_cards;
+use crate::referee::Referee;
 use crate::rng::Rng;
+use crate::style::Style;
 use crate::tree::{side_pots, Action, Betting, Kind};
 
 /// One action and the situation it was made in.
@@ -31,6 +33,10 @@ pub struct Hand {
     pub showdown: u8,
     /// Share of the pot each player took at showdown.
     pub share: Vec<f32>,
+    /// The same as `net` on average, but with hardly any luck in it.
+    pub fair: Vec<f32>,
+    /// Chips given away by not taking the best action, as balanced play sees it.
+    pub given: Vec<f32>,
 }
 
 /// What everybody gets back when the hand ends on this board.
@@ -67,17 +73,35 @@ pub fn think(brain: &mut Brain, combo: usize) {
     }
 }
 
-/// Plays one hand. `deck` holds two cards per seat, then the board.
-pub fn play_hand(brain: &mut Brain, stacks: &[i32], blinds: (i32, i32), chip: i32, players: &[Player], deck: &[Card], dice: &mut Rng) -> Hand {
+/// Which of two brains plays for this player.
+fn head(p: &Player) -> usize {
+    (p.style == Some(Style::Adaptive)) as usize
+}
+
+/// Plays one hand. `deck` holds two cards per seat, then the board. `luck`
+/// stands for everything else that is left to chance: with the same number,
+/// players who think alike do the same in the same situation.
+///
+/// Bots that answer habits think with the second brain, all others with the
+/// first. If they shared one, those with habits would know the plan against them.
+pub fn play_hand(brains: &mut [Brain; 2], stacks: &[i32], blinds: (i32, i32), chip: i32, players: &[Player], deck: &[Card], luck: u64) -> Hand {
     let n = stacks.len();
     let holes: Vec<(Card, Card)> = (0..n).map(|i| (deck[2 * i], deck[2 * i + 1])).collect();
     let runout = &deck[2 * n..2 * n + 5];
-    brain.new_hand(stacks, blinds.0, blinds.1, chip, players.to_vec(), dice.next_u32() as u64);
+    let dice = |number: usize| Rng::new(luck.wrapping_mul(0x9E37_79B9_7F4A_7C15).wrapping_add(number as u64));
+    let needed: Vec<usize> = (0..2).filter(|&k| players.iter().any(|p| head(p) == k)).collect();
+    for &k in &needed {
+        let known = |p: &Player| if k == 0 && head(p) == 1 { Player { style: Some(Style::Gto), ..*p } } else { *p };
+        brains[k].new_hand(stacks, blinds.0, blinds.1, chip, players.iter().map(known).collect(), luck);
+        brains[k].session.as_mut().unwrap().keep_all();
+    }
+    let mut referee = Referee::new(n, luck);
+    let mut turns = vec![0usize; n];
     let mut moves = vec![];
     let mut saw_flop = 0u8;
     let live = |b: &Betting| (0..n).filter(|&i| b.is_live(i)).fold(0u8, |m, i| m | 1 << i);
     loop {
-        let s = brain.session.as_ref().unwrap();
+        let s = brains[needed[0]].session.as_ref().unwrap();
         if s.betting.live_count() < 2 {
             break;
         }
@@ -90,14 +114,21 @@ pub fn play_hand(brain: &mut Brain, stacks: &[i32], blinds: (i32, i32), chip: i3
             if s.street == 3 || all_in {
                 break;
             }
-            let cards = [&runout[..3], &runout[3..4], &runout[4..5]][s.street];
-            brain.deal(cards);
+            let (from, to) = [(0, 3), (3, 4), (4, 5)][s.street];
+            referee.dealt(live(&s.betting), s.pot() as f32, &runout[..from], &runout[..to]);
+            needed.iter().for_each(|&k| brains[k].deal(&runout[from..to]));
             continue;
         };
         let combo = combo_index(holes[seat].0, holes[seat].1);
-        think(brain, combo);
-        let d = brain.decide(combo, dice.f32()).expect("a bot always finds something to do");
-        let s = brain.session.as_ref().unwrap();
+        // What an action means has to be known to everybody.
+        needed.iter().for_each(|&k| think(&mut brains[k], combo));
+        turns[seat] += 1;
+        let brain = &mut brains[head(&players[seat])];
+        let d = brain.decide(combo, dice(turns[seat] * n + seat).f32()).expect("a bot always finds something to do");
+        let plan = brain.policy().unwrap();
+        let s = brain.session.as_mut().unwrap();
+        let value = s.policy(&brain.lib, true, true).unwrap();
+        referee.decided(live(&s.betting), &s.board, &plan, &value, d.action);
         let b = &s.betting;
         moves.push(Move {
             seat,
@@ -108,8 +139,9 @@ pub fn play_hand(brain: &mut Brain, stacks: &[i32], blinds: (i32, i32), chip: i3
             raises: b.raises,
             can_raise: b.can_raise(seat),
         });
-        brain.act(d.action);
+        needed.iter().for_each(|&k| brains[k].act(d.action));
     }
+    let brain = &brains[needed[0]];
     let s = brain.session.as_ref().unwrap();
     let b = &s.betting;
     let end = live(b);
@@ -120,6 +152,7 @@ pub fn play_hand(brain: &mut Brain, stacks: &[i32], blinds: (i32, i32), chip: i3
         const RUNS: usize = 400;
         let gone: Vec<Card> = holes.iter().flat_map(|h| [h.0, h.1]).chain(s.board.iter().copied()).collect();
         let mut rest: Vec<Card> = (0..52).filter(|c| !gone.contains(c)).collect();
+        let mut dice = dice(0);
         for _ in 0..RUNS {
             let mut board = s.board.clone();
             let need = 5 - board.len();
@@ -142,6 +175,8 @@ pub fn play_hand(brain: &mut Brain, stacks: &[i32], blinds: (i32, i32), chip: i3
         saw_flop,
         showdown,
         share: back.iter().map(|x| x / pot).collect(),
+        fair: referee.result(b, &s.board),
+        given: referee.given,
     }
 }
 
@@ -151,6 +186,9 @@ pub struct Stats {
     pub hands: u32,
     pub net: f64,
     pub net2: f64,
+    /// See `Hand`.
+    pub fair: f64,
+    pub given: f64,
     pub vpip: u32,
     pub pfr: u32,
     /// (times done, chances)
@@ -174,6 +212,8 @@ impl Stats {
         let x = h.net[seat] as f64 / bb as f64;
         self.net += x;
         self.net2 += x * x;
+        self.fair += h.fair[seat] as f64 / bb as f64;
+        self.given += h.given[seat] as f64 / bb as f64;
         let pre: Vec<&Move> = h.moves.iter().filter(|m| m.street == 0).collect();
         let mine: Vec<&&Move> = pre.iter().filter(|m| m.seat == seat).collect();
         self.vpip += mine.iter().any(|m| m.action.kind == Kind::Call || m.action.kind.aggressive()) as u32;
@@ -245,6 +285,8 @@ impl Stats {
         self.hands += o.hands;
         self.net += o.net;
         self.net2 += o.net2;
+        self.fair += o.fair;
+        self.given += o.given;
         self.vpip += o.vpip;
         self.pfr += o.pfr;
         two(&mut self.threebet, o.threebet);
@@ -267,10 +309,12 @@ impl Stats {
         let p = |a: u32, b: u32| if b == 0 { "  –".into() } else { format!("{:3.0}", 100.0 * a as f64 / b as f64) };
         let q = |x: (u32, u32)| p(x.0, x.1);
         format!(
-            "{:7} hands {:+7.1} ±{:4.1} bb/100 | VPIP {:4.1} PFR {:4.1} 3B {} F3B {} BBfold {} | cbet {} Fcbet {} AF {:3.1} AFq {} WTSD {} W$SD {}",
+            "{:7} hands {:+7.1} ±{:4.1} bb/100, without luck {:+6.1}, gives away {:4.1} | VPIP {:4.1} PFR {:4.1} 3B {} F3B {} BBfold {} | cbet {} Fcbet {} AF {:3.1} AFq {} WTSD {} W$SD {}",
             self.hands,
             100.0 * mean,
             100.0 * se,
+            100.0 * self.fair / h,
+            100.0 * self.given / h,
             100.0 * self.vpip as f64 / h,
             100.0 * self.pfr as f64 / h,
             q(self.threebet),

@@ -12,7 +12,9 @@ import {
   isSmallPair,
   isSuited,
   lacksFolds,
+  playsOn,
   priceIsGood,
+  sparePoints,
 } from '../conditions';
 import { findKind, foldsAreKnown, highestEv, LIVE, ofClass } from '../facts';
 import {
@@ -67,6 +69,17 @@ function allInRange(s: Spot): string {
   if (!s.duel || !s.rival) return against(s);
   const words = narrowRange(s.rival.grid);
   return words ? `against ${words}` : `against the ${percent(s.rival.width)} of hands ${s.rival.name} goes in with`;
+}
+
+/**
+ * With players behind, win chance and price can argue for the other play: the
+ * chance counts everybody who is in, but some of them fold, or more come in.
+ */
+function countingTheRest(s: Spot): string | null {
+  if (!playsOn(s) || (s.should === 'fold') === (s.had < s.need)) return null;
+  const change = s.likes > s.had ? 'more as soon as one of them folds' : 'less as soon as somebody else joins in';
+  const chance = `${hand(s)} ${verb(s, 'has', 'have')} ${percent(s.had)} ${allInRange(s)}, and ${change}`;
+  return `${chance}. All in all that is worth ${percent(s.likes)}, and you needed ${percent(s.need)}.`;
 }
 
 /** Players who only called the big blind. Whoever still has to act does not count towards the win chance. */
@@ -127,9 +140,11 @@ export const PREFLOP: readonly Template[] = [
     play: 'fold',
     fixes: ['passive'],
     praises: true,
-    when: (s) => isPreflop(s) && facesAllIn(s) && s.likes < s.need,
+    when: (s) => isPreflop(s) && facesAllIn(s) && sparePoints(s) < 0,
     headline: () => 'All-in: fold',
     body: (s) => {
+      const all = countingTheRest(s);
+      if (all) return [lead(s, 'Good fold', all)];
       const cost = s.mode === 'correct' ? `, so calling loses about ${average(s, s.verdict.loss)}` : '';
       const has = verb(s, 'has', 'have');
       return [
@@ -148,6 +163,8 @@ export const PREFLOP: readonly Template[] = [
     when: (s) => isPreflop(s) && facesAllIn(s) && s.likes >= s.need,
     headline: () => 'All-in: call',
     body: (s) => {
+      const all = countingTheRest(s);
+      if (all) return [lead(s, 'Good call', all)];
       const has = verb(s, 'has', 'have');
       return [
         lead(s, 'Good call', `you needed ${percent(s.need)}, and ${hand(s)} ${has} ${percent(s.had)} ${allInRange(s)}.${stakes(s)}`),

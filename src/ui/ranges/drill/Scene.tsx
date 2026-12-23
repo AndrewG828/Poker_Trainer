@@ -1,17 +1,19 @@
 import { memo, useLayoutEffect, useRef } from 'react';
 import type { CSSProperties } from 'react';
 import { positions } from '@/poker/rules';
+import { SEAT_NAMES } from '@/poker/seatNames';
 import { PlayingCard } from '@/ui/cards';
 import { EASE, FADE_MS, prefersStill, useElementSize } from '@/ui/kit';
 import { betsAfter, lastOf, potAfter, type Step, stepsOf } from '../line';
 import { lookOf } from '../look';
-import { seatCode, size } from '../words';
+import { size } from '../words';
 import type { Deal } from './deal';
 import { placesFor } from './places';
 
 /** The size in px for which everything was drawn. */
 const DRAWN = { width: 358, height: 236 };
 const CARD_WIDTH = 58;
+const BACK_WIDTH = 13;
 /** On a low table the cards give way first: everything else is hardly readable already. */
 const cardWidth = (scale: number, height: number): number => Math.max(30, Math.round(Math.min(CARD_WIDTH * scale, height / 4)));
 
@@ -53,7 +55,7 @@ export const Scene = memo(function Scene({ trail, cards }: Pick<Deal, 'trail' | 
             const bet = bets[seat];
             return (
               <div key={seat}>
-                <Chair seat={seatCode(seat)} step={turn < 0 ? undefined : step} color={turn < 0 ? undefined : colorOf(trail, turn)} turn={turn} style={{ left: `${x}%`, top: `${y}%` }} />
+                <Chair seat={SEAT_NAMES[seat].short} step={turn < 0 ? undefined : step} color={turn < 0 ? undefined : colorOf(trail, turn)} turn={turn} scale={scale} style={{ left: `${x}%`, top: `${y}%` }} />
                 {bet !== undefined && <Bet bb={bet} turn={turn} style={{ left: `${betX}%`, top: `${betY}%` }} />}
               </div>
             );
@@ -64,7 +66,7 @@ export const Scene = memo(function Scene({ trail, cards }: Pick<Deal, 'trail' | 
               <PlayingCard key={card} card={card} width={cardWidth(scale, height)} decorative style={{ rotate: `${i === 0 ? -5 : 5}deg` }} className="r-hero-card" />
             ))}
             <span className="r-plate r-hero-plate">
-              <b>{seatCode(seats[hero])}</b>
+              <b>{SEAT_NAMES[seats[hero]].short}</b>
             </span>
           </div>
         </div>
@@ -87,22 +89,28 @@ interface ChairProps {
   readonly color: string | undefined;
   /** The place of that action in the hand, -1 without one. */
   readonly turn: number;
+  readonly scale: number;
   readonly style: CSSProperties;
 }
 
-function Chair({ seat, step, color, turn, style }: ChairProps) {
+function Chair({ seat, step, color, turn, scale, style }: ChairProps) {
   const isOut = step?.kind === 'fold';
+  const isAllIn = step?.kind === 'raise' && step.allIn;
   return (
     <div className="r-chair" data-out={isOut || undefined} data-turn={turn} style={style}>
       {!isOut && (
         <span className="r-backs">
-          <i />
-          <i />
+          <PlayingCard card={null} width={BACK_WIDTH * scale} decorative />
+          <PlayingCard card={null} width={BACK_WIDTH * scale} decorative />
         </span>
       )}
       <span className="r-plate">
         <b>{seat}</b>
-        {step && <small style={{ '--c': color } as CSSProperties}>{step.allIn && step.kind === 'raise' ? 'All-in' : DID[step.kind]}</small>}
+        {step && (
+          <small data-all-in={isAllIn || undefined} style={{ '--c': color } as CSSProperties}>
+            {isAllIn ? 'All-in' : DID[step.kind]}
+          </small>
+        )}
       </span>
     </div>
   );
@@ -145,10 +153,9 @@ function dealIn(scene: HTMLElement): () => void {
       const turn = Number(el.dataset.turn);
       if (turn < 0) return;
       const delay = LEAD_MS + turn * TURN_MS;
-      if (el.matches('[data-out]')) play(el, [{ opacity: 1 }, {}], 200, delay);
-      else if (el.matches('.r-bet')) play(el, [{ opacity: 0, transform: 'scale(.6)' }, {}], 200, delay);
-      const word = el.querySelector('small');
-      if (word) play(word, [{ opacity: 0 }, {}], 160, delay);
+      if (el.matches('.r-bet')) play(el, [{ opacity: 0, transform: 'scale(.6)' }, {}], 200, delay);
+      el.querySelectorAll('[data-out] b').forEach((name) => play(name, [{ opacity: 1 }, {}], 200, delay));
+      el.querySelectorAll('small').forEach((word) => play(word, [{ opacity: 0 }, {}], 160, delay));
     });
   }
   return () => animations.forEach((animation) => animation.cancel());

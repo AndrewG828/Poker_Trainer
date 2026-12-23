@@ -41,6 +41,19 @@ pub struct Brain {
 /// Actions rarer than this are noise of an unfinished solve.
 const CLEAN: f32 = 0.035;
 
+/// How often a bot takes each action with this hand.
+pub fn mix(p: &Policy, combo: usize) -> Vec<f32> {
+    let mut mix: Vec<f32> = (0..p.actions.len()).map(|i| p.freq[i * NUM_COMBOS + combo]).collect();
+    if mix.iter().all(|&x| x <= 0.0) {
+        // A hand the solver has no row for: take the cheapest way out.
+        mix[0] = 1.0;
+    }
+    mix.iter_mut().filter(|x| **x < CLEAN).for_each(|x| *x = 0.0);
+    let sum: f32 = mix.iter().sum();
+    mix.iter_mut().for_each(|x| *x /= sum);
+    mix
+}
+
 impl Default for Brain {
     fn default() -> Self {
         Brain::new(Limits::play())
@@ -184,16 +197,7 @@ impl Brain {
     /// number in 0..1.
     pub fn decide(&mut self, combo: usize, dice: f32) -> Option<Decision> {
         let p = self.policy()?;
-        let a = p.actions.len();
-        let mut mix: Vec<f32> = (0..a).map(|i| p.freq[i * NUM_COMBOS + combo]).collect();
-        let peak = mix.iter().cloned().fold(0.0, f32::max);
-        if peak <= 0.0 {
-            // A hand the solver has no row for: take the cheapest way out.
-            mix[0] = 1.0;
-        }
-        mix.iter_mut().filter(|x| **x < CLEAN).for_each(|x| *x = 0.0);
-        let sum: f32 = mix.iter().sum();
-        mix.iter_mut().for_each(|x| *x /= sum);
+        let mix = mix(&p, combo);
         let mut left = dice.clamp(0.0, 0.999_999);
         let mut pick = mix.iter().rposition(|&x| x > 0.0).unwrap();
         for (i, &x) in mix.iter().enumerate() {

@@ -115,7 +115,7 @@ export const ChevronLeftIcon: IconComponent = BackIcon;
 export const ChevronDownIcon: IconComponent = (p) => <Line {...p}><path d="M5.2 9.1 12 15.9l6.8-6.8" /></Line>;
 export const ChevronUpIcon: IconComponent = (p) => <Line {...p}><path d="M5.2 14.9 12 8.1l6.8 6.8" /></Line>;
 /** The mark of a choice that opens in place. */
-export const ChevronUpDownIcon: IconComponent = (p) => <Line {...p}><path d="M6.9 9.1 12 4l5.1 5.1M6.9 14.9 12 20l5.1-5.1" /></Line>;
+export const ChevronUpDownIcon: IconComponent = (p) => <Line {...p}><path d="M6.9 8.7 12 3.6l5.1 5.1M6.9 15.3 12 20.4l5.1-5.1" /></Line>;
 export const LeaveIcon: IconComponent = (p) => (
   <Line {...p}>
     <path d="M13.6 4.2H8a2.7 2.7 0 0 0-2.7 2.7v10.2A2.7 2.7 0 0 0 8 19.8h5.6" />

@@ -10,8 +10,11 @@
 /* ---- furniture ---- */
 .f-rail, .f-cloth, .f-board, .f-place, .f-pot, .f-side-pots, .f-bet, .f-dealer, .f-seat, .f-card, .f-avatar, .f-plate, .f-badge { position: absolute; }
 .f-rail { background: var(--rail); box-shadow: var(--rail-shadow); }
-/* The grain is hardly seen, but without it a large dark gradient shows its steps. */
-.f-cloth { background: url("./grain.png?inline") 0 0 / 64px, var(--felt); box-shadow: var(--felt-shadow), 0 0 0 1px rgb(0 0 0 / .55), 0 1px 0 1px rgb(255 255 255 / .07); }
+/* The grain is hardly seen, but without it a large dark gradient shows its steps. The rail is padded: it falls off into the dark towards the cloth. */
+.f-cloth {
+  background: url("./grain.png?inline") 0 0 / 64px, var(--felt);
+  box-shadow: var(--felt-shadow), 0 0 0 1px rgb(0 0 0 / .6), 0 0 calc(5px * var(--u)) calc(1.5px * var(--u)) rgb(0 0 0 / .5);
+}
 .f-cloth::after { content: ""; position: absolute; inset: calc(26px * var(--u)); border-radius: calc(var(--u) * 999px); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .05); }
 
 /* ---- the middle ---- */
@@ -69,10 +72,19 @@
 button.f-seat { transition: scale .24s var(--ease-move); }
 button.f-seat:active { scale: calc(1 - .04 * var(--slide)); transition: scale var(--dur-press) ease-out; }
 .f-seat:focus-visible { outline-offset: 0; border-radius: calc(var(--plate-r) * var(--u)); }
-.f-body, .f-hand { position: absolute; inset: 0; transition: opacity var(--soft); }
-.f-body[data-folded] { opacity: .42; }
-.f-hand[data-folded] { opacity: .45; }
+.f-body, .f-hand { position: absolute; inset: 0; }
+.f-avatar { border-radius: 50%; background: #0E1116; box-shadow: 0 calc(2px * var(--u)) calc(6px * var(--u)) rgb(0 0 0 / .4); }
 .f-avatar .k-avatar-ring { transition: opacity var(--soft), scale calc(var(--soft) * var(--slide)) var(--ease-move); }
+/* Who is out of the hand goes dark. If he were see-through, the rail would run through his name and his cards. */
+.f-avatar .k-avatar-orb, .f-body > .f-plate > * { transition: opacity var(--soft); }
+.f-body[data-folded] .k-avatar-orb { opacity: .38; }
+.f-body[data-folded] > .f-plate > * { opacity: .5; }
+/* What he has just done is still news. */
+.f-body[data-folded] > .f-plate > [data-tone="action"] { opacity: .85; }
+.f-body > .f-badge { translate: 0 -100%; }
+.f-body[data-folded] > .f-badge { color: #8A919C; }
+.f-hand { transition: filter var(--soft); }
+.f-hand[data-folded] { filter: brightness(.46) saturate(.6); }
 
 .f-plate {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(1.5px * var(--u)); overflow: hidden;
@@ -88,7 +100,7 @@ button.f-seat:active { scale: calc(1 - .04 * var(--slide)); transition: scale va
 .f-seat[data-side="hero"] > .f-plate {
   display: grid; grid-template-columns: minmax(max-content, 1fr) auto minmax(calc(9px * var(--u)), 1fr); align-content: center; justify-items: center; column-gap: 0; border-radius: 99px;
 }
-.f-seat[data-side="hero"] > .f-plate > * { grid-column: 2; }
+.f-seat[data-side="hero"] > .f-plate > :not(.f-bar) { grid-column: 2; }
 .f-seat[data-side="hero"] > .f-plate > .f-badge { position: static; grid-area: 1 / 1 / span 2; place-self: center start; margin-inline: calc(8px * var(--u)) calc(5px * var(--u)); }
 .f-seat[data-side="hero"] > .f-plate[data-row] { grid-template-columns: minmax(max-content, 1fr) auto auto minmax(calc(9px * var(--u)), 1fr); align-items: baseline; }
 .f-seat[data-side="hero"] > .f-plate[data-row] > .f-badge { grid-row: 1; }
@@ -105,7 +117,7 @@ button.f-seat:active { scale: calc(1 - .04 * var(--slide)); transition: scale va
 [data-side="right"] > .f-body > .f-figure { justify-content: flex-end; }
 .f-figure[data-kind="won"] { color: var(--gold); }
 .f-allin { padding: .08em .45em; border-radius: 5px; background: var(--allin); box-shadow: inset 0 0 0 1px var(--allin-line); color: #FFF; font-size: .86em; }
-.f-bar { position: absolute; inset: auto 9px 2.5px; height: 3px; overflow: hidden; border-radius: 2px; background: rgb(255 255 255 / .18); }
+.f-bar { position: absolute; inset: auto calc(var(--plate-r) * var(--u)) 2.5px; height: 3px; overflow: hidden; border-radius: 2px; background: rgb(255 255 255 / .18); }
 .f-bar > span { display: block; height: 100%; transform-origin: 0 0; background: var(--text); transition: transform var(--count-ms) var(--ease-move); }
 .f-plate:has(> .f-bar) { padding-bottom: 3.5px; }
 .f-plate:not([data-row]):has(> .f-bar) { gap: 0; }
@@ -124,5 +136,7 @@ button.f-seat:active { scale: calc(1 - .04 * var(--slide)); transition: scale va
 .f-passing > .f-hand { inset: auto; }
 
 /* ---- cards ---- */
+/* At a seat they stay where they are when they win: the header is close above the one at the top. */
+.f-body .c-card[data-winning] { translate: none; }
 .f-card .c-card { transition-duration: var(--lift-ms), var(--lift-ms), calc(var(--lift-ms) * var(--slide)); transition-delay: var(--lift-at); }
 .f-card .c-card::after { transition-duration: var(--lift-ms); transition-delay: var(--lift-at); }

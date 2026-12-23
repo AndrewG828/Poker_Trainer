@@ -12,10 +12,10 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "engine:build": "node scripts/build-engine.mjs",
-    "engine:test": "cargo test --release --manifest-path engine/Cargo.toml"
+    "engine:test": "cargo test --release --lib --manifest-path engine/Cargo.toml"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.12"
   },
   "dependencies": {
     "react": "^19.3.1",

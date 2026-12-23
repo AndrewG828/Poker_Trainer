@@ -41,7 +41,7 @@ export function listingOf(summaries: readonly HandSummary[], query: Query): List
   }
   const filter = FILTERS.find(({ value }) => value === query.filter)?.value ?? 'all';
   const kept: Query = filter === 'all' ? {} : { filter };
-  return { leak, filter, hands: selectHands(summaries, { filter }), routeOf: (hand) => ({ screen: 'hands', id: hand.id, query: kept }) };
+  return { leak, filter, hands: selectHands(summaries, filter), routeOf: (hand) => ({ screen: 'hands', id: hand.id, query: kept }) };
 }
 
 interface Neighbours {

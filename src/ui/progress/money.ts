@@ -26,7 +26,7 @@ export const writtenShort = (sum: number, units: Units): string => formatAmount(
 
 /* ---- result against result without all-in luck ---- */
 
-export interface Results {
+interface Results {
   readonly net: readonly number[];
   /** With every pot shared by win chance from the moment nobody could act any more. */
   readonly expected: readonly number[];

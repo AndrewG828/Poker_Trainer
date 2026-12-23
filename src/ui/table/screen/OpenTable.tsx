@@ -35,6 +35,8 @@ import { announcement, spoken } from './words';
 const ROOMY = '(min-width: 1100px)';
 /** From the end of a hand to the next one, when hands follow by themselves. */
 const AUTO_NEXT_MS = 2600;
+/** They wait this long for the coach. On a slow device a review can take longer, and is then found in the history. */
+const PATIENCE_MS = 8000;
 
 /** Practice is played on another cloth, so that nobody ever mistakes it for a hand that counts. */
 const practiceFelt = (usual: Settings['felt']): Settings['felt'] => (usual === 'graphite' ? 'midnight' : 'graphite');
@@ -55,7 +57,8 @@ export function OpenTable({ state, setup }: OpenTableProps) {
 
   const reading = useReading(state, autoReview);
   const [seat, setSeat] = useState<number | null>(null);
-  const [isLeaving, setLeaving] = useState(false);
+  /** The hand in which the player has asked to leave. Once it is over there is nothing left to ask. */
+  const [leavingIn, setLeavingIn] = useState<string | null>(null);
   const [hiddenHint, setHiddenHint] = useState<HandState | null>(null);
   /** The player has folded and did not want to wait for the end. It stays true until new cards come. */
   const [hasJumped, setJumped] = useState(false);
@@ -71,9 +74,12 @@ export function OpenTable({ state, setup }: OpenTableProps) {
   useMoveOver(place, reading.isCardOpen && isRoomy);
   useMakeRoom(place, isHintOpen ? '.rv-hint' : reading.isCardOpen ? '.rv-card' : null);
 
-  /** The coach may still have something to say, or the player is reading. */
-  const isEarly = reading.isBusy || reading.isCardOpen || seat !== null || isLeaving || (reviewing !== null && autoReview !== 'off');
-  const nextIn = autoNext && phase === 'over' && !practice && !isEarly ? AUTO_NEXT_MS : undefined;
+  const isRunning = hand !== null && !hand.over && !practice;
+  const isLeaving = isRunning && leavingIn === hand.config.id;
+
+  const isReading = reading.isBusy || reading.isCardOpen || seat !== null || isLeaving;
+  const hasMore = reviewing !== null && autoReview !== 'off';
+  const nextIn = autoNext && phase === 'over' && !practice && !isReading ? (hasMore ? PATIENCE_MS : AUTO_NEXT_MS) : undefined;
   useEffect(() => {
     if (nextIn === undefined) return;
     const timer = setTimeout(() => session.next(), nextIn);
@@ -89,7 +95,6 @@ export function OpenTable({ state, setup }: OpenTableProps) {
     setRushed(view);
     session.skip();
   };
-  const isRunning = hand !== null && !hand.over && !practice;
   const leave = () => {
     const before = bankroll.get().balance;
     session.leave();
@@ -127,11 +132,11 @@ export function OpenTable({ state, setup }: OpenTableProps) {
         isHintOpen={isHintOpen}
         onHint={toggleHint}
         onTopUp={topUp}
-        onLeave={() => (isRunning && !hand.players[HERO].folded ? setLeaving(true) : leave())}
+        onLeave={() => (isRunning && !hand.players[HERO].folded ? setLeavingIn(hand.config.id) : leave())}
         onEndPractice={() => session.endPractice()}
       />
       <div className="ts-stage" onClick={onFelt}>
-        <Felt view={table} bots={bots} pace={view && view !== rushed ? pace : null} chances={runout} onSeat={(at) => at !== HERO && setSeat(at)} />
+        <Felt view={table} bots={bots} pace={view && view !== rushed ? pace : null} replay={state.queued !== null} chances={runout} onSeat={(at) => at !== HERO && setSeat(at)} />
       </div>
       <Dock
         state={state}
@@ -141,7 +146,7 @@ export function OpenTable({ state, setup }: OpenTableProps) {
         onSkip={skip}
         isCovered={reading.isCardOpen && !isRoomy}
         isWaiting={reading.isWaiting}
-        autoNext={nextIn}
+        autoNext={hasMore ? undefined : nextIn}
         onReview={() => reading.setCard(!reading.isCardOpen)}
         onDecision={openReview}
         onNext={() => session.next()}
@@ -170,7 +175,7 @@ export function OpenTable({ state, setup }: OpenTableProps) {
       {lastSeat !== null && (
         <SeatSheet open={seat !== null} onClose={() => setSeat(null)} bot={bots[lastSeat - 1]} seat={table.seats[lastSeat]} seen={seen[bots[lastSeat - 1].id]} players={setup.players} units={units} />
       )}
-      {hand && <LeaveSheet open={isLeaving && isRunning} hand={hand} units={units} onClose={() => setLeaving(false)} onLeave={leave} />}
+      {hand && <LeaveSheet open={isLeaving} hand={hand} units={units} onClose={() => setLeavingIn(null)} onLeave={leave} />}
     </div>
   );
 }

@@ -23,7 +23,7 @@
 
 /* ---- range grid ---- */
 /* Never higher than what can be seen of it at once. That counts on a phone on its side. */
-.ch-range { position: relative; width: 100%; max-width: max(288px, calc(100dvh - var(--header-space) - 12px)); margin-inline: auto; touch-action: pan-y; cursor: crosshair; border-radius: 6px; -webkit-user-select: none; user-select: none; }
+.ch-range { position: relative; width: 100%; max-width: max(288px, calc(var(--app-h) - var(--header-space) - 12px)); margin-inline: auto; touch-action: pan-y; cursor: crosshair; border-radius: 6px; -webkit-user-select: none; user-select: none; }
 .ch-range:focus-visible { outline-offset: 5px; }
 .ch-range-box { position: relative; width: 100%; aspect-ratio: 1; }
 .ch-range canvas { position: absolute; font-family: var(--font); }

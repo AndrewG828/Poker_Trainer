@@ -42,7 +42,7 @@ function summarizeDecision(decision: ReviewedDecision): DecisionSummary[] {
   ];
 }
 
-export interface SummaryOptions {
+interface SummaryOptions {
   /** When the hand was played, Unix time in ms. */
   readonly time: number;
   /** Played on from an earlier decision: kept out of money and statistics. */

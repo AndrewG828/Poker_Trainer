@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import type { CSSProperties } from 'react';
 import { formatPercent } from '@/poker/format';
-import type { Position } from '@/poker/types';
 import type { TableFormats } from './amounts';
 import { Count, type Counting } from './Count';
 import type { Box } from './layout';
@@ -17,9 +16,9 @@ interface PlateProps extends Pick<SeatLook, 'caption' | 'tone' | 'color' | 'figu
   /** How long win chances take to count to a new value. */
   readonly chanceMs: number;
   /** At the beginning of the plate, for a seat without an avatar. */
-  readonly badge?: Position;
+  readonly badge?: string;
   /** Shown in the plate when open cards cover its place at the avatar. */
-  readonly position?: Position | null;
+  readonly position?: string | null;
   /** Printed small after a stack. */
   readonly unit?: string | null;
 }
@@ -39,7 +38,7 @@ export function Plate({ spot: { plate, isRow, aside, room }, caption, tone, colo
       {!isRow && position && hasRoomFor(written, position, text, room) && where}
       {figure === 'all-in' && <span className="f-allin">{written}</span>}
       {figure === 'chance' && <Chance share={amount} ms={chanceMs} />}
-      {figure === 'stack' && <Count value={amount} format={formats.stack} counting={counting} />}
+      {figure === 'stack' && <Count value={amount} format={formats.stack} step={formats.step} counting={counting} />}
       {figure === 'stack' && unit && <span className="f-unit">{unit}</span>}
       {figure === 'won' && <span className="num">{written}</span>}
       {aside && bar}
@@ -66,5 +65,5 @@ export const placed = ({ x, y, w, h }: Box): CSSProperties => ({ left: x, top: y
 function Chance({ share, ms }: { readonly share: number; readonly ms: number }) {
   const [shown, setShown] = useState<{ readonly share: number; readonly counting: Counting | null }>({ share, counting: null });
   if (shown.share !== share) setShown({ share, counting: ms > 0 ? { from: shown.share, at: 0, ms } : null });
-  return <Count value={share} format={formatPercent} counting={shown.counting} />;
+  return <Count value={share} format={formatPercent} step={0.01} counting={shown.counting} />;
 }

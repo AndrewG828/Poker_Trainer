@@ -174,7 +174,7 @@ button.k-pill:is([aria-pressed="true"], [data-selected])[data-surface="fill"]:ac
 /* ---- screen ---- */
 .k-screen { position: absolute; inset: 0; }
 /* The scroll padding keeps what gets the focus out from under the bars. */
-.k-scroller { position: absolute; inset: 0; overflow: hidden auto; overscroll-behavior: contain; padding-bottom: var(--tabbar-space); scroll-padding: var(--header-space) 0 var(--tabbar-space); scrollbar-width: none; outline: none; }
+.k-scroller { position: absolute; inset: 0; overflow: hidden auto; overscroll-behavior: contain; touch-action: manipulation; padding-bottom: var(--tabbar-space); scroll-padding: var(--header-space) 0 var(--tabbar-space); scrollbar-width: none; outline: none; }
 .k-content {
   display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-7); align-content: start;
   width: 100%; max-width: calc(var(--content) + 2 * var(--gutter)); margin-inline: auto;
@@ -223,6 +223,8 @@ button.k-pill:is([aria-pressed="true"], [data-selected])[data-surface="fill"]:ac
 .k-row-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
 .k-row-subtitle { font: var(--type-foot); color: var(--text-2); text-wrap: pretty; }
 .k-row-value { color: var(--text-2); white-space: nowrap; }
+.k-row-choice { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.k-row-choice > svg { margin-inline-end: -3px; color: var(--text-3-raised); }
 .k-row-chevron { flex: none; color: var(--text-3); margin-inline-end: -4px; }
 .k-row-chevron[data-fold] { transition: rotate calc(.25s * var(--slide)) var(--ease-move); }
 [aria-expanded="true"] .k-row-chevron[data-fold] { rotate: 180deg; }
@@ -318,7 +320,7 @@ label.k-row:not([data-disabled]) { cursor: pointer; }
 .k-sheet-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; }
 .k-sheet-title h2 { font: var(--type-title-2); letter-spacing: var(--track-title); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .k-sheet-actions { display: flex; align-items: center; gap: 12px; margin-inline-start: auto; }
-.k-sheet-body { flex: 1 1 auto; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; scroll-padding: 12px 0 24px; padding: 12px 20px calc(24px + var(--home)); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-6); align-content: start; scrollbar-width: none; mask-image: linear-gradient(transparent, #000 12px); }
+.k-sheet-body { flex: 1 1 auto; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; touch-action: manipulation; scroll-padding: 12px 0 24px; padding: 12px 20px calc(24px + var(--home)); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-6); align-content: start; scrollbar-width: none; mask-image: linear-gradient(transparent, #000 12px); }
 /* Content dissolves towards the title and the buttons. A mask is fine here: the glass is the parent, not a child. */
 .k-sheet-body:has(+ .k-sheet-foot) { padding-bottom: 20px; mask-image: linear-gradient(transparent, #000 12px, #000 calc(100% - 20px), transparent); }
 .k-sheet-foot { display: flex; gap: 12px; flex: none; padding: 4px 20px calc(20px + var(--home)); }
@@ -329,7 +331,7 @@ label.k-row:not([data-disabled]) { cursor: pointer; }
 
 /* ---- popover, menu, term ---- */
 .k-pop { --lg-k: .6; --lg-r: 28px; outline: none; }
-.k-pop-body { max-height: var(--pop-max, 70vh); overflow: hidden auto; overscroll-behavior: contain; padding: 18px 20px 20px; border-radius: inherit; }
+.k-pop-body { max-height: var(--pop-max, 70vh); overflow: hidden auto; overscroll-behavior: contain; touch-action: manipulation; padding: 18px 20px 20px; border-radius: inherit; }
 .k-pop-body:has(> .k-menu) { padding: 6px; }
 .k-menu { display: grid; --lg-pad: 6px; }
 .k-menu-item { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 8px 14px; border-radius: max(var(--r-min), calc(var(--lg-r) - 6px)); text-align: start; }
@@ -397,10 +399,11 @@ label.k-row:not([data-disabled]) { cursor: pointer; }
 
 /* ---- wide: the bar moves to the top centre, sheets become panels ---- */
 @media (min-width: 760px) {
-  .k-tabbar { inset: calc(var(--safe-t) + 10px) auto auto calc(50% - 220px); width: 440px; height: 52px; }
+  /* Narrower where a notch pushes the header's buttons, up to 148px of them, towards it. */
+  .k-tabbar { --bar-w: min(440px, 100% - 2 * (max(var(--edge-l), var(--edge-r)) + 156px)); inset: calc(var(--safe-t) + 10px) auto auto calc(50% - var(--bar-w) / 2); width: var(--bar-w); height: 52px; }
   .k-tab { grid-auto-flow: column; justify-content: center; align-items: center; gap: 7px; font: 600 14px/18px var(--font); }
   .k-tab svg { width: 20px; height: 20px; }
-  .k-tabbar[data-min] { width: 440px; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); }
+  .k-tabbar[data-min] { width: var(--bar-w); grid-template-columns: repeat(var(--n), minmax(0, 1fr)); }
   .k-tabbar[data-min] .k-tab { opacity: 1; visibility: visible; width: auto; justify-self: stretch; }
   .k-tabbar[data-min] .k-tab span { display: inline; }
   .k-tabbar[data-min] .k-tabbar-thumb { background: rgb(255 255 255 / .15); }

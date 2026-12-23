@@ -7,11 +7,10 @@ import type { SeatProfile } from '@/brain/types';
 import { flagsOf } from '@/coach/line';
 import { newDeck, shuffle, type Rng } from '@/poker/cards';
 import { replay } from '@/poker/script';
-import type { Card, Cents, HandConfig, HandState } from '@/poker/types';
+import type { Card, Cents, HandConfig, HandState, Hole } from '@/poker/types';
 import { pickBots } from '@/store/bots';
-import type { Bot, SavedSession, TableSetup } from '@/store/types';
-import { isCount, isInteger, isNumber, isRecord } from '@/store/validate';
-import type { SeenPlay } from './types';
+import { stake } from '@/store/session';
+import type { Bot, SavedSession, SeenPlay, TableSetup, TableTotals } from '@/store/types';
 
 export const HERO = 0;
 const HERO_ID = 'hero';
@@ -22,18 +21,11 @@ const SHORT = 0.4;
 /** A bot with more than this many buy-ins starts again with one. */
 const RICH = 2.5;
 
-/** What has happened since the table was opened. */
-interface Totals {
-  readonly net: Cents;
-  readonly lossBb: number;
-  /** Number of the last hand that is part of `lossBb`: the coach needs a moment longer than the money. */
-  readonly rated: number;
-  readonly seen: Readonly<Record<string, SeenPlay>>;
-}
-
-/** The store keeps every field of a table, also the ones it does not know. That way the totals survive a reload. */
+/** The store keeps every field of a table, also the ones it does not know. */
 export interface Table extends SavedSession {
-  readonly totals: Totals;
+  readonly totals: TableTotals;
+  /** The id of the hand that was dealt last, by which the history knows it. Null before the first one. */
+  readonly lastHand: string | null;
 }
 
 export const buyInOf = ({ depth, bb }: TableSetup): Cents => Math.round(depth * bb);
@@ -53,29 +45,15 @@ export function newTable(setup: TableSetup, startedAt: number, rng: Rng): Table 
     startedAt,
     script: null,
     totals: { net: 0, lossBb: 0, rated: 0, seen: {} },
+    lastHand: null,
   };
 }
 
-const isSeenPlay = (value: unknown): value is SeenPlay =>
-  isRecord(value) && [value.hands, value.entered, value.raised, value.bets, value.calls].every(isCount);
-
-/** A table from the store. Without usable totals the chips still tell what was won. */
+/** A table from the store. Without its totals the chips still tell what was won. */
 export function readTable(saved: SavedSession): Table {
-  const { net, lossBb, rated, seen } = 'totals' in saved && isRecord(saved.totals) ? saved.totals : {};
-  const stack = saved.script ? saved.script.config.seats[HERO].stack : saved.stacks[HERO];
-  return {
-    ...saved,
-    totals: {
-      net: isInteger(net) ? net : stack - saved.boughtIn,
-      lossBb: isNumber(lossBb) ? lossBb : 0,
-      rated: isCount(rated) ? rated : 0,
-      seen: isRecord(seen) ? Object.fromEntries(Object.entries(seen).flatMap(([id, play]) => (isSeenPlay(play) ? [[id, play]] : []))) : {},
-    },
-  };
+  const { totals = { net: stake(saved) - saved.boughtIn, lossBb: 0, rated: 0, seen: {} } } = saved;
+  return { ...saved, totals, lastHand: 'lastHand' in saved && typeof saved.lastHand === 'string' ? saved.lastHand : null };
 }
-
-/** The number of a hand is part of its id, and the moment the table was opened makes it unique for good. */
-export const handId = ({ startedAt, handNumber }: SavedSession): string => `${startedAt.toString(36)}-${handNumber}`;
 
 export const profilesOf = (bots: readonly Bot[]): readonly SeatProfile[] => [
   { id: HERO_ID, style: 'human' },
@@ -100,24 +78,38 @@ export function withStacks(table: Table, stacks: readonly Cents[]): Table {
   return { ...table, stacks, boughtIn: Math.max(0, table.boughtIn + brought) };
 }
 
+/**
+ * The moment the table was opened and the number of the hand do not make an id unique: a table can go on from the same
+ * hand twice, on two pages or after a backup. So four letters and digits are left to chance.
+ */
+const newId = ({ startedAt }: Table, number: number, rng: Rng): string =>
+  [startedAt.toString(36), number, rng.below(36 ** 4).toString(36).padStart(4, '0')].join('-');
+
 /** The table one hand further, and that hand. */
 export function deal(table: Table, rng: Rng): { readonly table: Table; readonly config: HandConfig } {
   const { setup, bots, stacks } = table;
   const { players, bb } = setup;
-  const next = { ...table, button: (table.button + 1) % players, handNumber: table.handNumber + 1 };
+  const button = (table.button + 1) % players;
+  const number = table.handNumber + 1;
   const deck = shuffle(newDeck(), rng);
   const card = (): Card => deck.pop()!;
+  /** The higher one first, as players say it. Which one came first means nothing, and this way it looks the same everywhere. */
+  const hole = (): Hole => {
+    const [a, b] = [card(), card()];
+    return a > b ? [a, b] : [b, a];
+  };
+  const id = newId(table, number, rng);
   const people = [{ id: HERO_ID, name: HERO_NAME }, ...bots];
   return {
-    table: next,
+    table: { ...table, button, handNumber: number, lastHand: id },
     config: {
-      id: handId(next),
-      number: next.handNumber,
-      button: next.button,
+      id,
+      number,
+      button,
       sb: Math.max(1, Math.round(bb / 2)),
       bb,
       chip: Math.max(1, Math.round(bb / 10)),
-      seats: people.map(({ id, name }, seat) => ({ id, name, stack: stacks[seat], hole: [card(), card()] })),
+      seats: people.map(({ id, name }, seat) => ({ id, name, stack: stacks[seat], hole: hole() })),
       runout: [card(), card(), card(), card(), card()],
     },
   };
@@ -125,7 +117,7 @@ export function deal(table: Table, rng: Rng): { readonly table: Table; readonly 
 
 const NOTHING_SEEN: SeenPlay = { hands: 0, entered: 0, raised: 0, bets: 0, calls: 0 };
 
-function observed(seen: Totals['seen'], hand: HandState): Totals['seen'] {
+function observed(seen: TableTotals['seen'], hand: HandState): TableTotals['seen'] {
   const opponents = hand.config.seats.slice(HERO + 1).map(({ id }, i): readonly [string, SeenPlay] => {
     const { hands, entered, raised, bets, calls } = seen[id] ?? NOTHING_SEEN;
     const flags = flagsOf(hand, HERO + 1 + i);

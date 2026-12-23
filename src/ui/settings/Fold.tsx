@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef } from 'react';
 import type { ReactNode } from 'react';
-import { ChevronDownIcon, prefersStill } from '@/ui/kit';
+import { prefersStill, Row } from '@/ui/kit';
 
 interface FoldProps {
   readonly title: string;
@@ -35,17 +35,8 @@ export function Fold({ title, subtitle, icon, danger, open, onToggle, children }
     };
   }, [open]);
   return (
-    <div ref={fold} className="s-fold" data-open={open || undefined}>
-      <button ref={button} type="button" className="k-row" data-danger={danger || undefined} aria-expanded={open} aria-controls={open ? id : undefined} onClick={onToggle}>
-        <span className="k-row-leading">{icon}</span>
-        <span className="k-row-main">
-          <span className="k-row-text">
-            <span>{title}</span>
-            <span className="k-row-subtitle">{subtitle}</span>
-          </span>
-          <ChevronDownIcon size={16} className="s-fold-mark" />
-        </span>
-      </button>
+    <div ref={fold} className="s-fold">
+      <Row ref={button} leading={icon} title={title} subtitle={subtitle} danger={danger} chevron="fold" aria-expanded={open} aria-controls={open ? id : undefined} onClick={onToggle} />
       {open && (
         <div id={id} className="s-fold-body">
           {children}

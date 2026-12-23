@@ -8,12 +8,12 @@
  */
 import { legal } from '@/poker/rules';
 import type { Action, HandState } from '@/poker/types';
-import { loadAssets } from './assets';
+import { loadAssets, type Delivery } from './assets';
 import { OVERTAKEN } from './bots';
 import { publicPart } from './hand';
 import { BotsHost, CoachHost, type Assets } from './host';
 import { Remote, serve, type Port } from './remote';
-import type { BotDecision, Brain, BrainStatus, SeatProfile } from './types';
+import type { BotDecision, Brain, BrainStatus, BrainTable, SeatProfile } from './types';
 
 /** Much longer than a bot ever takes. After that something is wrong, and the game has to go on. */
 const PATIENCE_MS = 12_000;
@@ -26,7 +26,7 @@ export interface Line {
 }
 
 export interface BrainOptions {
-  readonly load?: (onProgress: (share: number) => void) => Promise<Assets>;
+  readonly load?: (onProgress: (share: number) => void, table?: BrainTable) => Promise<Delivery>;
   readonly spawn?: (role: 'bots' | 'coach', onFailure: (error: Error) => void) => Line;
 }
 
@@ -99,6 +99,9 @@ async function assemble(assets: Assets, spawn: NonNullable<BrainOptions['spawn']
 export function createBrain({ load = loadAssets, spawn = spawnWorker }: BrainOptions = {}): Brain {
   let seats: readonly SeatProfile[] = [];
   let assets: Assets | null = null;
+  /** Gets the charts that were left out so that the first hand can start sooner. Null once they are here. */
+  let missing: (() => Promise<Assets['charts']>) | null = null;
+  let completing: Promise<void> | null = null;
   let starting: Promise<Team> | null = null;
   let team: Team | null = null;
   let strength = 1;
@@ -107,8 +110,12 @@ export function createBrain({ load = loadAssets, spawn = spawnWorker }: BrainOpt
   const listeners = new Set<(status: BrainStatus) => void>();
   const tell = (status: BrainStatus): void => listeners.forEach((listener) => listener(status));
 
-  async function start(): Promise<Team> {
-    const loaded = (assets ??= await load((share) => tell({ ready: false, progress: 0.9 * share, error: null })));
+  async function start(table?: BrainTable): Promise<Team> {
+    if (!assets) {
+      const { rest = null, ...first } = await load((share) => tell({ ready: false, progress: 0.9 * share, error: null }), table);
+      [assets, missing] = [first, rest];
+    }
+    const loaded = assets;
     const onLoss = (): void => {
       // While it is still starting, it is replaced below.
       if (team?.isLost()) [team, starting] = [null, null];
@@ -120,11 +127,12 @@ export function createBrain({ load = loadAssets, spawn = spawnWorker }: BrainOpt
   }
 
   /** Everything below waits for the first `init`, or starts it. */
-  const ready = (): Promise<Team> =>
-    (starting ??= start().then(
+  const ready = (table?: BrainTable): Promise<Team> =>
+    (starting ??= start(table).then(
       (made) => {
         team = made;
         tell({ ready: true, progress: 1, error: null });
+        complete().catch(ignore);
         return made;
       },
       (error: unknown) => {
@@ -134,6 +142,19 @@ export function createBrain({ load = loadAssets, spawn = spawnWorker }: BrainOpt
         throw error;
       },
     ));
+
+  /** Resolves when all charts are here. If some do not arrive, the next one who needs them tries again. */
+  const complete = (): Promise<void> => (completing ??= addRest().finally(() => (completing = null)));
+
+  async function addRest(): Promise<void> {
+    if (!missing || !assets) return;
+    const charts = await missing();
+    missing = null;
+    assets = { ...assets, charts: [...assets.charts, ...charts] };
+    // Whoever starts from now on has them all.
+    const now = await starting?.catch(ignore);
+    if (now) await Promise.all([now.bots.call('addCharts', [charts]), now.coach.call('addCharts', [charts])]);
+  }
 
   /** Should a worker die over a question, the next one gets to answer it. */
   async function ask<R>(question: (team: Team) => Promise<R>): Promise<R> {
@@ -146,12 +167,19 @@ export function createBrain({ load = loadAssets, spawn = spawnWorker }: BrainOpt
     }
   }
 
+  /** For questions that every chart may be needed for. */
+  async function askWithAll<R>(question: (team: Team) => Promise<R>): Promise<R> {
+    await ready();
+    await complete();
+    return ask(question);
+  }
+
   return {
-    async init(onStatus) {
+    async init(onStatus, table) {
       if (onStatus) listeners.add(onStatus);
       if (team) onStatus?.({ ready: true, progress: 1, error: null });
       try {
-        await ready();
+        await ready(table);
       } finally {
         if (onStatus) listeners.delete(onStatus);
       }
@@ -181,8 +209,8 @@ export function createBrain({ load = loadAssets, spawn = spawnWorker }: BrainOpt
     equity: (holes, board) => ask(({ coach }) => coach.call('odds', [holes, board])),
     hint: (state) => ask(({ coach }) => coach.call('hint', [state])),
     review: (state, onDecision) => ask(({ coach }) => coach.call('review', [state], onDecision)),
-    chartIndex: () => ask(({ coach }) => coach.call('chartIndex', [])),
-    chart: (players, depth, line) => ask(({ coach }) => coach.call('chart', [players, depth, line])),
+    chartIndex: () => askWithAll(({ coach }) => coach.call('chartIndex', [])),
+    chart: (players, depth, line) => askWithAll(({ coach }) => coach.call('chart', [players, depth, line])),
     tendencies: (id) => ask(({ bots }) => bots.call('tendencies', [id])),
 
     async exportMemory() {

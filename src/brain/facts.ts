@@ -19,7 +19,7 @@ const [FOUR, TEN, ACE] = [2, 8, 12];
 type ByCombo = Float32Array;
 
 /** What is known about a decision by combination. */
-export interface Knowledge {
+interface Knowledge {
   readonly tier: Tier;
   readonly options: readonly (Omit<OptionFacts, 'allIn'> & { readonly strategy: ByCombo })[];
   readonly equity: number;
@@ -73,6 +73,15 @@ export function spotOf(state: HandState): SpotKind {
 export function winnable({ players }: HandState, seat: number): Cents {
   const most = players[seat].total + players[seat].stack;
   return sum(players.map((p) => Math.min(p.total, most)));
+}
+
+/**
+ * What a call puts at stake. Chips that nobody else has put in come back, as
+ * when the big blind is all-in for less than the price of a call.
+ */
+function priceOf({ players }: HandState, seat: number, toCall: Cents): Cents {
+  const { total } = players[seat];
+  return Math.min(toCall, Math.max(...players.map((p) => p.total)) - total);
 }
 
 /**
@@ -286,8 +295,10 @@ export function decisionFacts(
   const rivals = rivalsOf(state, HERO);
   // Whoever is all-in stays to the end. Folds of the others then win no pot, and their share would promise that.
   const canAllFold = rivals.every((i) => players[i].stack > 0);
+  // Before the flop somebody can always hold aces. A chart where everybody folds has no answer to this size.
+  const isKnown = (folds: number): boolean => street > 0 || folds < 0.995;
   const allowed = legal(state);
-  const toCall = allowed?.toCall ?? 0;
+  const toCall = priceOf(state, HERO, allowed?.toCall ?? 0);
   const faced = toCall > 0 ? facedBet(state) : null;
   const bettor = faced?.seat ?? -1;
   const measured = contenders(state, HERO);
@@ -324,7 +335,7 @@ export function decisionFacts(
     tier: known.tier,
     options: options.map(({ strategy: _, response, ...option }) => ({
       ...option,
-      response: canAllFold ? response : null,
+      response: canAllFold && response && isKnown(response.fold) ? response : null,
       allIn: isAllIn(option.action),
     })),
     equity: known.equity,

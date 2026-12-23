@@ -1,10 +1,10 @@
 /* ===== glass.css : Liquid Glass (iOS 27 fit) for WebKit, Gecko and Chromium =====
    Only for controls that float above content. Never glass on glass: things on a glass panel use .on-glass. */
 
-/* Registered so that glass.ts can read the radius in px even when it comes from calc() or a token. */
+/* Registered so that glassEffects.ts can read the radius in px even when it comes from calc() or a token. */
 @property --lg-r { syntax: "<length>"; inherits: true; initial-value: 26px; }
 @property --lg-glow { syntax: "<length>"; inherits: true; initial-value: 24px; }
-@property --lg-lens { syntax: "*"; inherits: false; } /* set per element by glass.ts; must not leak into children */
+@property --lg-lens { syntax: "*"; inherits: false; } /* set per element by glassEffects.ts; must not leak into children */
 
 @layer glass {
 
@@ -55,7 +55,7 @@
 .lg--capsule { --lg-r: 999px; }
 button.lg, a.lg { cursor: pointer; }
 
-/* Safari 18 on macOS 13/14 has only the prefixed property and ignores var() inside it. glass.ts sets the class.
+/* Safari 18 on macOS 13/14 has only the prefixed property and ignores var() inside it. glassEffects.ts sets the class.
    Do not write this as @supports: Lightning CSS (Vite 8) rewrites the condition so it can never match. */
 html.lg-legacy .lg { -webkit-backdrop-filter: blur(6px) saturate(1.76) brightness(.86); }
 html.lg-legacy .lg--bar { -webkit-backdrop-filter: blur(10px) saturate(1.9) brightness(.38); }
@@ -93,7 +93,7 @@ html.lg-legacy .lg--panel { -webkit-backdrop-filter: blur(18px) saturate(2) brig
 }
 .lg[data-pressed]::before { opacity: 1; --lg-glow: var(--reach, 90px); transition: opacity .08s linear, --lg-glow .26s ease-out; }
 
-/* ---- 5. Chromium only: edge refraction. Class set by glass.ts, never by @supports.
+/* ---- 5. Chromium only: edge refraction. Class set by glassEffects.ts, never by @supports.
    Blur first: a url() filter cuts its picture off at the edge, and blurring that cut lets the sharp page shine
    through there. :where keeps the specificity of a plain .lg, so the closed states below still win. ---- */
 :where(html.lg-lens) .lg { backdrop-filter: blur(var(--lg-blur)) var(--lg-lens,) saturate(var(--lg-sat)) brightness(var(--lg-dim)); }

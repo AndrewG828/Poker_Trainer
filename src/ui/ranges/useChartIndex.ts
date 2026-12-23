@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Brain, ChartIndex } from '@/brain/types';
 
-export interface Opening {
+interface Opening {
   /** Null until the charts are there. */
   readonly index: ChartIndex | null;
   /** 0..1 */

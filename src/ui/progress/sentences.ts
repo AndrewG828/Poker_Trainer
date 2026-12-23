@@ -1,8 +1,9 @@
 /** One line in words above each chart: what it says, so that nobody has to work it out. */
-import { at, listed } from '@/coach/words';
+import { listed } from '@/coach/words';
 import type { StatLine } from '@/coach/types';
 import { formatBb, formatPercent } from '@/poker/format';
 import type { NumberStyle } from '@/poker/format';
+import { SEAT_NAMES } from '@/poker/seatNames';
 import { onStreet } from '@/ui/hands/reading';
 import type { WinRate } from './money';
 import type { Change, Costliest, Trend } from './play';
@@ -38,7 +39,7 @@ const GRADES = { inaccuracy: 'Inaccuracies', mistake: 'Mistakes', blunder: 'Blun
 
 export const gradeWords = (costliest: Costliest | null): string =>
   costliest
-    ? `${GRADES[costliest.grade]} are ${formatPercent(costliest.decisions)} of your decisions and ${formatPercent(costliest.loss)} of what you give up`
+    ? `${GRADES[costliest.grade]} are ${costliest.decisions} of your decisions and ${formatPercent(costliest.loss)} of what you give up`
     : 'You gave nothing away';
 
 /** What chance alone would hardly do: the sign of the win rate is known, or it is not. */
@@ -70,5 +71,5 @@ export function streetWords(costly: ReturnType<typeof costlyStreets>): string {
 
 export function seatWords(seats: readonly SeatCost[]): string {
   const most = seats.reduce<SeatCost | null>((a, b) => (a && a.per100 >= b.per100 ? a : b), null);
-  return most && most.per100 >= 0.1 ? `So far you give up most ${at(most.position)}` : 'You give up next to nothing in any seat';
+  return most && most.per100 >= 0.1 ? `So far you give up most ${SEAT_NAMES[most.position].at}` : 'You give up next to nothing in any seat';
 }

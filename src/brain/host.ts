@@ -23,10 +23,22 @@ const clock = {
 
 /** Keeps something that works with an engine, and builds it again after a crash. */
 class Room<T extends { readonly engine: Engine }> {
+  private readonly charts: Assets['charts'][number][];
   private latest: Promise<T>;
 
-  constructor(private readonly make: () => Promise<T>) {
-    this.latest = make();
+  constructor(
+    private readonly assets: Assets,
+    private readonly isReview: boolean,
+    private readonly furnish: (engine: Engine) => T,
+  ) {
+    this.charts = [...assets.charts];
+    this.latest = this.make();
+  }
+
+  private async make(): Promise<T> {
+    const engine = await Engine.create(this.assets.engine, this.isReview);
+    for (const chart of this.charts) engine.addChart(chart);
+    return this.furnish(engine);
   }
 
   /** The current one, or a new one if that has crashed. */
@@ -47,12 +59,12 @@ class Room<T extends { readonly engine: Engine }> {
       return ask(await this.ready());
     }
   }
-}
 
-async function engineWith({ engine: module, charts }: Assets, isReview: boolean): Promise<Engine> {
-  const engine = await Engine.create(module, isReview);
-  for (const chart of charts) engine.addChart(chart);
-  return engine;
+  /** Charts that arrive later, even in the middle of a hand. */
+  async add(charts: Assets['charts']): Promise<void> {
+    this.charts.push(...charts);
+    await this.use(({ engine }) => charts.forEach((chart) => engine.addChart(chart)));
+  }
 }
 
 const NOT_LOADED = 'Nothing has been loaded yet.';
@@ -64,13 +76,16 @@ export class BotsHost {
   private strength = 1;
 
   async load(assets: Assets): Promise<void> {
-    this.room = new Room(async () => {
-      const engine = await engineWith(assets, false);
+    this.room = new Room(assets, false, (engine) => {
       if (this.memory) engine.loadMemory(this.memory);
       engine.setStrength(this.strength);
       return { engine, bots: new Bots(engine, clock) };
     });
     await this.room.ready();
+  }
+
+  addCharts(charts: Assets['charts']): Promise<void> {
+    return this.open.add(charts);
   }
 
   private get open(): NonNullable<typeof this.room> {
@@ -111,11 +126,12 @@ export class CoachHost {
   private room: Room<{ readonly engine: Engine; readonly analyst: Analyst }> | null = null;
 
   async load(assets: Assets): Promise<void> {
-    this.room = new Room(async () => {
-      const engine = await engineWith(assets, true);
-      return { engine, analyst: new Analyst(engine, clock.now) };
-    });
+    this.room = new Room(assets, true, (engine) => ({ engine, analyst: new Analyst(engine, clock.now) }));
     await this.room.ready();
+  }
+
+  addCharts(charts: Assets['charts']): Promise<void> {
+    return this.open.add(charts);
   }
 
   private get open(): NonNullable<typeof this.room> {

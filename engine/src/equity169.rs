@@ -99,6 +99,11 @@ fn power(x: f32, p: f32) -> f32 {
     f32::from_bits(((i as i32 + 127) << 23) as u32) * r
 }
 
+/// What a favourable matchup against each opponent is still worth against all of
+/// them together, by the number of opponents. Fitted to the shares counted on
+/// 12,000 random boards for eight sets of ranges, from tight to any two cards.
+const DOMINATION: [f32; 5] = [1.0, 1.0, 0.72, 0.58, 0.5];
+
 /// Showdown share of every class against several independent ranges at once.
 ///
 /// The percentile histograms capture that a hand which has improved beats
@@ -108,14 +113,8 @@ fn power(x: f32, p: f32) -> f32 {
 /// largely comes from the same boards as against the next. Checked against
 /// simulation in the test: about one percentage point off on average.
 pub fn multiway_share(ranges: &[&[f32]], out: &mut [f32]) {
-    multiway_share_with(ranges, DOMINATION[ranges.len().min(4)], out)
-}
-
-/// Fitted by examples/mw.rs, indexed by the number of opponents.
-const DOMINATION: [f32; 5] = [1.0, 1.0, 0.72, 0.58, 0.5];
-
-pub fn multiway_share_with(ranges: &[&[f32]], domination: f32, out: &mut [f32]) {
     let t = tables();
+    let domination = DOMINATION[ranges.len().min(4)];
     // Chance per river-strength bin of beating everybody, and against one.
     let mut all = [1f32; QBINS];
     let mut ratio = [1f32; N];

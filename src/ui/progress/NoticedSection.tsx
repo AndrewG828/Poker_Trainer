@@ -1,30 +1,26 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { Tendency } from '@/brain/types';
-import { brain } from '@/game/app';
+import { brain, session } from '@/game/app';
 import { formatPercent } from '@/poker/format';
 import { useStore } from '@/store/createStore';
-import { loadMemory } from '@/store/memory';
 import { settings } from '@/store/settings';
 import { Button, ChevronRightIcon, Section, Spinner, useShell } from '@/ui/kit';
 import { exploitWord } from '@/ui/settings/words';
 import { noticesOf } from './noticed';
 import type { Notice } from './noticed';
 
-/** The memory is only read when a table opens. Without one the bots have to be reminded first. */
+/** Before a table was open, the bots have not heard yet what they knew on earlier visits. */
 async function ask(): Promise<readonly Tendency[]> {
-  const known = await brain.tendencies('hero');
-  const memory = loadMemory();
-  if (memory === null || known.some(({ chances }) => chances > 0)) return known;
-  await brain.importMemory(memory).catch(() => {}); // written by another version of the bots: then they know nothing yet
+  await session.remember();
   return brain.tendencies('hero');
 }
 
 type Answer = readonly Tendency[] | 'waiting' | 'failed';
 
 /**
- * What the adaptive bots know about the player. The bots are a download of some megabytes, so nobody is asked before
- * the player gets here.
+ * What the adaptive bots know about the player. The bots may still have to be downloaded, so nobody is asked before the
+ * player gets here.
  */
 export function NoticedSection() {
   const place = useRef<HTMLDivElement>(null);

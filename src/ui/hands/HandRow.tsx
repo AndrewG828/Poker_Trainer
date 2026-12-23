@@ -1,10 +1,12 @@
 import { memo } from 'react';
 import type { Grade, HandSummary } from '@/coach/types';
+import { capital } from '@/coach/words';
 import { formatAmount, formatAmountWithUnit } from '@/poker/format';
 import type { AmountUnits } from '@/poker/format';
+import { SEAT_NAMES } from '@/poker/seatNames';
 import { CardRow, spokenCard } from '@/ui/cards';
 import { GRADE_WORDS, GradeGlyph } from '@/ui/kit';
-import { ending, hasCost, highFirst, isQuiet, quietName, seatName, worstGrade } from './reading';
+import { ending, hasCost, highFirst, isQuiet, quietName, worstGrade } from './reading';
 import { timeOfDay } from './when';
 
 interface HandRowProps {
@@ -33,7 +35,7 @@ export const HandRow = memo(function HandRow({ hand, href, units }: HandRowProps
           {cost && <span className="num"> {cost}</span>}
         </span>
         <span className="hh-seat">
-          {hand.position}
+          {SEAT_NAMES[hand.position].short}
           <span className="hh-players">, {hand.players} players</span>
         </span>
         <span className="hh-ending">{quiet ? '' : ending(hand)}</span>
@@ -55,7 +57,7 @@ function spoken(hand: HandSummary, grade: Grade | null, units: AmountUnits['unit
   const result = hand.net === 0 ? 'Broke even' : `${hand.net > 0 ? 'Won' : 'Lost'} ${amount(hand.net)}`;
   return [
     cards(highFirst(hand.hole)),
-    `${seatName(hand.position)}, ${hand.players} players`,
+    `${capital(SEAT_NAMES[hand.position].spoken)}, ${hand.players} players`,
     hand.board.length > 0 && `Board: ${cards(hand.board)}`,
     verdict,
     result,

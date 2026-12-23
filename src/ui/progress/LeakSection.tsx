@@ -1,3 +1,4 @@
+import { isFreeLeak } from '@/coach/leaks';
 import type { Leak } from '@/coach/types';
 import { leakDecision } from '@/ui/hands/leakHands';
 import { counted } from '@/ui/hands/listing';
@@ -36,7 +37,7 @@ function LeakCard({ leak, study: { hands, range } }: { readonly leak: Leak; read
   return (
     <li className="pg-card k-surface pg-leak">
       <h3 className="pg-say">{leak.title}</h3>
-      <p className="pg-cost">Costs about {inBb(leak.cost)} per 100 hands</p>
+      <p className="pg-cost">{isFreeLeak(leak.id) ? 'Costs little so far' : `Costs about ${inBb(leak.cost)} per 100 hands`}</p>
       <p className="pg-text">{leak.detail}</p>
       <p className="pg-tip">
         <HintIcon size={20} />

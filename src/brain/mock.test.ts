@@ -37,7 +37,9 @@ function expectFacts(facts: DecisionFacts, state: HandState): void {
   const { config, players, street, board, pot } = state;
   expectNumbers(facts, 'facts');
   expect(facts).toMatchObject({ street, board, pot, hole: config.seats[0].hole, bb: config.bb });
-  expect(facts).toMatchObject({ toCall: legal(state)?.toCall, stack: players[0].stack, invested: players[0].total });
+  expect(facts).toMatchObject({ stack: players[0].stack, invested: players[0].total });
+  // A big blind that is all-in for less asks for no more than it has put in.
+  expect(facts.toCall).toBe(Math.min(legal(state)?.toCall ?? 0, Math.max(...players.map((p) => p.total)) - players[0].total));
   expect(facts.effective).toBeGreaterThan(0);
   expect(facts.effective).toBeLessThanOrEqual(facts.stack);
 
@@ -50,8 +52,10 @@ function expectFacts(facts: DecisionFacts, state: HandState): void {
     expect(ev).toBeGreaterThanOrEqual(-facts.effective - 0.01);
     expect(ev).toBeLessThanOrEqual(mostToWin(state) + 0.01);
     expect(() => act(state, action)).not.toThrow();
-    // Nobody can make a player fold who is all-in.
-    expect(response !== null).toBe(isAggressive(action) && rivals.every((p) => p.stack > 0));
+    // Nobody can make a player fold who is all-in. Before the flop nobody can make everybody fold every time.
+    const canFold = isAggressive(action) && rivals.every((p) => p.stack > 0);
+    if (response) expect(canFold && (street > 0 || response.fold < 0.995)).toBe(true);
+    else expect(canFold && street > 0).toBe(false);
     if (action.kind === 'fold') expect({ ev, noise }).toEqual({ ev: 0, noise: 0 });
     if (response) expectShares(Object.values(response));
     if (response) expect(response.raise + response.fold).toBeLessThanOrEqual(1 + 1e-6);

@@ -4,6 +4,7 @@ import { seededRng } from '@/poker/cards';
 import { act, createHand, legal } from '@/poker/rules';
 import { deal, playHand, randomAction } from '@/poker/testing';
 import type { HandState } from '@/poker/types';
+import type { Delivery } from './assets';
 import { createBrain, spawnHere, type BrainOptions } from './client';
 import { Engine } from './engine';
 import type { Assets } from './host';
@@ -178,6 +179,59 @@ describe('createBrain', () => {
     await brain.init();
     expect(spawn).toHaveBeenCalled();
     expect((await brain.chartIndex()).players).toContain(6);
+  });
+
+  describe('when some charts come later', () => {
+    /** Starts with the one for two players and 100 big blinds. */
+    const inPieces = async (rest: () => Promise<Assets['charts']>): Promise<Delivery> => {
+      const { engine, charts } = await testAssets();
+      return { engine, charts: charts.slice(0, 1), rest };
+    };
+    const others = async (): Promise<Assets['charts']> => (await testAssets()).charts.slice(1);
+    const depthsOf = async (brain: Brain): Promise<readonly number[]> => (await brain.chartIndex()).depths;
+    const ALL = [12, 20, 35, 60, 100, 200];
+
+    it('plays without them, and shows the charts once they are there', async () => {
+      let send = (_: Assets['charts']): void => {};
+      const load = vi.fn(() => inPieces(() => new Promise((resolve) => (send = resolve))));
+      const brain = make({ load });
+      const table = { players: 2, depth: 100 };
+      await brain.init(undefined, table);
+      expect(load).toHaveBeenCalledWith(expect.anything(), table);
+      const state = playHand([20_000, 20_000], '', { button: 1 });
+      expect((await brain.decide(state)).source).toBe('chart');
+      const depths = depthsOf(brain);
+      const over = playHand([20_000, 20_000], '500 c | x 500 f');
+      brain.sync(over, profilesOf(over));
+      expect((await brain.review(over)).decisions.length).toBeGreaterThan(0);
+      send(await others());
+      expect(await depths).toEqual(ALL);
+    });
+
+    it('asks again for what did not arrive', async () => {
+      const rest = vi.fn(others).mockRejectedValueOnce(new Error('no network'));
+      const brain = make({ load: () => inPieces(rest) });
+      await brain.init();
+      await vi.waitFor(() => expect(rest).toHaveBeenCalledTimes(1));
+      expect(await depthsOf(brain)).toEqual(ALL);
+      expect(await depthsOf(brain)).toEqual(ALL);
+      expect(rest).toHaveBeenCalledTimes(2);
+    });
+
+    it('gives them to those who start later, too', async () => {
+      const kill: ((error: Error) => void)[] = [];
+      const brain = make({
+        load: () => inPieces(others),
+        spawn: (role, onFailure) => {
+          kill.push(onFailure);
+          return spawnHere(role);
+        },
+      });
+      expect(await depthsOf(brain)).toEqual(ALL);
+      kill[1](new Error('out of memory'));
+      expect(await depthsOf(brain)).toEqual(ALL);
+      expect(kill).toHaveLength(4);
+    });
   });
 
   it('tries again after a failed start', async () => {

@@ -38,7 +38,7 @@ export function addPoint(points: readonly WorthPoint[], { worth, time }: Balance
  * point of each. All periods lose detail alike, however often this runs, and the
  * outline stays: the best and the worst moment are always exact.
  */
-export function thin(points: readonly WorthPoint[], keep: WorthPoint): readonly WorthPoint[] {
+function thin(points: readonly WorthPoint[], keep: WorthPoint): readonly WorthPoint[] {
   const first = points[0];
   const last = points[points.length - 1];
   const length = (last.n - first.n + 1) / STRETCHES;

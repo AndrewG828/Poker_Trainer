@@ -1,8 +1,9 @@
 /** The events of a hand as short sentences: under the table, and for screen readers. */
-import { at, handName, listed } from '@/coach/words';
+import { handName, listed } from '@/coach/words';
 import { formatAmountWithUnit } from '@/poker/format';
 import type { AmountUnits } from '@/poker/format';
 import { positionOf } from '@/poker/rules';
+import { SEAT_NAMES } from '@/poker/seatNames';
 import type { ActionKind, Cents, HandConfig, HandEvent } from '@/poker/types';
 
 const HERO = 0;
@@ -22,7 +23,7 @@ const STREETS = { 1: 'The flop comes', 2: 'The turn comes', 3: 'The river comes'
 export function tell(event: HandEvent | null, config: HandConfig, units: AmountUnits['units']): string {
   const amount = (cents: Cents) => formatAmountWithUnit(cents, { units, bb: config.bb });
   const name = (seat: number) => (seat === HERO ? 'You' : config.seats[seat].name);
-  if (!event) return `The cards are dealt, you are ${at(positionOf(config, HERO))}`;
+  if (!event) return `The cards are dealt, you are ${SEAT_NAMES[positionOf(config, HERO)].at}`;
   switch (event.t) {
     case 'action': {
       const { seat, action, added, allIn } = event;

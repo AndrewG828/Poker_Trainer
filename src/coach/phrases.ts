@@ -170,9 +170,14 @@ export function priceSentence(s: Spot): string {
 /** The rest of the hand takes away a clear part of the win chance. */
 export const losesValue = (s: Spot): boolean => s.likes < s.had - 0.05 && isPlausible(s.likes, s.had);
 
+/** Later bets take away so much that the figure itself is not to be trusted, only its direction. */
+const losesMost = (s: Spot): boolean => s.likes < s.had - 0.05 && !isPlausible(s.likes, s.had) && s.leftAfterCall > 0;
+
 /** Win chance now, and what is left of it over the rest of the hand if that is clearly different. */
-export const hadText = (s: Spot): string =>
-  losesValue(s) ? `${percent(s.had)}, which plays like ${percent(s.likes)}` : percent(s.had);
+export function hadText(s: Spot, had = percent(s.had)): string {
+  if (losesValue(s)) return `${had}, which plays like ${percent(s.likes)}`;
+  return losesMost(s) ? `${had}, most of which later bets would take away` : had;
+}
 
 /* ------------------------------------------------------------------ */
 /* Putting sentences together                                          */

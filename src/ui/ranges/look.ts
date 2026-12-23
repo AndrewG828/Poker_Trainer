@@ -1,6 +1,6 @@
-/** One chart in the colours and words of the app. */
+/** One chart in the colours, words and numbers of the app. */
 import type { ChartNode } from '@/brain/types';
-import { type RangeData, rangeFromChart } from '@/ui/charts';
+import { formatMix, type RangeData, rangeFromChart } from '@/ui/charts';
 import { gridColor } from '@/ui/charts/palette';
 import { SELDOM } from './hands';
 
@@ -14,7 +14,7 @@ export interface ActionLook {
   readonly isAllIn: boolean;
 }
 
-export interface Look {
+interface Look {
   /**
    * Feeds the grid and the bars, most aggressive action first. Hands that hardly ever
    * get here are left out of it, or their crumbs would hide the shape of the range.
@@ -39,4 +39,14 @@ export function lookOf(node: ChartNode): Look {
   const look = { range, actions };
   looks.set(node, look);
   return look;
+}
+
+/**
+ * How often a hand takes each action, or all hands together: "27%", in the order of the chart. Together they make 100%,
+ * and because they are rounded in the order of the bars, the same number stands wherever an action is shown.
+ */
+export function percentsOf(node: ChartNode, hand: number | null = null): readonly string[] {
+  const { source } = lookOf(node).range;
+  const texts = formatMix(source.map((i) => (hand === null ? node.total[i] : node.freq[i][hand])));
+  return node.actions.map((_, i) => texts[source.indexOf(i)]);
 }

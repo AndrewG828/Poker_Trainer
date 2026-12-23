@@ -15,7 +15,7 @@ interface Question {
   readonly told: Parameters<OnDecision>[];
 }
 
-/** The same for two questions if nothing has happened in between. The cards are part of it, because two pages can give different hands the same id. */
+/** The same for two questions if nothing has happened in between. The cards are part of it, because two hands of the history may have the same id. */
 const keyOf = ({ config: { id, runout }, events }: HandState): string =>
   [id, ...runout, ...events.flatMap((e) => (e.t === 'action' ? [e.action.kind, e.action.to] : []))].join(' ');
 

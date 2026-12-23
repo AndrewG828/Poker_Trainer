@@ -524,6 +524,23 @@ describe('Amount', () => {
     expect(app.textContent).toBe('$20');
   });
 
+  it.each([
+    ['big blinds down to nothing', 500, 0, { units: 'bb', bb: 200 } as const, /^\d(\.\d)?$/],
+    ['whole dollars without cents', 610_00, 10_000_00, undefined, /^\$[\d,]+$/],
+    ['cents where there are any', 12_50, 20_00, undefined, /^\$\d+(\.\d\d)?$/],
+  ])('writes nothing on the way that the ends would not: %s', (_, from, to, units, look) => {
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
+    show(<Amount value={from} units={units} />);
+    show(<Amount value={to} units={units} />);
+    const texts = new Set<string | null>();
+    for (let t = 0; t < 440; t += 16) {
+      act(() => vi.advanceTimersByTime(16));
+      texts.add(app.textContent);
+    }
+    expect(texts.size).toBeGreaterThan(5);
+    for (const text of texts) expect(text).toMatch(look);
+  });
+
   it('jumps when motion is reduced', () => {
     document.documentElement.dataset.motion = 'reduced';
     show(<Amount value={1000} />);

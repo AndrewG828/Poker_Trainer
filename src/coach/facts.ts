@@ -73,24 +73,31 @@ export const chosenOption = (facts: DecisionFacts): OptionFacts | undefined => f
 
 /** Chips the hero already has in front on this street. */
 export function inFront(facts: DecisionFacts): Cents {
+  const stays = findKind(facts, 'fold') ?? findKind(facts, 'check');
+  if (stays) return stays.action.to;
   const call = findKind(facts, 'call');
   if (call) return call.action.to - facts.toCall;
-  const quiet = findKind(facts, 'check') ?? findKind(facts, 'fold');
-  if (quiet) return quiet.action.to;
   return facts.street === 0 ? facts.invested : 0;
 }
 
 /** Chips an option takes out of the hero's stack. */
 export const addedBy = (facts: DecisionFacts, o: OptionFacts): Cents => o.action.to - inFront(facts);
 
+/** Nothing can follow a call but the showdown against one opponent. */
+const callIsShownDown = (facts: DecisionFacts): boolean =>
+  facts.opponents === 1 && facts.behind === 0 && facts.toCall > 0 && (facts.street === 3 || callEndsBetting(facts));
+
 /**
- * A call never loses more than it takes, because the hand can still be folded
- * afterwards. Solutions forget that with hands that never get there.
+ * The facts with calls worth what they must be worth. One that is shown down
+ * follows from price and win chance alone; a chart only knows it for round
+ * stacks. No other call loses more than it takes, because the hand can still be
+ * folded afterwards, which solutions forget with hands that never get there.
  */
-export function withFloor(facts: DecisionFacts): DecisionFacts {
-  const isTooLow = (o: OptionFacts): boolean => o.action.kind === 'call' && o.ev < -facts.toCall;
-  if (!facts.options.some(isTooLow)) return facts;
-  return { ...facts, options: facts.options.map((o) => (isTooLow(o) ? { ...o, ev: -facts.toCall } : o)) };
+export function withSoundCalls(facts: DecisionFacts): DecisionFacts {
+  const plain = callIsShownDown(facts) ? Math.round(facts.equity * (facts.pot + facts.toCall)) - facts.toCall : null;
+  const worth = (o: OptionFacts): number => (o.action.kind === 'call' ? (plain ?? Math.max(o.ev, -addedBy(facts, o))) : o.ev);
+  if (facts.options.every((o) => worth(o) === o.ev)) return facts;
+  return { ...facts, options: facts.options.map((o) => ({ ...o, ev: worth(o) })) };
 }
 
 /** The opponent the hand is mainly played against: the one who bet, or the only one left. */

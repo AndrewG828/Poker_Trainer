@@ -3,6 +3,7 @@ import * as fc from 'fast-check';
 import type { DecisionFacts, OptionFacts, RangeClass, SpotKind, Tier, VillainFacts } from '@/brain/types';
 import { classFromName, newDeck } from '@/poker/cards';
 import type { Position, Street } from '@/poker/types';
+import { withSoundCalls } from './facts';
 import { option } from './testing';
 import type { Level } from './types';
 
@@ -142,7 +143,8 @@ export const anyDecision: fc.Arbitrary<DecisionFacts> = fc
         classes,
       };
     });
-    return {
+    // Win chance, price and value of a call have to belong together, as in real decisions.
+    return withSoundCalls({
       index: 0,
       event: 5,
       street,
@@ -177,7 +179,7 @@ export const anyDecision: fc.Arbitrary<DecisionFacts> = fc
       strategyGrid: options.map((o) => Array<number>(169).fill(o.freq)),
       villains,
       offPolicy: false,
-    };
+    });
   });
 
 export const anyLevel = fc.constantFrom<Level>('beginner', 'standard', 'expert');

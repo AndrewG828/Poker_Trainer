@@ -1,5 +1,4 @@
 import { memo } from 'react';
-import type { Position } from '@/poker/types';
 import { Avatar } from '@/ui/kit';
 import type { TableFormats } from './amounts';
 import type { SeatPlace } from './layout';
@@ -15,7 +14,8 @@ export interface AnySeatProps extends SeatLook {
   readonly seat: number;
   /** Changes with every hand: then there are new cards, not other faces on the old ones. */
   readonly deal: string;
-  readonly position: Position;
+  /** The short name of the seat: "CO" */
+  readonly position: string;
   readonly place: SeatPlace;
   readonly moves: SeatMoves;
   readonly text: TextSizes;
@@ -55,13 +55,13 @@ export const Seat = memo(function Seat({ seat, deal, name, position, colors, pla
         </span>
         {hand !== 'none' && (
           <>
-            <TableCard key={`${deal} 0`} card={first} place={cards[0]} motion={moves.cards[0]} turn={moves.turn} mark={firstMark} />
-            <TableCard key={`${deal} 1`} card={second} place={cards[1]} motion={moves.cards[1]} turn={moves.turn} mark={secondMark} />
+            <TableCard key={`${deal} 0`} card={first} place={cards[0]} motion={moves.cards[0]} turn={moves.turn?.[0]} mark={firstMark} />
+            <TableCard key={`${deal} 1`} card={second} place={cards[1]} motion={moves.cards[1]} turn={moves.turn?.[1]} mark={secondMark} />
           </>
         )}
         <Plate {...line} isTurn={isTurn} spot={isOpen ? parts.open : parts.closed} counting={moves.stack} position={isOpen ? position : null} />
         {!isOpen && (
-          <span className="f-badge" style={{ [outer]: parts.badge.out, top: parts.badge.y, translate: parts.badge.isAbove ? '0 -100%' : undefined }}>
+          <span className="f-badge" style={{ [outer]: parts.badge.out, top: parts.badge.y }}>
             {position}
           </span>
         )}

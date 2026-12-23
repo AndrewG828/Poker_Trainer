@@ -23,7 +23,7 @@ export const Bet = memo(function Bet({ place: { side, bet: box }, amount, moves,
     <div className="f-bet" data-side={side} aria-hidden="true" style={placed(box)}>
       <Piles piles={moves?.piles} amount={amount} bb={bb} height={box.h} />
       <span ref={label} className="f-amount">
-        <Count value={moves?.shown ?? amount} format={formats.bet} counting={moves?.counting ?? null} />
+        <Count value={moves?.shown ?? amount} format={formats.bet} step={formats.step} counting={moves?.counting ?? null} />
       </span>
     </div>
   );

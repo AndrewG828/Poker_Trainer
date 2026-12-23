@@ -1,15 +1,16 @@
 import { useEffect, useRef } from 'react';
 import type { CSSProperties, MouseEvent, ReactNode } from 'react';
 import type { ChartNode, Line } from '@/brain/types';
+import { capital } from '@/coach/words';
 import { className } from '@/poker/cards';
-import { formatPercent } from '@/poker/format';
+import { SEAT_NAMES } from '@/poker/seatNames';
 import type { Position } from '@/poker/types';
 import { CloseIcon, prefersStill } from '@/ui/kit';
 import type { Setup } from './address';
 import type { Book } from './book';
 import { betsAfter, hasChoice, lastOf, type Trail, waitingAfter } from './line';
-import { type ActionLook, lookOf } from './look';
-import { evText, seatCode, seatName, size } from './words';
+import { type ActionLook, lookOf, percentsOf } from './look';
+import { evText, size } from './words';
 
 interface StripProps {
   readonly book: Book;
@@ -62,7 +63,7 @@ export function Strip({ book, setup, trail, isRoomy, hand, onHand, onLine }: Str
       const isOpen = book.has(setup, next);
       return (
         <Option key={token} look={lookOf(turn).actions[i]} isTaken={taken === null ? undefined : token === taken} onPress={isOpen && token !== taken ? follow(next) : undefined}>
-          {taken === null && hand !== null && !isRoomy ? handNumbers(turn, i, hand, kind === 'fold') : hasChoice(turn) && formatPercent(turn.total[i])}
+          {taken === null && hand !== null && !isRoomy ? handNumbers(turn, i, hand, kind === 'fold') : hasChoice(turn) && percentsOf(turn)[i]}
         </Option>
       );
     });
@@ -89,7 +90,7 @@ export function Strip({ book, setup, trail, isRoomy, hand, onHand, onLine }: Str
                 {optionsOf(turn, line[i])}
               </>
             ) : hasChoice(turn) ? (
-              <button type="button" className="r-turn-back" onClick={follow(turn.line)} aria-label={`${seatName(seat)}: ${did.label}. Change it`}>
+              <button type="button" className="r-turn-back" onClick={follow(turn.line)} aria-label={`${capital(SEAT_NAMES[seat].spoken)}: ${did.label}. Change it`}>
                 {content}
               </button>
             ) : (
@@ -121,7 +122,7 @@ export function Strip({ book, setup, trail, isRoomy, hand, onHand, onLine }: Str
         return (
           <li key={line.length + 1 + i} className="r-turn" data-state="later">
             {book.has(setup, next) ? (
-              <button type="button" className="r-turn-skip" onClick={follow(next)} aria-label={`${seatName(seat)}. Everybody before folds`}>
+              <button type="button" className="r-turn-skip" onClick={follow(next)} aria-label={`${capital(SEAT_NAMES[seat].spoken)}. Everybody before folds`}>
                 {content}
               </button>
             ) : (
@@ -156,19 +157,19 @@ function isMostlyHidden(list: HTMLElement | null): boolean {
   return Math.min(right, now.right) - Math.max(left, now.left) < Math.min(width, now.width) / 2;
 }
 
-function handNumbers({ reach, freq, ev }: ChartNode, action: number, hand: number, isFold: boolean) {
-  if (!(reach[hand] > 0)) return '–';
+function handNumbers(node: ChartNode, action: number, hand: number, isFold: boolean) {
+  if (!(node.reach[hand] > 0)) return '–';
   return (
     <>
-      {formatPercent(freq[action][hand])}
-      {!isFold && <i>{evText(ev[action][hand])} bb</i>}
+      {percentsOf(node, hand)[action]}
+      {!isFold && <i>{evText(node.ev[action][hand])} bb</i>}
     </>
   );
 }
 
 const Seat = ({ seat }: { readonly seat: Position }) => (
-  <abbr className="r-seat" title={seatName(seat)}>
-    {seatCode(seat)}
+  <abbr className="r-seat" title={capital(SEAT_NAMES[seat].spoken)}>
+    {SEAT_NAMES[seat].short}
   </abbr>
 );
 

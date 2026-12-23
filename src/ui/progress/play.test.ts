@@ -77,7 +77,7 @@ describe('how well the player plays', () => {
       hand({ decisions: [decision({}), decision({ grade: 'inaccuracy', lossBb: 0.2 }), decision({ grade: 'inaccuracy', lossBb: 0.3 })] }),
       hand({ decisions: [decision({ grade: 'blunder', lossBb: 4.5 }), decision({ trivial: true })] }),
     ];
-    expect(costliestGrade(played)).toEqual({ grade: 'blunder', decisions: 0.25, loss: 0.9 });
+    expect(costliestGrade(played)).toEqual({ grade: 'blunder', decisions: '25%', loss: 0.9 });
     expect(costliestGrade(hands(5))).toBeNull();
   });
 });

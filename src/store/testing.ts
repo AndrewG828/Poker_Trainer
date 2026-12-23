@@ -1,4 +1,4 @@
-/** Stand-ins and sample data for the tests of this folder. Not part of the app. */
+/** Stand-ins for the browser's storage, and sample data to store in it. For tests, not part of the app. */
 import type { HandReview, HandSummary } from '@/coach/types';
 import { act, legal } from '@/poker/rules';
 import { replay, scriptOf } from '@/poker/script';

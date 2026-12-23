@@ -8,9 +8,9 @@ import type { Pick } from './PickRow';
 import { exploitWord } from './words';
 
 const LEVELS: readonly Pick<Level>[] = [
-  { value: 'beginner', label: 'Beginner', text: 'Plain words, and small slips are forgiven.' },
+  { value: 'beginner', label: 'Beginner', text: 'Plain words, and milder grades for small slips.' },
   { value: 'standard', label: 'Standard', text: 'The usual poker terms and the usual limits.' },
-  { value: 'expert', label: 'Expert', text: 'Short and technical, with the strictest limits.' },
+  { value: 'expert', label: 'Expert', text: 'Short and technical, with the strictest limits. The Call button keeps the price to itself.' },
 ];
 
 const REVIEWS: readonly Pick<Settings['autoReview']>[] = [
@@ -21,7 +21,7 @@ const REVIEWS: readonly Pick<Settings['autoReview']>[] = [
 
 const VERDICTS: readonly Pick<Settings['livePill']>[] = [
   { value: 'off', label: 'Off', text: 'Nothing is said before the hand is over.' },
-  { value: 'mistakes', label: 'Mistakes', text: 'One short word as soon as a play was a mistake.' },
+  { value: 'mistakes', label: 'Mistakes', text: 'One short word as soon as a play has cost you something.' },
   { value: 'every', label: 'Every play', text: 'One short word after everything you do.' },
 ];
 
@@ -35,7 +35,7 @@ export function CoachSettings() {
       <ControlRow
         label="Bots use your habits"
         value={exploitWord(exploit)}
-        hint="Adaptive bots notice what you do too often and lean on it. They never see your cards."
+        hint="Adaptive bots notice what you do too often or too rarely, and lean on it. They never see your cards."
       >
         <Slider
           label="Bots use your habits"

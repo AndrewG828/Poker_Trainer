@@ -4,7 +4,7 @@
  * plays balanced meets it whatever is dealt.
  */
 
-export interface Tally {
+interface Tally {
   readonly chances: number;
   readonly did: number;
   /** What balanced play would have reached on average, and how far chance can carry it. */

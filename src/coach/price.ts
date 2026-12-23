@@ -21,14 +21,14 @@ export function playsLike(facts: DecisionFacts): number | null {
 export const isPlausible = (likes: number, had: number): boolean => likes >= 0.4 * had;
 
 /**
- * "Plays like" as a figure to show: what later bets make of the win chance. Null
- * where it says nothing, because no bets can follow the call, because the
- * hand is worth more than the pot, which is no chance any more, or because only a
- * flaw of the solution explains the value.
+ * "Plays like" as a figure to show: what later bets and the players behind make
+ * of the win chance. Null where it says nothing, because nothing can follow the
+ * call, because the hand is worth more than the pot, which is no chance any more,
+ * or because only a flaw of the solution explains the value.
  */
 export function shownLikes(facts: DecisionFacts): number | null {
   const likes = playsLike(facts);
-  if (likes === null || facts.street === 3 || callEndsBetting(facts)) return null;
+  if (likes === null || facts.street === 3 || (callEndsBetting(facts) && facts.behind === 0)) return null;
   return likes < 0.995 && isPlausible(likes, facts.equity) ? likes : null;
 }
 

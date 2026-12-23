@@ -227,6 +227,31 @@ describe('verdicts during the hand', () => {
     // Nobody had to think about it again.
     expect(page.brain.asked('review').at(-1)!.at).toBeLessThan(page.clock.now());
   });
+
+  it('name amounts in the unit of the player, also when that changes later or the hand is for practice', async () => {
+    changeSettings({ livePill: 'every', level: 'standard', units: 'money' });
+    const page = await sitDown({}, heroFirst);
+    page.brain.costOf = () => 3 * BB;
+    await checkDown(page);
+    const inUnits = (units: 'bb' | 'money') => {
+      const { live, review } = page.state;
+      expect(live).toEqual(live.map(({ facts }) => reviewDecision(facts, 'standard', units)));
+      expect(review!.decisions).toEqual(review!.decisions.map(({ facts }) => reviewDecision(facts, 'standard', units)));
+      expect(review!.outcome.text.includes('$')).toBe(units === 'money');
+      expect(live.some(({ text }) => JSON.stringify(text).includes('$'))).toBe(units === 'money');
+      return review!.lossBb;
+    };
+    const loss = inUnits('money');
+    changeSettings({ units: 'bb' });
+    expect(inUnits('bb')).toBe(loss);
+    page.session.retry(0);
+    await checkDown(page);
+    inUnits('bb');
+    changeSettings({ units: 'money' });
+    inUnits('money');
+    page.session.endPractice();
+    inUnits('money');
+  });
 });
 
 describe('the next hand', () => {
@@ -713,6 +738,15 @@ describe('coming back', () => {
 });
 
 describe('while the engine is loading', () => {
+  it('says what kind of table has to be ready first', async () => {
+    const first = await sitDown({ players: 3, depth: 40 }, heroFirst);
+    await first.rest();
+    const page = await first.reload();
+    await page.session.resume();
+    await page.rest();
+    for (const { brain } of [first, page]) expect(brain.asked('init')).toMatchObject([{ table: { players: 3, depth: 40 } }]);
+  });
+
   const setup = { players: 3, bb: BB, depth: 100, opponents: 'adaptive', freshStacks: false } as const;
 
   it('the table is there already, but nobody can play', async () => {
@@ -912,6 +946,36 @@ describe('the bots', () => {
     expect(page.brain.exploit).toBe(0.4);
     changeSettings({ exploit: 0.9 });
     expect(page.brain.exploit).toBe(0.9);
+  });
+
+  const setup = { players: 3, bb: BB, depth: 100, opponents: 'adaptive', freshStacks: false } as const;
+
+  it.each<[string, (page: Page) => Promise<unknown>]>([
+    ['a page asks before the table', async ({ session }) => [await session.remember(), await session.open(setup)]],
+    ['a page asks after it', async ({ session }) => [await session.open(setup), await session.remember()]],
+    ['both ask at the same time', ({ session }) => Promise.all([session.remember(), session.open(setup), session.remember()])],
+  ])('hear only once what they knew about the player when %s', async (_, ask) => {
+    saveMemory('from last week');
+    const page = new Page();
+    await ask(page);
+    await page.rest();
+    expect(page.brain.memory).toBe('from last week');
+    expect(page.brain.asked('importMemory')).toHaveLength(1);
+    // They have learned more since. Asked again, they must not go back to the older notes.
+    page.brain.memory = 'and a hand more';
+    await page.session.remember();
+    expect(page.brain.memory).toBe('and a hand more');
+  });
+
+  it('can be asked again when the engine could not be loaded', async () => {
+    saveMemory('from last week');
+    const page = new Page();
+    page.brain.fails = failing('init');
+    await expect(page.session.remember()).rejects.toThrow('The engine failed');
+    expect(loadMemory()).toBe('from last week');
+    page.brain.fails = () => false;
+    await page.session.remember();
+    expect(page.brain.memory).toBe('from last week');
   });
 });
 

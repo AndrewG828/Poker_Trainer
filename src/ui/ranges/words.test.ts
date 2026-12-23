@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { classFromName } from '@/poker/cards';
 import type { Position } from '@/poker/types';
 import type { Step } from './line';
-import { evText, habitsOf, handWords, seatCode, situation, size } from './words';
+import { evText, habitsOf, handWords, situation, size } from './words';
 
 const fold = (seat: Position): Step => ({ seat, token: 'f', kind: 'fold', toBb: 0, allIn: false });
 const call = (seat: Position, toBb: number): Step => ({ seat, token: 'c', kind: 'call', toBb, allIn: false });
@@ -26,10 +26,6 @@ describe('situation', () => {
     // Without the marks that keep "re-raised" and "big blind" on one line.
     expect(situation(steps, hero).join(', ').replaceAll('\u2060', '').replaceAll('\u00a0', ' ')).toBe(text);
   });
-});
-
-it('writes on every seat what the sentences call it, as long as that is short', () => {
-  expect((['UTG', '+1', 'BTN'] as const).map(seatCode)).toEqual(['UTG', 'UTG+1', 'BTN']);
 });
 
 it('says what the letters of a hand stand for', () => {

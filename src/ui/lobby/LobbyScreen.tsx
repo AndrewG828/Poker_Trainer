@@ -4,8 +4,10 @@ import { buyInOf } from '@/game/table';
 import { canReload, totalWorth } from '@/store/bankroll';
 import { useStore } from '@/store/createStore';
 import { savedSession } from '@/store/session';
+import { changeSettings } from '@/store/settings';
 import type { TableSetup } from '@/store/types';
 import { IconButton, QuestionIcon, Screen, SettingsButton, toast, useMediaQuery } from '@/ui/kit';
+import { whenLoaded } from '@/whenLoaded';
 import { CoachCard } from './CoachCard';
 import { SavedTable } from './SavedTable';
 import { SeatPicker } from './SeatPicker';
@@ -13,37 +15,53 @@ import { DEPTHS, FIRST_TABLE, lastSetup, moneyFor, payable, STAKES } from './set
 import { SetupList } from './SetupList';
 import { SitDown } from './SitDown';
 import { goOn, isLeaving, sitDown, warmUp } from './start';
-import { isFirstVisit, Welcome } from './Welcome';
+import { FirstHand, isFirstVisit, Welcome } from './Welcome';
 import { TopUp, topUp, Worth } from './Worth';
 import './lobby.css';
 
-const HelpSheet = lazy(() => import('@/ui/help/HelpSheet'));
+const loadHelp = () => import('@/ui/help/HelpSheet');
+const HelpSheet = lazy(loadHelp);
 
 /** The table on the left, everything else on the right. lobby.css asks the same question. */
 const COLUMNS = '(min-width: 900px), (min-width: 760px) and (max-height: 500px)';
 const LOW = '(max-height: 500px)';
+/** Here an open table and the drawn one together leave no room for a button that floats. */
+const TIGHT = '(max-height: 600px)';
+
+/** ms. After that long without an answer a tap seems to have got lost, so the button says what it is doing. */
+const PATIENCE_MS = 300;
 
 /** Buys in and goes. A second tap must not open a second table: the blinds of the first one would be lost. */
-function useSitDown(): (setup: TableSetup) => void {
+function useSitDown(): [start: (setup: TableSetup) => void, isWaiting: boolean] {
   const isBusy = useRef(false);
-  return (setup) => {
+  const [isWaiting, setWaiting] = useState(false);
+  const start = (setup: TableSetup) => {
     if (isBusy.current || isLeaving()) return;
     isBusy.current = true;
+    const timer = setTimeout(() => setWaiting(true), PATIENCE_MS);
     sitDown(setup)
       .catch((error: unknown) => toast(error instanceof Error ? error.message : 'This table could not be opened. Please try again.'))
       .finally(() => {
+        clearTimeout(timer);
+        setWaiting(false);
         isBusy.current = false;
       });
   };
+  return [start, isWaiting];
 }
 
 export default function LobbyScreen() {
   const [isNew, setNew] = useState(isFirstVisit);
   const [help, setHelp] = useState<'unused' | 'open' | 'closed'>('unused');
   const isLow = useMediaQuery(LOW);
-  const start = useSitDown();
+  const [start, isWaiting] = useSitDown();
   useEffect(warmUp, []);
 
+  const openHelp = () => whenLoaded(loadHelp, () => setHelp('open'));
+  const learn = () => {
+    changeSettings({ level: 'beginner' });
+    openHelp();
+  };
   const choose = () => {
     lastSetup.write(FIRST_TABLE); // whoever has seen the setup once has arrived
     setNew(false);
@@ -51,7 +69,7 @@ export default function LobbyScreen() {
 
   const tools = (
     <>
-      <IconButton label="How it works" onClick={() => setHelp('open')}>
+      <IconButton label="How it works" onClick={openHelp}>
         <QuestionIcon />
       </IconButton>
       <SettingsButton />
@@ -60,13 +78,13 @@ export default function LobbyScreen() {
   return (
     <>
       {isNew ? (
-        <Welcome tools={tools} onStart={() => start(FIRST_TABLE)} onChoose={choose} />
+        <Welcome tools={tools} waiting={isWaiting} onStart={() => start(FIRST_TABLE)} onLearn={learn} onChoose={choose} />
       ) : (
-        <Setup tools={tools} compact={isLow} onStart={start} />
+        <Setup tools={tools} compact={isLow} waiting={isWaiting} onStart={start} />
       )}
       {help !== 'unused' && (
         <Suspense fallback={null}>
-          <HelpSheet open={help === 'open'} onClose={() => setHelp('closed')} />
+          <HelpSheet open={help === 'open'} onClose={() => setHelp('closed')} afterBasics={isNew && <FirstHand waiting={isWaiting} onStart={() => start(FIRST_TABLE)} />} />
         </Suspense>
       )}
     </>
@@ -76,11 +94,13 @@ export default function LobbyScreen() {
 interface SetupProps {
   readonly tools: ReactNode;
   readonly compact: boolean;
+  readonly waiting: boolean;
   readonly onStart: (setup: TableSetup) => void;
 }
 
-function Setup({ tools, compact, onStart }: SetupProps) {
+function Setup({ tools, compact, waiting, onStart }: SetupProps) {
   const hasColumns = useMediaQuery(COLUMNS);
+  const isTight = useMediaQuery(TIGHT);
   const worth = useStore(totalWorth);
   const open = useStore(savedSession);
   const money = useMemo(() => moneyFor(worth, open), [worth, open]);
@@ -88,8 +108,8 @@ function Setup({ tools, compact, onStart }: SetupProps) {
   const [wish, setWish] = useState(() => lastSetup.read() ?? FIRST_TABLE);
   const possible = useMemo(() => payable(wish, money), [wish, money]);
   const setup = possible ?? { ...wish, bb: STAKES[0], depth: DEPTHS[0] };
-  // On a low screen the button would hover right over "Continue", which matters more. Then it waits below the seats.
-  const isFloating = !hasColumns && !(compact && open);
+  // The way back to an open table matters more than a new one, so there the button waits below the seats.
+  const isFloating = !hasColumns && !(isTight && open);
 
   const change = (changes: Partial<TableSetup>) => {
     const next = { ...wish, ...changes };
@@ -108,6 +128,7 @@ function Setup({ tools, compact, onStart }: SetupProps) {
       price={possible && buyInOf(possible)}
       open={open}
       floating={isFloating}
+      waiting={waiting}
       onPress={() => (possible ? onStart(possible) : topUp())}
     />
   );

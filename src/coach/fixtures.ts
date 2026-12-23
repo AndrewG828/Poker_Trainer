@@ -20,7 +20,7 @@ const LEVELS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
 
 type PackedVillain = Omit<VillainFacts, 'grid'> & { readonly grid: string };
 
-export type PackedFacts = Omit<DecisionFacts, 'rangeGrid' | 'strategyGrid' | 'villains'> & {
+type PackedFacts = Omit<DecisionFacts, 'rangeGrid' | 'strategyGrid' | 'villains'> & {
   readonly rangeGrid: string;
   readonly strategyGrid: readonly string[];
   readonly villains: readonly PackedVillain[];
@@ -56,7 +56,7 @@ const unpack = (packed: PackedFacts): DecisionFacts => ({
 /* Single decisions                                                    */
 /* ------------------------------------------------------------------ */
 
-export interface Fixture {
+interface Fixture {
   readonly id: string;
   /** What happened, in a few words. */
   readonly title: string;
@@ -111,7 +111,7 @@ export const fixture = (id: string): DecisionFacts => find(FIXTURES, id);
 /* Whole hands                                                         */
 /* ------------------------------------------------------------------ */
 
-export interface SampleHand {
+interface SampleHand {
   readonly hand: HandState;
   readonly facts: HandFacts;
   readonly review: HandReview;

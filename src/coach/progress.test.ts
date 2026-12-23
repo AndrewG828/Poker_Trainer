@@ -3,11 +3,13 @@ import { chartNodeOf } from '@/brain/chartNode';
 import type { Engine } from '@/brain/engine';
 import { testEngine } from '@/brain/testing';
 import { RANKS, classCells, seededRng, type ClassKind, type Rng } from '@/poker/cards';
-import type { Position } from '@/poker/types';
+import type { Position, Street } from '@/poker/types';
+import { POOLS } from './leakPools';
+import { isFreeLeak } from './leaks';
 import { progress } from './progress';
 import { sampleHands } from './sampleHands';
-import { deviation, rate, tally, target } from './tally';
-import type { DecisionSummary, HandFlags, HandSummary, Leak, ProgressReport, StatLine } from './types';
+import { Count, deviation, rate, target } from './tally';
+import type { DecisionSummary, Grade, HandFlags, HandSummary, Leak, ProgressReport, StatLine } from './types';
 
 const flags: HandFlags = {
   vpip: false,
@@ -65,11 +67,20 @@ const stat = (report: ProgressReport, key: string): StatLine => {
 };
 
 describe('counting against balanced play', () => {
-  const chances = (count: number, did: number, freq: number) =>
-    tally(Array.from({ length: count }, (_, i) => ({ did: i < did, freqs: [freq] })));
+  /** Chances one after the other. Balanced play can be asked more than once about the same one. */
+  function counted(chances: readonly { readonly did: boolean; readonly freqs: readonly number[] }[]): Count {
+    const count = new Count();
+    for (const { did, freqs } of chances) {
+      count.add(did);
+      freqs.forEach((freq) => count.expect(freq));
+    }
+    return count;
+  }
+  const chances = (count: number, did: number, freq: number): Count =>
+    counted(Array.from({ length: count }, (_, i) => ({ did: i < did, freqs: [freq] })));
 
   it('adds up chances, deeds and expectations', () => {
-    const t = tally([{ did: true, freqs: [0.5] }, { did: false, freqs: [0.2, 0.1] }]);
+    const t = counted([{ did: true, freqs: [0.5] }, { did: false, freqs: [0.2, 0.1] }]);
     expect(t).toMatchObject({ chances: 2, did: 1 });
     expect(t.expected).toBeCloseTo(0.8, 10);
     expect(t.variance).toBeCloseTo(0.25 + 0.16 + 0.09, 10);
@@ -142,6 +153,151 @@ describe('progress', () => {
     const real = sampleHands(60, 5);
     const practice = sampleHands(200, 6, () => ({ slips: 1 })).map((hand) => ({ ...hand, practice: true }));
     expect(progress([...real, ...practice])).toEqual(progress(real));
+  });
+});
+
+describe('one look at every hand', () => {
+  const SPOTS = [['open', 'vs-limp', 'vs-open', 'squeeze', 'vs-3bet', 'vs-4bet', 'vs-5bet'], ['first-to-act', 'checked-to', 'vs-bet', 'vs-raise']] as const;
+  const SEATS = ['UTG', '+1', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'] as const;
+  const DEEDS = ['fold', 'passive', 'aggressive'] as const;
+  const GRADES = ['best', 'good', 'inaccuracy', 'mistake', 'blunder'] as const;
+  const REASONS = ['SIZE_ONLY', 'BLUFF_NO_FOLDS', 'VALUE_MISSED', 'OTHER'] as const;
+
+  /** Hands without sense, in which anything stands next to anything. In a few kinds of spots the player leans one way. */
+  function history(seed: number): readonly HandSummary[] {
+    const rng = seededRng(seed);
+    const pick = <T>(of: readonly T[]): T => of[rng.below(of.length)];
+    const flag = (): boolean => rng.unit() < 0.5;
+    const maybe = (): boolean | null => (rng.unit() < 0.3 ? null : flag());
+    const habits = Array.from({ length: 1 + rng.below(3) }, () => {
+      const street = rng.below(4) as Street;
+      return { street, spot: pick(SPOTS[street === 0 ? 0 : 1]), position: pick(SEATS), did: pick(DEEDS), templateId: pick(REASONS), costs: flag() ? 0.5 : 0 };
+    });
+    const decision = (): DecisionSummary => {
+      const { costs, ...habit } = pick(habits);
+      const street = rng.below(4) as Street;
+      const other = { street, spot: pick(SPOTS[street === 0 ? 0 : 1]), position: pick(SEATS), did: pick(DEEDS), templateId: pick(REASONS) };
+      const [a, b] = [rng.unit(), rng.unit()].sort((x, y) => x - y);
+      return line({ ...(rng.unit() < 0.7 ? habit : other), gto: { fold: a, passive: b - a, aggressive: 1 - b }, grade: pick(GRADES), trivial: rng.unit() < 0.2, lossBb: flag() ? costs * rng.unit() : 0 });
+    };
+    return Array.from({ length: 100 + rng.below(400) }, () =>
+      handWith(Array.from({ length: rng.below(5) }, decision), {
+        players: 2 + rng.below(7),
+        position: pick(SEATS),
+        bb: pick([100, 200, 500]),
+        net: rng.below(20_000) - 10_000,
+        expectedNet: rng.below(20_000) - 10_000,
+        practice: rng.unit() < 0.1,
+        flags: { ...flags, vpip: flag(), pfr: flag(), threeBet: maybe(), foldToThreeBet: maybe(), cbet: maybe(), foldToCbet: maybe(), sawFlop: flag(), wentToShowdown: flag(), wonShowdown: flag() },
+      }),
+    );
+  }
+
+  const sum = (values: readonly number[]): number => values.reduce((total, x) => total + x, 0);
+  const share = (values: readonly number[], of: number): number | null => (of > 0 ? sum(values) / of : null);
+
+  /** Every number of a report worked out by itself, in the plainest way. */
+  function plainly(all: readonly HandSummary[]) {
+    const hands = all.filter((hand) => !hand.practice);
+    const decisions = hands.flatMap((hand) => hand.decisions);
+    const real = decisions.filter((d) => !d.trivial);
+    const perHundred = (of: (hand: HandSummary) => number): number => (100 * sum(hands.map(of))) / hands.length;
+
+    interface Chance {
+      readonly did: boolean;
+      readonly freqs: readonly number[];
+    }
+    const stat = (key: string, chances: readonly Chance[], hasTarget = true) => ({
+      key,
+      chances: chances.length,
+      you: share(chances.map(({ did }) => Number(did)), chances.length),
+      target: hasTarget ? share(chances.flatMap(({ freqs }) => freqs), chances.length) : null,
+    });
+    /** One chance per hand before the flop, up to the decision that settles it. */
+    const once = (flagOf: (hand: HandSummary) => boolean, did: (d: DecisionSummary) => boolean, freq: (d: DecisionSummary) => number): readonly Chance[] =>
+      hands.flatMap((hand) => {
+        const asked = hand.decisions.filter((d) => d.street === 0);
+        const settled = asked.findIndex(did);
+        const counted = settled < 0 ? asked : asked.slice(0, settled + 1);
+        return asked.length > 0 ? [{ did: flagOf(hand), freqs: counted.map(freq) }] : [];
+      });
+    /** The flag of a hand, next to the decision where it was set. */
+    const flagged = (key: 'threeBet' | 'foldToThreeBet' | 'cbet' | 'foldToCbet', isIt: (d: DecisionSummary) => boolean, freq: (d: DecisionSummary) => number): readonly Chance[] =>
+      hands.flatMap((hand) => {
+        const [first] = hand.decisions.filter(isIt);
+        const did = hand.flags[key];
+        return did !== null && first ? [{ did, freqs: [freq(first)] }] : [];
+      });
+    const isFree = (d: DecisionSummary): boolean => d.spot === 'vs-limp' && d.position === 'BB';
+    const raises = (d: DecisionSummary): number => d.gto.aggressive;
+    const folds = (d: DecisionSummary): number => d.gto.fold;
+
+    return {
+      hands: hands.length,
+      net: sum(hands.map((h) => h.net)),
+      expectedNet: sum(hands.map((h) => h.expectedNet)),
+      winRate: perHundred((h) => h.net / h.bb),
+      expectedWinRate: perHundred((h) => h.expectedNet / h.bb),
+      lossPer100: perHundred((h) => h.lossBb),
+      decisions: real.length,
+      goodDecisions: real.filter((d) => d.grade === 'best' || d.grade === 'good').length,
+      byGrade: Object.fromEntries(GRADES.map((grade) => [grade, real.filter((d) => d.grade === grade).length])) as Record<Grade, number>,
+      byStreet: ([0, 1, 2, 3] as const).map((street) => ({
+        street,
+        decisions: real.filter((d) => d.street === street).length,
+        lossBb: sum(decisions.filter((d) => d.street === street).map((d) => d.lossBb)),
+      })),
+      byPosition: SEATS.map((position) => {
+        const there = hands.filter((h) => h.position === position);
+        return { position, hands: there.length, net: sum(there.map((h) => h.net)), lossBb: sum(there.map((h) => h.lossBb)) };
+      }).filter((seat) => seat.hands > 0),
+      stats: [
+        stat('vpip', once((h) => h.flags.vpip, (d) => d.did === 'aggressive' || (d.did === 'passive' && !isFree(d)), (d) => (isFree(d) ? raises(d) : raises(d) + d.gto.passive))),
+        stat('pfr', once((h) => h.flags.pfr, (d) => d.did === 'aggressive', raises)),
+        stat('threeBet', flagged('threeBet', (d) => d.street === 0 && ['vs-open', 'squeeze'].includes(d.spot), raises)),
+        stat('foldToThreeBet', flagged('foldToThreeBet', (d) => d.street === 0 && d.spot === 'vs-3bet', folds)),
+        stat('cbet', flagged('cbet', (d) => d.street === 1, raises)),
+        stat('foldToCbet', flagged('foldToCbet', (d) => d.street === 1 && d.spot === 'vs-bet', folds)),
+        stat('aggression', decisions.filter((d) => d.street > 0).map((d) => ({ did: d.did === 'aggressive', freqs: [raises(d)] }))),
+        stat('wentToShowdown', hands.filter((h) => h.flags.sawFlop).map((h) => ({ did: h.flags.wentToShowdown, freqs: [] })), false),
+        stat('wonShowdown', hands.filter((h) => h.flags.wentToShowdown).map((h) => ({ did: h.flags.wonShowdown, freqs: [] })), false),
+      ],
+    };
+  }
+
+  /** The kind of decisions a leak is about, asked of every single one. */
+  function chancesOf({ id }: Leak, all: readonly HandSummary[]) {
+    const pool = POOLS.find(({ tooOften = [], tooRarely = [] }) => [...tooOften, ...tooRarely].some((words) => words.id === id.replace('-free', '')))!;
+    const chances = all.filter((hand) => !hand.practice).flatMap((hand) => hand.decisions.filter((d) => pool.spots.includes(d.spot) && pool.has(d, hand)));
+    return {
+      chances: chances.length,
+      you: chances.filter((d) => pool.did(d)).length / chances.length,
+      target: sum(chances.map((d) => pool.freq(d))) / chances.length,
+    };
+  }
+
+  /** The same up to the last digits: the numbers are added in another order. */
+  const near = (value: unknown): unknown =>
+    typeof value === 'number' ? expect.closeTo(value, 6)
+    : Array.isArray(value) ? value.map(near)
+    : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, of]) => [key, near(of)]))
+    : value;
+
+  it('gives the numbers that come out one by one', () => {
+    const seen = new Set<string>();
+    for (let seed = 1; seed <= 120; seed++) {
+      const hands = history(seed);
+      const report = progress(hands);
+      const { stats, ...rest } = plainly(hands);
+      expect(report, `history ${seed}`).toMatchObject(near(rest) as object);
+      expect(report.stats, `history ${seed}`).toMatchObject(near(stats) as object[]);
+      for (const leak of report.leaks) {
+        seen.add(leak.id);
+        expect(leak, `history ${seed}, ${leak.id}`).toMatchObject(near(chancesOf(leak, hands)) as object);
+      }
+    }
+    // Enough different leaks came up for the comparison to mean something.
+    expect(seen.size).toBeGreaterThan(20);
   });
 });
 
@@ -317,11 +473,15 @@ describe('the list of leaks', () => {
   it('believes a large difference without any cost, and says what is wrong with it', () => {
     // 71 instead of 50: 4.2 standard deviations. Every single fold was part of the mix.
     const [leak] = progress(folds(71, 0)).leaks;
-    expect(leak).toMatchObject({ id: 'overfold-flop', cost: 0, severity: 1, you: 0.71, target: 0.5 });
+    expect(leak).toMatchObject({ id: 'overfold-flop-free', cost: 0, severity: 1, you: 0.71, target: 0.5 });
+    expect(isFreeLeak(leak.id)).toBe(true);
     expect(leak.detail).toBe(
-      'You folded 71% of the time to bets on the flop, balanced play 50% with the same cards. That costs little so far, but opponents who notice the habit can use it against you.',
+      'You folded 71% of the time to bets on the flop, balanced play 50% with the same cards. Opponents who notice the habit can use it against you.',
     );
-    const dear = progress(folds(71, 71)).leaks[0];
+    const [dear] = progress(folds(71, 71)).leaks;
+    expect(dear.id).toBe('overfold-flop');
+    expect(isFreeLeak(dear.id)).toBe(false);
+    expect(dear.title).toBe(leak.title);
     expect(dear.detail).toBe('You folded 71% of the time to bets on the flop. Balanced play does that 50% of the time with the same cards.');
   });
 
@@ -329,7 +489,7 @@ describe('the list of leaks', () => {
     // 3.0 standard deviations on each street, 5.1 together.
     const all = [...folds(65, 0, 1), ...folds(65, 0, 2), ...folds(65, 0, 3)];
     expect(progress(folds(65, 0, 1)).leaks).toEqual([]);
-    expect(ids(progress(all).leaks)).toEqual(['overfold']);
+    expect(ids(progress(all).leaks)).toEqual(['overfold-free']);
   });
 
   it('does not tell the same decisions twice', () => {
@@ -344,7 +504,7 @@ describe('the list of leaks', () => {
 
   it('does not call bets bluffs without knowing one', () => {
     const always = Array.from({ length: 60 }, () => handWith([line({ ...canBet(3), gto: { fold: 0, passive: 0.6, aggressive: 0.4 }, did: 'aggressive', templateId: 'VALUE_BET' })]));
-    expect(ids(progress(always).leaks)).toEqual(['bet-often']);
+    expect(ids(progress(always).leaks)).toEqual(['bet-often-free']);
   });
 
   it('needs thirty chances', () => {
@@ -552,7 +712,7 @@ describe('fairness', () => {
     });
   }
   const accused = (frequency: (rng: Rng) => number, extra: number): number =>
-    Array.from({ length: 100 }, (_, seed) => progress(career(seed, frequency, extra)).leaks).filter((leaks) => leaks.some(({ id }) => id === 'overfold-flop')).length;
+    Array.from({ length: 100 }, (_, seed) => progress(career(seed, frequency, extra)).leaks).filter((leaks) => leaks.some(({ id }) => id.startsWith('overfold-flop'))).length;
 
   it('finds fifteen points too many folds within 300 chances', () => {
     expect(accused(solverLike, 0.15)).toBeGreaterThanOrEqual(98);

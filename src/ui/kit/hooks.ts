@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { Ref, RefCallback } from 'react';
-import { attachGlass } from './glass';
-import type { GlassOptions } from './glass';
+import { attachGlass } from './glassEffects';
+import type { GlassOptions } from './glassEffects';
 import { prefersStill } from './motion';
 
 /** The layout changes once, at 760px: tab bar to the top, sheets become panels. */

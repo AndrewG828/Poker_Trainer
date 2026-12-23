@@ -3,9 +3,8 @@ import { formatMoney } from '@/poker/format';
 import { START, totalWorth } from '@/store/bankroll';
 import { useStore } from '@/store/createStore';
 import { handHistory } from '@/store/history';
-import { Button } from '@/ui/kit';
+import { Button, useReadTime } from '@/ui/kit';
 import { startOver } from './backup';
-import { useReadTime } from './useReadTime';
 import { countOf, messageOf } from './words';
 
 /** The second of two steps: opening the row was the first. */

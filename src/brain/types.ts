@@ -329,9 +329,19 @@ export interface BrainStatus {
   readonly error: string | null;
 }
 
+/** What decides which preflop chart is needed first. */
+export interface BrainTable {
+  readonly players: number;
+  /** Stacks in big blinds. */
+  readonly depth: number;
+}
+
 export interface Brain {
-  /** Loads engine and charts. Can be called again; resolves when everything works. */
-  init(onStatus?: (s: BrainStatus) => void): Promise<void>;
+  /**
+   * Loads the engine and the charts, first what `table` needs. Resolves when a
+   * hand can be played, the other charts follow by themselves. Can be called again.
+   */
+  init(onStatus?: (s: BrainStatus) => void, table?: BrainTable): Promise<void>;
 
   /**
    * Shows the brain the public state of the hand. Call it once after the hand

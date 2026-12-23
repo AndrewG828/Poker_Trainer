@@ -1,6 +1,6 @@
 /** Where everybody sits at the small table, in percent of its width and height. The player sits at the bottom. */
 
-export interface Place {
+interface Place {
   readonly x: number;
   readonly y: number;
   /** The chips in front of the seat. */

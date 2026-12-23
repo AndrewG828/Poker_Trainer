@@ -3,7 +3,7 @@
 /** Marks for decisions are 16px wide. Closer together than this, one would cover the other. */
 const APART = 18;
 
-export interface Axis {
+interface Axis {
   /** 0..1 */
   readonly place: (frame: number) => number;
   /** The moment nearest to a place. */

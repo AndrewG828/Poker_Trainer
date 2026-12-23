@@ -199,21 +199,21 @@ describe('a mistake is named, whatever the cards did', () => {
     ],
     [
       'a bad call that lost',
-      { stacks: two, line: calledDown, ...loser, twists: [{ at: 3, better: 'fold', loss: 4, equity: 0.2 }] },
+      { stacks: two, line: calledDown, ...loser, twists: [{ at: 3, better: 'fold', loss: 3.6, equity: 0.2 }] },
       'Avoidable',
-      'Folding on the river saves about 4\u00a0bb on average, however the cards fall.',
+      'Folding on the river saves about 3.6\u00a0bb on average, however the cards fall.',
     ],
     [
       'a bad call that got half of the pot',
-      { stacks: two, line: calledDown, ...equal, twists: [{ at: 3, better: 'fold', loss: 4, equity: 0.2 }] },
+      { stacks: two, line: calledDown, ...equal, twists: [{ at: 3, better: 'fold', loss: 3.6, equity: 0.2 }] },
       'Avoidable',
-      'The pot was split this time, but folding on the river saves about 4\u00a0bb on average.',
+      'The pot was split this time, but folding on the river saves about 3.6\u00a0bb on average.',
     ],
     [
       'a bad call that won',
-      { stacks: two, line: calledDown, ...winner, twists: [{ at: 3, better: 'fold', loss: 4, equity: 0.2 }] },
+      { stacks: two, line: calledDown, ...winner, twists: [{ at: 3, better: 'fold', loss: 3.6, equity: 0.2 }] },
       'Got lucky',
-      'The call on the river needed 26% and had 20%, so over time it loses about 4\u00a0bb.',
+      'The call on the river needed 26% and had 20%, so over time it loses about 3.6\u00a0bb.',
     ],
     [
       'a call with enough on paper that won',
@@ -499,7 +499,9 @@ describe('every outcome', () => {
   });
 
   it('fits the two whole hands of the examples', () => {
-    expect(MISSED_VALUE.review.outcome.text).toBe('You won, but a bet on the river is worth about 4\u00a0bb more on average.');
-    expect(BAD_BEAT.review.outcome.text).toBe('You were 92% to win when the money went in: play it the same way next time.');
+    const missed = MISSED_VALUE.review;
+    const [, amount] = /^You won, but a bet on the river is worth about ([\d.]+)\sbb more on average\.$/.exec(missed.outcome.text) ?? [];
+    expect(Math.abs(Number(amount) - missed.lossBb)).toBeLessThanOrEqual(0.05 + 1e-9);
+    expect(BAD_BEAT.review.outcome.text).toMatch(/^You were 9\d% to win when the money went in: play it the same way next time\.$/);
   });
 });

@@ -1,7 +1,7 @@
 /** What the adaptive bots know about the player, in plain words. */
 import type { Tendency, TendencyKey } from '@/brain/types';
 
-export type Strength = 'a little' | 'clearly' | 'strongly';
+type Strength = 'a little' | 'clearly' | 'strongly';
 
 export interface Notice {
   readonly key: TendencyKey;
@@ -12,8 +12,6 @@ export interface Notice {
   readonly balanced: number;
   readonly chances: number;
   readonly strength: Strength;
-  /** 0..1 */
-  readonly lean: number;
 }
 
 type Words = readonly [title: string, answer: string];
@@ -79,6 +77,6 @@ export function noticesOf(tendencies: readonly Tendency[]): readonly Notice[] {
     .slice(0, MOST)
     .map(({ key, observed, expected, chances, lean }) => {
       const [title, answer] = HABITS[key][observed > expected ? 0 : 1];
-      return { key, title, answer, you: observed, balanced: expected, chances, strength: strengthOf(lean), lean };
+      return { key, title, answer, you: observed, balanced: expected, chances, strength: strengthOf(lean) };
     });
 }

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import type { ComponentType } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import { Segmented, Sheet } from '@/ui/kit';
 import { Basics } from './Basics';
 import { BotsHelp } from './BotsHelp';
@@ -21,10 +21,12 @@ const PARTS: readonly { readonly value: Part; readonly label: string; readonly C
 interface HelpSheetProps {
   readonly open: boolean;
   readonly onClose: () => void;
+  /** What comes after the rules, for somebody who has just read them. */
+  readonly afterBasics?: ReactNode;
 }
 
 /** What one has to know to use the app, in five short parts. The switch stays at the bottom, where the thumb is. */
-export default function HelpSheet({ open, onClose }: HelpSheetProps) {
+export default function HelpSheet({ open, onClose, afterBasics }: HelpSheetProps) {
   const [part, setPart] = useState<Part>('basics');
   const top = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -41,6 +43,7 @@ export default function HelpSheet({ open, onClose }: HelpSheetProps) {
     >
       <div ref={top} className="h-part">
         <Content />
+        {part === 'basics' && afterBasics}
       </div>
     </Sheet>
   );

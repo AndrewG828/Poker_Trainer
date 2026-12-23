@@ -27,19 +27,21 @@
 .r-pot b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
 
 .r-chair { position: absolute; translate: -50% -50%; }
-.r-chair[data-out] { opacity: .42; }
 .r-plate {
   position: relative; display: grid; align-content: center; justify-items: center; gap: calc(3px * var(--u)); min-width: calc(54px * var(--u)); height: calc(36px * var(--u)); padding-inline: calc(8px * var(--u));
   border-radius: calc(11px * var(--u)); background: rgb(15 18 24 / .95); box-shadow: var(--plate-line);
 }
 .r-plate b { font-size: max(11px, 13px * var(--u)); font-weight: 700; }
-.r-plate small { font-size: max(11px, 11.5px * var(--u)); font-weight: 600; color: color-mix(in srgb, var(--c) 86%, #FFF); }
-.r-chair[data-out] small { color: var(--text-2); }
+.r-plate small { font-size: max(11px, 11.5px * var(--u)); font-weight: 600; color: color-mix(in srgb, var(--c) 80%, #FFF); }
+.r-plate small[data-all-in] { padding: .08em .45em; border-radius: 5px; background: var(--allin); box-shadow: inset 0 0 0 1px var(--allin-line); color: #FFF; }
+/* Who is out goes dark, as at the table. If he were see-through, the rail would run through his name. */
+.r-chair[data-out] b { opacity: .5; }
+.r-chair[data-out] small { opacity: .9; }
 
 /* Cards that nobody can see: whoever still has some is still in. */
 .r-backs { position: absolute; left: 50%; bottom: calc(100% - 7px * var(--u)); display: flex; translate: -50%; }
-.r-backs i { width: calc(13px * var(--u)); height: calc(18px * var(--u)); border-radius: calc(2.5px * var(--u)); background: linear-gradient(160deg, #C9584F, #9C2F2A); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .85), 0 1px 2px rgb(0 0 0 / .4); rotate: -8deg; }
-.r-backs i + i { margin-inline-start: calc(-4px * var(--u)); rotate: 8deg; }
+.r-backs > * { --c-r: calc(2.5px * var(--u)); rotate: -8deg; }
+.r-backs > * + * { margin-inline-start: calc(-4px * var(--u)); rotate: 8deg; }
 
 .r-bet { position: absolute; display: flex; align-items: center; gap: calc(4px * var(--u)); translate: -50% -50%; font-size: max(11px, 13px * var(--u)); font-weight: 600; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px rgb(0 0 0 / .5); }
 .r-chip { width: calc(15px * var(--u)); height: calc(15px * var(--u)); overflow: visible; fill: var(--chip); filter: drop-shadow(0 1px 1px rgb(0 0 0 / .45)); }

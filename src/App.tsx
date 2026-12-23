@@ -24,9 +24,12 @@ import {
   WarningIcon,
 } from '@/ui/kit';
 import type { Route, ScreenName, TabItem } from '@/ui/kit';
+import Lobby from '@/ui/lobby/LobbyScreen'; // nearly every visit begins here, so it comes with the shell
+import { loadEngine } from '@/ui/lobby/start';
 import { followOtherTabs } from './followOtherTabs';
+import { keepOffline } from './offline/keep';
+import { whenLoaded } from './whenLoaded';
 
-const loadLobby = () => import('@/ui/lobby/LobbyScreen');
 const loadTable = () => import('@/ui/table/TableScreen');
 const loadHands = () => import('@/ui/hands/HandsScreen');
 const loadHand = () => import('@/ui/hands/HandScreen');
@@ -34,9 +37,19 @@ const loadRanges = () => import('@/ui/ranges/RangesScreen');
 const loadProgress = () => import('@/ui/progress/ProgressScreen');
 const loadSettings = () => import('@/ui/settings/SettingsSheet');
 
-const Lobby = lazy(loadLobby);
 const Hand = lazy(loadHand);
 const SettingsSheet = lazy(loadSettings);
+
+/** ms. By then the first picture stands, and whatever it still needs is on its way. */
+const QUIET_MS = 1200;
+
+/** Everything is small, so it comes while nothing else happens: later taps are then instant. One after the other, because the engine needs the line more. */
+async function fetchAhead(): Promise<void> {
+  for (const load of [loadTable, loadHands, loadHand, loadRanges, loadProgress, loadSettings]) await load().catch(() => {});
+  if (!import.meta.env.PROD) return;
+  await loadEngine(); // keeping the app asks for all of its files once more, and the first hand must not have to share the line with that
+  await keepOffline();
+}
 
 const SCREENS: Readonly<Record<ScreenName, ComponentType>> = {
   play: Lobby,
@@ -90,17 +103,14 @@ export function App() {
   const { entry } = last;
 
   const [settings, setSettings] = useState<'unused' | 'open' | 'closed'>('unused');
-  const shell = useMemo(() => ({ openSettings: () => setSettings('open') }), []);
+  const shell = useMemo(() => ({ openSettings: () => whenLoaded(loadSettings, () => setSettings('open')) }), []);
 
   useEffect(() => {
     document.title = route.screen === 'play' ? 'Poker Trainer' : `${TITLES[route.screen]} – Poker Trainer`;
   }, [route.screen]);
   useEffect(() => followOtherTabs(), []);
   useEffect(() => {
-    // Everything is small, so fetch it while nothing else happens: later taps are then instant, even offline.
-    const timer = setTimeout(() => {
-      for (const load of [loadTable, loadHands, loadHand, loadRanges, loadProgress, loadSettings]) load().catch(() => {});
-    }, 1200);
+    const timer = setTimeout(() => void fetchAhead().catch(() => {}), QUIET_MS);
     return () => clearTimeout(timer);
   }, []);
 
@@ -171,27 +181,50 @@ class CrashGuard extends Component<CrashGuardProps, { readonly failed: boolean }
   }
 
   override render() {
-    if (!this.state.failed) return this.props.children;
+    return this.state.failed ? <FailedScreen stranded={this.props.stranded} /> : this.props.children;
+  }
+}
+
+/**
+ * Usually it helps to load the app again. Without a connection that works only where the browser has given out its own
+ * copy of the app (see src/offline). Everywhere else the rest would be lost as well, so it waits for the connection.
+ */
+function FailedScreen({ stranded }: Pick<CrashGuardProps, 'stranded'>) {
+  const [mustWait] = useState(() => !navigator.onLine && !navigator.serviceWorker?.controller);
+  useEffect(() => {
+    if (!mustWait) return;
+    const again = () => location.reload();
+    addEventListener('online', again);
+    return () => removeEventListener('online', again);
+  }, [mustWait]);
+
+  const wayHome = stranded ? (
+    <Button variant="plain" href={routeHref('play')}>
+      Back to Play
+    </Button>
+  ) : undefined;
+  if (mustWait) {
     return (
-      <Screen title="Something broke">
-        <EmptyState
-          icon={<WarningIcon />}
-          title="This screen could not open"
-          text="Your hands and your bankroll are safe. Loading the app again usually helps."
-          action={
-            <>
-              <Button variant="primary" onClick={() => location.reload()}>
-                Load again
-              </Button>
-              {this.props.stranded && (
-                <Button variant="plain" href={routeHref('play')}>
-                  Back to Play
-                </Button>
-              )}
-            </>
-          }
-        />
+      <Screen title="You are offline">
+        <EmptyState icon={<WarningIcon />} title="This screen could not open" text="It tries again by itself as soon as you are connected. Your hands and your bankroll are safe." action={wayHome} />
       </Screen>
     );
   }
+  return (
+    <Screen title="Something broke">
+      <EmptyState
+        icon={<WarningIcon />}
+        title="This screen could not open"
+        text="Your hands and your bankroll are safe. Loading the app again usually helps."
+        action={
+          <>
+            <Button variant="primary" onClick={() => location.reload()}>
+              Load again
+            </Button>
+            {wayHome}
+          </>
+        }
+      />
+    </Screen>
+  );
 }

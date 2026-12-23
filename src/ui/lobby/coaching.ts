@@ -11,7 +11,7 @@ export interface Coaching {
 const TIPS: readonly Omit<Coaching, 'kind'>[] = [
   { title: 'Play fewer hands', text: 'At a table of six about one hand in four is worth playing. Folding the rest costs very little.' },
   { title: 'Raise or fold', text: 'If a hand is good enough to be the first one in, raise it to two and a half big blinds. If not, let it go.' },
-  { title: 'Sit last, play more', text: 'Whoever acts last sees what the others do first. The button is where you play the most hands, the first seats the fewest.' },
+  { title: 'Sit last, play more', text: 'Whoever acts last sees what the others do first. If everybody folds to you on the button, raise twice as many hands as in the first seat.' },
   { title: 'Look at the price', text: 'A bet of half the pot asks for a win chance of 25%. A pair or a good draw usually has that.' },
   { title: 'Bet your good hands', text: 'Worse hands call more often than you think. With top pair or better, bet and let them pay.' },
   { title: 'Give every bet a reason', text: 'Before you bet, name the worse hands that call or the better ones that fold. If there are none, check.' },

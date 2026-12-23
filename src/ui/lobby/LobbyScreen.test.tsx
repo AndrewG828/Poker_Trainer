@@ -10,6 +10,7 @@ import { FIRST_TABLE } from './setup';
 
 const game = vi.hoisted(() => ({ open: vi.fn(), resume: vi.fn(), init: vi.fn() }));
 vi.mock('@/game/app', () => ({ session: { open: game.open, resume: game.resume }, brain: { init: game.init } }));
+vi.mock('@/ui/table/TableScreen', () => ({ default: () => null }));
 vi.mock('@/game/sound', () => ({ sound: { unlock: () => {}, play: () => {} } }));
 
 const TABLE = { width: 330, height: 157 };
@@ -59,6 +60,7 @@ beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
   Element.prototype.animate = () => ({}) as Animation;
   Element.prototype.setPointerCapture = () => {};
+  Element.prototype.scrollTo = () => {};
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, TABLE.width, TABLE.height));
   localStorage.clear();
   location.hash = '#play';
@@ -96,10 +98,24 @@ describe('the first visit', () => {
     expect(game.open).toHaveBeenCalledTimes(2);
   });
 
+  it('says that the table is coming when it takes a moment', async () => {
+    let arrive = () => {};
+    game.open.mockReturnValueOnce(new Promise<void>((resolve) => (arrive = resolve)));
+    await visit();
+    await press(/^Sit down/);
+    expect(button(/^Sit down/)).toBeTruthy();
+    await vi.waitFor(async () => {
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      expect(button(/^Getting your table ready$/)).toBeTruthy();
+    });
+    await act(async () => arrive());
+    expect(location.hash).toBe('#table');
+  });
+
   it('is over once somebody has looked at the setup', async () => {
     await visit();
     expect(text()).not.toContain('Bankroll');
-    await press(/Choose the table myself/);
+    await press(/^Choose the table$/);
     expect(text()).toContain('Bankroll');
     await visit();
     expect(text()).toContain('Bankroll');
@@ -111,6 +127,19 @@ describe('the first visit', () => {
     await visit();
     expect(text()).toContain('Bankroll');
   });
+});
+
+it('shows the rules to somebody who is new to poker, with the way to the first hand at their end', async () => {
+  await visit();
+  const [{ settings }] = await Promise.all([import('@/store/settings'), import('@/ui/help/HelpSheet')]);
+  await press(/^I am new to poker$/);
+  expect(settings.get().level).toBe('beginner');
+  const rules = document.querySelector('[role="dialog"]');
+  expect(rules?.textContent).toContain('When it is your turn');
+  const sit = [...(rules?.querySelectorAll('button') ?? [])].find((el) => /^Sit down/.test(el.textContent));
+  await act(async () => sit?.click());
+  expect(game.open.mock.calls).toEqual([[FIRST_TABLE]]);
+  expect(location.hash).toBe('#table');
 });
 
 describe('a new table', () => {
@@ -206,8 +235,8 @@ describe('an open table', () => {
     has(900_000, between);
     await visit();
     await press(/^Continue$/);
-    expect(game.resume).toHaveBeenCalledTimes(1);
     expect(location.hash).toBe('#table');
+    await vi.waitFor(() => expect(game.resume).toHaveBeenCalledTimes(1));
   });
 
   it('is left without a question between two hands', async () => {

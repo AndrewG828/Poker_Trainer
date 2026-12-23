@@ -12,7 +12,7 @@ import { scriptOf } from '@/poker/script';
 import type { HandState } from '@/poker/types';
 import { saveHand, updateReview } from '@/store/history';
 import { settings } from '@/store/settings';
-import type { Bot, HandRecord } from '@/store/types';
+import type { Bot, HandRecord, Settings } from '@/store/types';
 import { HERO } from './table';
 import type { SessionState } from './types';
 
@@ -25,6 +25,12 @@ interface Finished {
    * but that says nothing about their play.
    */
   readonly decided: HandState;
+}
+
+/** How the player wants to read the coach. */
+function wording(): readonly [Settings['level'], Settings['units']] {
+  const { level, units } = settings.get();
+  return [level, units];
 }
 
 export const decisionsIn = ({ events }: HandState): number => events.filter((e) => e.t === 'action' && e.seat === HERO).length;
@@ -64,20 +70,25 @@ export class Coaching {
       });
   }
 
+  /** The hand is over. */
+  finish(hand: HandState, time: number, decided: HandState): void {
+    this.finished = { hand, time, decided };
+  }
+
   /**
-   * The hand is over. It is stored without a review first, and the review is asked for. If it never comes, because the
-   * page is closed or the engine fails, the hand can still be analysed from the history.
+   * Puts the finished hand into the history, without a review first. If that never comes, because the page is closed or
+   * the engine fails, the hand can still be analysed from there.
    */
-  finish(hand: HandState, bots: readonly Bot[], time: number, decided = hand): void {
-    const finished = { hand, time, decided };
-    this.finished = finished;
+  keep(bots: readonly Bot[]): void {
+    const { finished } = this;
+    if (!finished) return;
+    const { hand } = finished;
     void saveHand({ summary: this.summaryOf(finished, this.emptyReview(hand)), script: scriptOf(hand), bots, review: null });
-    void this.examine();
   }
 
   /**
    * A hand from the history. Its review is made again from the stored facts, in the
-   * words for the level of today. Only what an all-in was worth is not stored: then,
+   * words for the level and the unit of today. Only what an all-in was worth is not stored: then,
    * or if the review was never finished, `examine` has to ask for it once more.
    */
   recall(hand: HandState, { summary, review }: HandRecord): void {
@@ -113,22 +124,21 @@ export class Coaching {
     this.wake();
   }
 
-  /** The player has chosen another level: the same facts in other words. */
+  /** The player has chosen another level or unit: the same facts in other words. */
   reword(): void {
-    const { level } = settings.get();
-    this.live = this.live.map(({ facts }) => reviewDecision(facts, level));
+    this.live = this.live.map(({ facts }) => reviewDecision(facts, ...wording()));
     if (this.finished && this.facts) this.conclude(this.finished, this.facts);
   }
 
   private conclude({ hand }: Finished, facts: HandFacts): HandReview {
     this.facts = facts;
-    this.review = reviewHand(hand, facts, settings.get().level);
+    this.review = reviewHand(hand, facts, ...wording());
     return this.review;
   }
 
   private add(facts: DecisionFacts): void {
     if (!this.isJudged(facts) || this.live.some((d) => d.facts.index === facts.index)) return;
-    this.live = [...this.live, reviewDecision(facts, settings.get().level)].sort((a, b) => a.facts.index - b.facts.index);
+    this.live = [...this.live, reviewDecision(facts, ...wording())].sort((a, b) => a.facts.index - b.facts.index);
     this.wake();
   }
 
@@ -137,7 +147,7 @@ export class Coaching {
   }
 
   private emptyReview(hand: HandState): HandReview {
-    return reviewHand(hand, { handId: this.id, decisions: [], luck: [], allInEv: null }, settings.get().level);
+    return reviewHand(hand, { handId: this.id, decisions: [], luck: [], allInEv: null }, ...wording());
   }
 
   private summaryOf({ hand, time }: Finished, review: HandReview): HandSummary {

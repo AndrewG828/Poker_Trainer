@@ -5,6 +5,7 @@ export * from './Avatar';
 export * from './Badge';
 export * from './Button';
 export * from './color';
+export * from './counting';
 export * from './cx';
 export * from './EmptyState';
 export * from './Glass';

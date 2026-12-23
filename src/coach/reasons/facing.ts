@@ -5,6 +5,7 @@ import {
   beatsOnlyBluffs,
   CLEAR,
   equityWhenCalled,
+  fallsFarShort,
   fallsShort,
   getsEnoughFolds,
   getsManyFolds,
@@ -56,6 +57,15 @@ const seesTwo = (s: Spot): boolean => s.facts.street === 1;
 const nextCard = (s: Spot): string => (seesTwo(s) ? 'the next card' : 'the last card');
 /** "Nine cards help you" */
 const outs = (s: Spot): string => `${countedFirst(s.facts.next?.outs ?? 0, 'card')} help${s.facts.next?.outs === 1 ? 's' : ''} you`;
+
+/** Why a win chance that covers the price is not enough, where later bets take most of it. */
+function whyItFallsShort(s: Spot): string {
+  if (isPreflop(s) && s.facts.position === 'SB' && s.facts.behind > 0) {
+    return 'from the small blind you act first on every later street, and the big blind can still raise';
+  }
+  if (s.facts.behind > 0) return `${counted(s.facts.behind, 'player')} behind you can still raise, and later bets would take most of that away`;
+  return s.facts.inPosition ? 'later bets would take most of that away before the end' : 'acting first on every later street, you would have to give up most of that';
+}
 
 /** The text says to stay in, whether by calling or by raising. Not for a raise that was fine. */
 const staysIn = (s: Spot): boolean => s.facing && !isPreflop(s) && s.should !== 'fold' && s.did !== 'aggressive';
@@ -178,6 +188,25 @@ export const FACING: readonly Template[] = [
     topics: ['folds', 'options'],
   },
   {
+    // The better raise is news for later. First of all this call had no chance.
+    id: 'CALL_TOO_WEAK',
+    play: 'aggressive',
+    fixes: ['passive'],
+    praises: false,
+    when: (s) => !isPreflop(s) && priceIsBad(s) && s.had <= s.need / 2 && s.folds !== null,
+    headline: () => 'Raise or fold, never call',
+    body: (s) => {
+      const [had, need] = [s.had, s.need].map(percent);
+      const folding = `${folds(s)} ${foldsGot(s)} of the time, ${getsEnoughFolds(s) ? `and ${foldsNeeded(s)} is enough` : 'just about what it takes'}`;
+      return [
+        `A call needed ${need} and you had ${had}, so it cannot pay. If you play on, raise: ${folding}.${stakes(s)}`,
+        `You had ${had} and a call needed ${need}. Only a raise can win this pot often enough: ${folding}.${stakes(s)}`,
+      ];
+    },
+    terms: ['pot-odds', 'fold-equity'],
+    topics: ['price', 'folds'],
+  },
+  {
     id: 'RAISE_BLUFF',
     play: 'aggressive',
     fixes: ['passive', 'fold'],
@@ -193,7 +222,7 @@ export const FACING: readonly Template[] = [
           ]
         : [
             lead(s, 'Good raise', `${theBet(s, s.bet)} needs ${foldsNeeded(s)} folds, and ${folding}.${stakes(s)}`),
-            lead(s, 'Good raise', `${folding} when ${foldsNeeded(s)} is enough, and ${wins}.`),
+            lead(s, 'Good raise', `${folding} when ${foldsNeeded(s)} is enough, ${equityWhenCalled(s) < 0.03 ? 'so the raise pays although this hand hardly ever wins when called' : `and ${wins}`}.`),
           ];
     },
     terms: ['semi-bluff', 'fold-equity'],
@@ -445,7 +474,9 @@ export const FACING: readonly Template[] = [
       s.facts.behind >= 1 &&
       s.hand.fold >= 0.65 &&
       s.facts.betFaced > 0 &&
-      s.likes < s.need,
+      s.likes < s.need &&
+      // Far below the price the hand is too weak for anybody's job.
+      s.had >= s.need - 0.05,
     headline: () => 'Not your job alone: fold',
     body: (s) => {
       const each = percent(minimumDefence(s.facts.betFaced, s.facts.behind + 1));
@@ -490,6 +521,24 @@ export const FACING: readonly Template[] = [
           lead(s, 'Good fold', `you had the equity, ${had} against ${need}, but not the position to realise it, so it plays like ${likes}.`),
         ],
       });
+    },
+    terms: ['realised-equity', 'position'],
+    topics: ['price', 'position'],
+  },
+  {
+    id: 'HARD_TO_PLAY',
+    play: 'fold',
+    fixes: ['passive'],
+    praises: true,
+    when: (s) => fallsFarShort(s) && !isRiver(s),
+    headline: () => 'Hard to play out: fold',
+    body: (s) => {
+      const [had, need] = [s.had, s.need].map(percent);
+      const why = whyItFallsShort(s);
+      return [
+        lead(s, 'Good fold', `you had ${had} and needed ${need}. But ${why}.`),
+        lead(s, 'Good fold', `your ${had} looks like enough for a price of ${need}. But ${why}.`),
+      ];
     },
     terms: ['realised-equity', 'position'],
     topics: ['price', 'position'],
@@ -607,10 +656,9 @@ export const FACING: readonly Template[] = [
       const price = size ? `To call ${size} you needed ${need}` : `Just calling needed ${need}`;
       const loss = average(s, s.verdict.loss);
       const short = `You needed ${need}, and ${against(s)} you had ${hadText(s)}.${stakes(s)}`;
-      const equity = `${percent(s.had)} equity${losesValue(s) ? `, which plays like ${percent(s.likes)}` : ''}`;
       return byLevel(s, {
         standard: [`${price}. ${capital(against(s))} you had ${hadText(s)}, so it loses about ${loss}.`, short],
-        expert: [`Pot odds ask for ${need}. ${capital(against(s))} you had ${equity}, so the call loses about ${loss}.`, short],
+        expert: [`Pot odds ask for ${need}. ${capital(against(s))} you had ${hadText(s, `${percent(s.had)} equity`)}, so the call loses about ${loss}.`, short],
       });
     },
     terms: ['pot-odds', 'equity'],

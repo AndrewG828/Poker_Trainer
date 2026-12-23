@@ -208,9 +208,9 @@ describe('numbers of an unfinished solution', () => {
     expect(textOf(folding(0.28, 0.02))).toMatchObject({ id: 'GOOD_FOLD' });
     expect(allText(folding(0.28, 0.02))).toMatch(/28%/);
     expect(allText(folding(0.28, 0.02))).not.toMatch(later);
-    // Enough on paper: without a believable value there is no reason to give.
+    // Enough on paper: the reason stays the same without a believable value, only the figure goes.
     expect(allText(folding(0.42, 0.25))).toMatch(/42%.* 25%/);
-    expect(textOf(folding(0.42, 0.02))).toMatchObject({ id: 'EV_ONLY' });
+    expect(textOf(folding(0.42, 0.02))).toMatchObject({ id: 'HARD_TO_PLAY' });
     expect(allText(folding(0.42, 0.02))).not.toMatch(later);
   });
 

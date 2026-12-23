@@ -11,12 +11,14 @@ import { BAD_BEAT, fixture, MISSED_VALUE } from '@/coach/fixtures';
 import { reviewDecision } from '@/coach/review';
 import { decision, option, villain } from '@/coach/testing';
 import type { HandReview, Level } from '@/coach/types';
+import { formatPercent } from '@/poker/format';
 import { changeSettings } from '@/store/settings';
 import { HintCard } from './HintCard';
 import { ReviewCard } from './ReviewCard';
 import { ReviewBody, ReviewSheet } from './ReviewSheet';
 import type { ReviewCardProps } from './types';
 import { VerdictPill } from './VerdictPill';
+import { formatAverageWithUnit } from './words';
 
 const WIDTH = 374;
 let root: Root;
@@ -88,6 +90,7 @@ function spoken(selector: string): string {
 const title = () => spoken('[role=dialog] h2');
 
 const REVIEW = MISSED_VALUE.review;
+const COST = `costs about ${formatAverageWithUnit(REVIEW.decisions[3].verdict.loss, { units: 'bb', bb: MISSED_VALUE.hand.config.bb })}`;
 const { config } = MISSED_VALUE.hand;
 /** A hand of one decision. */
 const single = (facts: DecisionFacts, level: Level = 'standard', change: Partial<HandReview> = {}): HandReview => ({ ...REVIEW, handId: 'one', decisions: [reviewDecision(facts, level)], focus: 0, luck: [], ...change });
@@ -101,7 +104,7 @@ function openCard(review: HandReview = REVIEW, change: Partial<ReviewCardProps> 
 describe('ReviewCard', () => {
   it('opens with the decision that cost the most: verdict, street, play, cost', () => {
     openCard();
-    expect(title()).toBe('BlunderRiverStrong hand: betcosts about 4 bb');
+    expect(title()).toBe(`BlunderRiverStrong hand: bet${COST}`);
     expect(openDot()).toBe(REVIEW.focus);
   });
 
@@ -111,7 +114,7 @@ describe('ReviewCard', () => {
     expect(title()).toMatch(/^BestPreflop/);
     press('ArrowRight');
     press('ArrowRight');
-    expect(title()).toMatch(/^BestTurn/);
+    expect(title()).toMatch(/^\w+Turn/);
     press('ArrowLeft');
     expect(openDot()).toBe(1);
     press('End', dots()[1]);
@@ -147,7 +150,7 @@ describe('ReviewCard', () => {
 
   it('tells screen readers what it shows, and again when that changes', () => {
     openCard();
-    expect(find('.rv-card [role=status]').textContent).toBe('River: Blunder, costs about 4 bb. Strong hand: bet.');
+    expect(find('.rv-card [role=status]').textContent).toBe(`River: Blunder, ${COST}. Strong hand: bet.`);
     click(dots()[0]);
     expect(find('.rv-card [role=status]').textContent).toMatch(/^Preflop: Best/);
   });
@@ -245,8 +248,9 @@ describe('ReviewCard', () => {
 
   it('never says that a hand plays like a sure win', () => {
     // The coach cuts the value of the strongest hands at the whole pot.
-    openCard(single(fixture('queens-flat')));
-    expect(find('.rv-card-body').textContent).toContain('You had 73%');
+    const facts = fixture('kings-flat');
+    openCard(single(facts));
+    expect(find('.rv-card-body').textContent).toContain(`You had ${formatPercent(facts.equity)}`);
     expect(find('.rv-card-body').textContent).not.toContain('Plays like');
   });
 
@@ -370,7 +374,7 @@ describe('VerdictPill', () => {
   it('names street, grade and cost, and is a button only where it leads somewhere', () => {
     const onClick = vi.fn();
     show(<VerdictPill decision={REVIEW.decisions[3]} bb={config.bb} />);
-    expect(spoken('.rv-pill')).toBe('River: Blundercosts about 4 bb');
+    expect(spoken('.rv-pill')).toBe(`River: Blunder${COST}`);
     expect(all('button')).toEqual([]);
     show(<VerdictPill decision={REVIEW.decisions[3]} bb={config.bb} onClick={onClick} />);
     click(find('button'));

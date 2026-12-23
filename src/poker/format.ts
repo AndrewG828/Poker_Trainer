@@ -32,10 +32,17 @@ function signed(text: string, amount: number, isZero: boolean, sign: boolean): s
   return sign ? `+${text}` : text;
 }
 
-/** "12.5", "0.5", "100": tenths of a big blind, shown only when there are any. */
+/** Less than this is not an amount but what the rounding of a calculation has left behind. */
+const NOTHING: Cents = 1e-6;
+
+/**
+ * "12.5", "0.5", "100": tenths of a big blind, shown only when there are any. Fewer chips than that are still chips, so
+ * they read "<0.1" and not like nothing.
+ */
 export function formatBb(amount: Cents, bb: Cents, { sign = false, fixed = false }: NumberStyle = {}): string {
+  const isZero = Math.abs(amount) < NOTHING;
   const tenths = Math.round((Math.abs(amount) * 10) / bb);
-  return signed(decimal(tenths, 10, fixed), amount, tenths === 0, sign);
+  return signed(tenths === 0 && !isZero ? '<0.1' : decimal(tenths, 10, fixed), amount, isZero, sign);
 }
 
 /** "$1,250", "$0.50", "$12.40" */

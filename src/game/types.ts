@@ -6,8 +6,10 @@
 import type { BrainStatus, DecisionFacts } from '@/brain/types';
 import type { HandReview, ReviewedDecision } from '@/coach/types';
 import type { Action, Cents, HandState, Legal, TableView } from '@/poker/types';
-import type { Bot, TableSetup } from '@/store/types';
+import type { Bot, SeenPlay, TableSetup } from '@/store/types';
 import type { Pace } from './pacing';
+
+export type { SeenPlay };
 
 export type SessionPhase =
   /** No table open. */
@@ -33,18 +35,6 @@ export type Queued =
   | { readonly kind: 'call'; readonly price: Cents }
   | { readonly kind: 'call-any' };
 
-/** What an opponent has done at this table so far. */
-export interface SeenPlay {
-  readonly hands: number;
-  /** Hands with money put in before the flop by choice. */
-  readonly entered: number;
-  /** Hands raised before the flop. */
-  readonly raised: number;
-  /** Bets and raises after the flop, and calls after the flop. */
-  readonly bets: number;
-  readonly calls: number;
-}
-
 export interface SessionState {
   readonly phase: SessionPhase;
   /** Set in phase 'loading'. After an error `resume()` tries again. */
@@ -52,7 +42,7 @@ export interface SessionState {
   readonly setup: TableSetup | null;
   /** The bot in seat 1 comes first. */
   readonly bots: readonly Bot[];
-  /** By the bot's id. */
+  /** What each opponent has done at this table so far, by the bot's id. */
   readonly seen: Readonly<Record<string, SeenPlay>>;
   /** The hand as the rules know it. May be ahead of what is on screen. */
   readonly hand: HandState | null;
@@ -94,6 +84,11 @@ export interface Session {
    * the player's cards are folded first: what is in the pot stays there.
    */
   leave(): void;
+  /**
+   * Tells the bots what they knew about the player on earlier visits. They hear it once, whoever asks first, and a table
+   * does it by itself. Only for pages that ask the bots without one. Loads the engine, and rejects if that fails.
+   */
+  remember(): Promise<void>;
 
   /** Ignored when it is not the player's turn. */
   act(action: Action): void;

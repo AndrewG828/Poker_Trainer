@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { commandOf, type KeyPress } from './keys';
+import type { KeyPress } from '@/ui/kit';
+import { commandOf } from './keys';
 
 const press = (key: string, code: string, more: Partial<KeyPress> = {}) =>
   commandOf({ key, code, shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, repeat: false, ...more });

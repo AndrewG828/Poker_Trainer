@@ -135,6 +135,26 @@ it.each([
   expect(totalWorth.get()).toBe(worth);
 });
 
+it('a hand that was over first on another page is in the history as it ended there, and counts nowhere else', async () => {
+  const { page, totalWorth, summaries, worth } = await outrun(40_000);
+  await page.clock.pass(5 * 60_000);
+  page.bots('f');
+  page.say('a');
+  await page.rest();
+  expect(page.state).toMatchObject({ phase: 'over', hand: { result: { net: [200, -200] } }, hands: 0, net: 0 });
+  expect(page.state.review!.decisions).toHaveLength(1);
+  expect((await summaries()).map(({ net }) => net)).toEqual([worth - 40_000]);
+
+  // From the next one on everything counts again.
+  page.session.next();
+  await checkDown(page);
+  const { hand, hands, net } = page.state;
+  expect(net).toBe(hand!.result!.net[0]);
+  expect(hands).toBe(1);
+  expect(totalWorth.get()).toBe(worth + net);
+  expect((await summaries()).map(({ net: won }) => won)).toEqual([worth - 40_000, net]);
+});
+
 it('a table that is left on another page is closed here too, and the hand counts as it ended there', async () => {
   const first = await visit(0);
   await first.page.session.open(HEADS_UP);
@@ -151,6 +171,39 @@ it('a table that is left on another page is closed here too, and the hand counts
   expect(first.page.state.phase).toBe('closed');
   expect(first.totalWorth.get()).toBe(first.START + hands[0].net);
   expect(await first.summaries()).toEqual(hands);
+});
+
+it('two pages that go on from the same table keep their hands apart, and the next visit shows the one that belongs to the table', async () => {
+  const first = await visit(0);
+  await first.page.session.open(HEADS_UP);
+  await first.page.rest();
+  first.page.say('f');
+  await first.page.rest();
+  const second = await visit(1);
+  void second.page.session.resume();
+  await isThere(second.page);
+
+  // The hand of the second page ends last. But then the coach answers on the first one, which saves its table once more.
+  first.page.brain.lag = (question) => (question === 'review' ? 5000 : 0);
+  const pages = [first.page, second.page];
+  for (const page of pages) {
+    page.session.next();
+    await checkDown(page);
+    expect(page.state.hand!.config.number).toBe(2);
+  }
+  await first.page.clock.pass(60_000);
+  const ids = pages.map(({ state }) => state.hand!.config.id);
+  // The disk is a step behind.
+  await new Promise((done) => setTimeout(done, 50));
+
+  const third = await visit(60);
+  void third.page.session.resume();
+  await isThere(third.page);
+  expect(third.page.state.hand).toEqual(first.page.state.hand);
+  expect(third.page.state.review!.decisions.length).toBeGreaterThan(0);
+  const hands = await third.summaries();
+  expect(hands.map(({ id }) => id).slice(1)).toEqual(ids);
+  expect(hands.map(({ net }) => net).slice(1)).toEqual(pages.map(({ state }) => state.hand!.result!.net[0]));
 });
 
 it('a table that has lost its chips on another page is closed at once, even in the middle of a hand', async () => {

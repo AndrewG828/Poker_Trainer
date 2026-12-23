@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chipsFor, MOST_DISCS } from './chips';
+import { chipsFor, MOST_DISCS } from './chipStack';
 
 describe('chipsFor', () => {
   it('stacks the most valuable chips at the bottom', () => {

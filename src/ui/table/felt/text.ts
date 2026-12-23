@@ -34,9 +34,15 @@ const UNIT = 1.12;
 export const widthOf = (amount: string, hasUnit = false): number =>
   [...amount].reduce((sum, char) => sum + (char === '.' || char === ',' ? 0.256 : char === '%' ? 1 : 0.637), hasUnit ? UNIT : 0);
 
+/** No amount needs more room than these: all the chips of a player, and those of a whole table, at the highest stakes. */
+export const WIDEST = { bet: '$40,000', pot: '$320,000' } as const;
+
 /** The size at which something `em` wide fits into `width` px: `size`, or as much less as it takes. */
 export const fitted = (em: number, size: number, width: number): number => Math.max(SMALLEST.caption, Math.min(size, width / em));
 
+/** Width of a position in em, "UTG+1" for example, with the gap after it. */
+const besideWidth = (position: string): number => [...position].reduce((sum, char) => sum + (char === '1' ? 0.45 : char === '+' ? 0.66 : 0.71), 0.4);
+
 /** Whether an amount in its usual size leaves room for the position beside it. */
 export const hasRoomFor = (amount: string, position: string, { figure, position: small }: TextSizes, width: number): boolean =>
-  figure * widthOf(amount) + small * position.length * 0.75 + 6 <= width;
+  figure * widthOf(amount) + small * besideWidth(position) <= width;

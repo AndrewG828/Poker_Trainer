@@ -4,10 +4,11 @@
  */
 import type { DecisionFacts, OptionFacts, Tier } from '@/brain/types';
 import { classOf } from '@/poker/cards';
-import { handShares, highestEv, isInRange, LIVE, ofClass, optionClass, played, trust, withFloor } from './facts';
+import { handShares, highestEv, isInRange, LIVE, ofClass, optionClass, played, withSoundCalls, trust } from './facts';
+import { quietEv } from './price';
 import type { ActionClass, Grade, Level, Verdict } from './types';
 
-/** From here on an action is a regular part of the mix and never an error. */
+/** From here on an action is a regular part of the mix. It costs nothing, unless the gap is too large to be solver error. */
 export const IN_MIX = 0.1;
 /** An action this frequent, or this close to the most frequent one, is "best". */
 const TOP = 0.4;
@@ -16,6 +17,8 @@ const TOP_MARGIN = 0.05;
 const POT_FLOOR = 12;
 /** Allowance for solver error: 2.33 standard errors give about 1% false alarms. */
 const NOISE_FACTOR = 2.33;
+/** A gap of more than this share of the pot is real, however rough the numbers are. */
+const MOST_NOISE = 0.08;
 /** Share of an option that counts as "always". */
 const PURE = 0.97;
 
@@ -26,12 +29,14 @@ const LIMITS: Readonly<Record<Level, { readonly inaccuracy: number; readonly mis
   expert: { inaccuracy: 0.025, mistake: 0.075 },
 };
 
+/** The largest gap in big blinds that solver error can explain. In a small pot that is at least `least`. */
+const mostNoise = (potBb: number, least: number): number => Math.max(least, MOST_NOISE * potBb);
+
 /** Differences up to this many big blinds are too small to mean anything. */
 export function tolerance(potBb: number, gapNoiseBb: number, tier: Tier): number {
   const base = Math.max(0.05, 0.01 * potBb, NOISE_FACTOR * gapNoiseBb);
-  if (tier === 'multiway') return 2 * base;
-  if (tier === 'estimate') return Math.max(2 * base, 0.05 * potBb);
-  return base;
+  const rough = tier === 'solver' ? base : Math.max(2 * base, tier === 'estimate' ? 0.05 * potBb : 0);
+  return Math.min(rough, mostNoise(potBb, 0.5));
 }
 
 /** The tolerance between two options of one decision, in big blinds. */
@@ -96,8 +101,8 @@ export function severity({ loss, excused }: Cost, potBb: number, tier: Tier, lev
   // A small share of a huge pot can still be a lot of money.
   if (share <= limits.inaccuracy) return loss >= 5 ? 'mistake' : 'inaccuracy';
   if ((share <= limits.mistake || loss < 1) && loss < 10) return 'mistake';
-  // Values in multiway and estimated spots are too rough for the harshest word.
-  return tier !== 'solver' && share <= 0.15 ? 'mistake' : 'blunder';
+  // Values in multiway and estimated spots are too rough for the harshest word, unless a lot of money is gone.
+  return tier !== 'solver' && share <= 0.15 && loss < 10 ? 'mistake' : 'blunder';
 }
 
 /**
@@ -115,7 +120,7 @@ const isTop = (share: number, others: readonly number[]): boolean =>
   share >= TOP || share >= Math.max(...others) - TOP_MARGIN;
 
 export function verdict(raw: DecisionFacts, level: Level): Verdict {
-  const facts = withFloor(raw);
+  const facts = withSoundCalls(raw);
   const { options, bb } = facts;
   const potBb = facts.pot / bb;
   const bestOption = recommended(facts);
@@ -166,8 +171,10 @@ export function verdict(raw: DecisionFacts, level: Level): Verdict {
   // Frequencies of a hand that balanced play never brings here only excuse small gaps.
   const isKnownMix = isInRange(facts);
   const mixExcuses = (gap: number, limit: number): boolean => isKnownMix || gap <= 3 * limit;
-  const classFine = classGap <= tol || (classShare >= IN_MIX && mixExcuses(classGap, tol));
-  const sizeFine = sizeGap <= sizeTol || (me.freq >= LIVE && sizeShare >= IN_MIX && mixExcuses(sizeGap, sizeTol));
+  // What balanced play does often has more to say for it than a play it never makes.
+  const mixIsFree = (gap: number, limit: number): boolean => gap <= mostNoise(potBb, 1) && mixExcuses(gap, limit);
+  const classFine = classGap <= tol || (classShare >= IN_MIX && mixIsFree(classGap, tol));
+  const sizeFine = sizeGap <= sizeTol || (me.freq >= LIVE && sizeShare >= IN_MIX && mixIsFree(sizeGap, sizeTol));
 
   const lossBb = (classFine ? 0 : classGap) + (sizeFine ? 0 : sizeGap);
   const free = classFine && sizeFine;
@@ -186,6 +193,12 @@ export function verdict(raw: DecisionFacts, level: Level): Verdict {
       (classFine || classShare >= LIVE) &&
       (sizeFine || me.freq >= LIVE);
     grade = severity({ loss: lossBb, excused }, potBb, facts.tier, level);
+    // What a raise would have won in an estimated spot rests on a guess about who folds.
+    // The harshest word is for what the price alone, or a play without a raise, can prove.
+    if (grade === 'blunder' && facts.tier === 'estimate') {
+      const certain = Math.max(0, quietEv(facts) - me.ev) / bb;
+      if (severity({ loss: certain, excused }, potBb, facts.tier, level) !== 'blunder') grade = 'mistake';
+    }
   }
 
   return {

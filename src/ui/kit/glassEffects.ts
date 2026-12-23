@@ -1,4 +1,4 @@
-/* glass.ts : engine gate, lens maps, touch flex, frame governor. The material itself is in styles/glass.css. */
+/* glassEffects.ts : engine gate, lens maps, touch flex, frame governor. The material itself is in styles/glass.css. */
 import { prefersStill } from './motion';
 
 /* ---- 1. engine gate ----

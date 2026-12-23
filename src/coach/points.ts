@@ -44,8 +44,9 @@ function price(s: Spot): string | null {
   const point = `The call needed ${percent(s.need)}, and this hand has ${percent(s.had)}`;
   // A win chance on the other side of the price than the advice needs the reason for it, or nobody would believe the advice.
   const agrees = (s.had >= s.need) === (s.likes >= s.need);
-  // Later streets are worth a word where they decide the question or take something away.
-  if (agrees && s.likes >= s.had - 0.05) return `${point}.`;
+  // What follows is worth a word where it decides the question, takes something away or closes most of the gap.
+  const closesIn = s.had < s.need && s.likes >= s.had + 0.1;
+  if (agrees && s.likes >= s.had - 0.05 && !closesIn) return `${point}.`;
   const more = rest(s);
   if (more) return `${point}; ${more}.`;
   return agrees ? `${point}.` : null;
@@ -80,12 +81,18 @@ function options(s: Spot): string | null {
   return `Compared with ${doing(s, s.best)}, ${gaps.join(' and ')}.`;
 }
 
+/** A share for the words "of them": "none" instead of "0%". */
+function part(share: number): string {
+  const text = percent(share);
+  return text === '0%' ? 'none' : text;
+}
+
 function range(s: Spot): string | null {
   const { nuts, rangeEquity, street } = s.facts;
   if (street === 0) return null;
   // With several opponents the facts only know how strong one of them is.
-  const than = s.solo ? `, against ${percent(nuts.villain)} of ${their(s)}` : '';
-  const strong = percent(nuts.hero);
+  const than = s.solo ? `, against ${part(nuts.villain)} of ${their(s)}` : '';
+  const strong = part(nuts.hero);
   return s.level === 'beginner'
     ? `All the hands you could have here win ${percent(rangeEquity)} on average, and ${strong} of them are big favourites${than}.`
     : `Your whole range wins ${percent(rangeEquity)} here, and ${strong} of it is a big favourite${than}.`;

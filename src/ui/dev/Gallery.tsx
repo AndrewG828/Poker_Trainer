@@ -614,10 +614,6 @@ function Cards() {
           {parseCards('Tc 9h').map((card) => (
             <PlayingCard key={card} card={card} width={64} winning={won && winning.includes(card)} dimmed={won && !winning.includes(card)} />
           ))}
-          <span style={{ width: 12 }} />
-          {parseCards('8d 3s').map((card) => (
-            <PlayingCard key={card} card={card} width={64} folded />
-          ))}
         </div>
         <div className="g-line g-spread">
           <Button size="sm" onClick={() => setDown(!down)}>

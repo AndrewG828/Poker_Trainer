@@ -7,6 +7,7 @@ import {
   hasCardsToCome,
   isBluff,
   isDraw,
+  isStrongDraw,
   isMade,
   isPreflop,
   isRiver,
@@ -64,9 +65,6 @@ function blockersDecide(s: Spot): boolean {
 /** "you beat 62% of the hands that do", or before the river "you win 62% against them" */
 const resultWhenCalled = (s: Spot): string =>
   isRiver(s) ? `you beat ${winsWhenCalled(s)} of the hands that do` : `you win ${winsWhenCalled(s)} when that happens`;
-
-/** Outs of an open straight draw. */
-const STRONG_DRAW = 8;
 
 const theBluff = (s: Spot): string => (isBluff(s) ? 'Good bluff' : 'Good bet');
 
@@ -283,6 +281,20 @@ export const BETTING: readonly Template[] = [
     topics: ['folds'],
   },
   {
+    id: 'BET_BOTH_WAYS',
+    play: 'aggressive',
+    fixes: ['passive'],
+    praises: true,
+    when: (s) => canBet(s) && equityWhenCalled(s) >= 0.5 && (s.folds?.needed ?? 0) > 0 && getsEnoughFolds(s),
+    headline: () => 'Good either way: bet',
+    body: (s) => [
+      lead(s, 'Good bet', `${folds(s)} ${foldsGot(s)} of the time when ${foldsNeeded(s)} is enough, and when called you win ${winsWhenCalled(s)}.${stakes(s)}`),
+      lead(s, 'Good bet', `both answers suit you. You win ${winsWhenCalled(s)} when called, and ${folds(s)} ${foldsGot(s)} of the time, more than the ${foldsNeeded(s)} it takes.${stakes(s)}`),
+    ],
+    terms: ['value-bet', 'fold-equity'],
+    topics: ['folds'],
+  },
+  {
     id: 'MULTIWAY_BLUFF',
     play: 'passive',
     fixes: ['aggressive'],
@@ -406,14 +418,14 @@ export const BETTING: readonly Template[] = [
     play: 'passive',
     fixes: ['aggressive'],
     praises: true,
+    // Nobody can raise an all-in. There the folds have to be missing.
     when: (s) =>
-      canBet(s) &&
-      isDraw(s) &&
-      (s.facts.next?.outs ?? 0) >= STRONG_DRAW &&
-      s.had >= 0.3 &&
-      (s.bet?.response?.raise ?? 0) >= 0.08,
-    headline: () => 'Strong draw: take the card',
+      canBet(s) && isStrongDraw(s) && s.had >= 0.3 && (s.bet?.allIn ? lacksFolds(s) : (s.bet?.response?.raise ?? 0) >= 0.08),
+    headline: (s) => (s.facts.behind > 0 ? 'Strong draw: check' : 'Strong draw: take the card'),
     body: (s) => {
+      if (s.bet?.allIn) {
+        return [lead(s, 'Good check', `an all-in needs ${foldsNeeded(s)} folds and gets ${foldsGot(s)}, and when called this draw wins only ${winsWhenCalled(s)}. A check keeps a hand in play that has ${percent(s.had)} to win.`)];
+      }
       const raises = percent(s.bet?.response?.raise ?? 0);
       const who = s.solo ? `${rivalName(s)} raises` : 'someone raises';
       const tooGood = lead(s, 'Good check', `this draw is too good to be pushed out by a raise. ${capital(who)} ${raises} of the time, and you have ${percent(s.had)} to win.`);

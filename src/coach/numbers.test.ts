@@ -4,6 +4,7 @@ import type { DecisionFacts, OptionFacts, RangeClass } from '@/brain/types';
 import type { ActionKind } from '@/poker/types';
 import { anyDecision, anyLevel } from './arbitrary';
 import { applies, explain, numbersIn, wordings } from './explain';
+import { withSoundCalls } from './facts';
 import { BAD_BEAT, FIXTURES, MISSED_VALUE } from './fixtures';
 import { verdict } from './grade';
 import { readSpot } from './spot';
@@ -42,7 +43,8 @@ interface Figures {
   readonly counts: readonly number[];
 }
 
-function figures(facts: DecisionFacts, { loss }: Verdict): Figures {
+function figures(raw: DecisionFacts, { loss }: Verdict): Figures {
+  const facts = withSoundCalls(raw);
   const { options, pot, toCall, villains, next, nuts, blockers, street } = facts;
   const kind = (k: ActionKind): OptionFacts | undefined => options.find((o) => o.action.kind === k);
   const call = kind('call');

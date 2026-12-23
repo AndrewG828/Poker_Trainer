@@ -17,6 +17,8 @@ pub mod eval;
 #[cfg(test)]
 mod known_answers;
 pub mod preflop;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod referee;
 pub mod rng;
 pub mod runout;
 pub mod session;

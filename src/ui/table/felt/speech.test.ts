@@ -50,6 +50,19 @@ describe('sentence', () => {
     expect(sentence(nextScene(nextScene(start, viewAt(config, events, 7), null), viewAt(config, events, 6), null), BB)).toBe('');
   });
 
+  it('says where the player sits in words that can be read aloud', () => {
+    const begin = (button: number): string => {
+      const { config, events } = playHand(Array.from({ length: 8 }, () => 20_000), 'f', { button });
+      return sentence(firstScene(viewAt(config, events, 2), null), BB).split(' with ')[0];
+    };
+    expect([4, 5, 0, 1].map(begin)).toEqual([
+      'New hand. You are under the gun plus one',
+      'New hand. You are under the gun',
+      'New hand. You are on the button',
+      'New hand. You are in the cutoff',
+    ]);
+  });
+
   it('tells of an all-in, of chips that come back and of a pot without a showdown', () => {
     const state = playHand([20_000, 20_000, 5000], 'a f c', { button: 0 });
     expect(story(state)).toEqual(expect.arrayContaining(['You raise to 100, all-in.', 'Bot 2 calls 24, all-in.', '75 big blinds go back to you.']));

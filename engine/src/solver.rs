@@ -578,6 +578,10 @@ impl Solver {
         self.avg_ready = false;
     }
 
+    pub fn has_model(&self, id: usize) -> bool {
+        self.models[self.tree.nodes[id].data as usize].is_some()
+    }
+
     /// Leaves the player at a decision free again.
     pub fn remove_model(&mut self, id: usize) {
         self.models[self.tree.nodes[id].data as usize] = None;

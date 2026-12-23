@@ -18,7 +18,7 @@ import {
   played,
   rangeShares,
   type Shares,
-  withFloor,
+  withSoundCalls,
 } from './facts';
 import { gapTolerance } from './grade';
 import { candidateBet, foldMaths, needed, playsLike, quietEv, type FoldMaths } from './price';
@@ -93,7 +93,7 @@ function isDuel(facts: DecisionFacts, rival: VillainFacts | null): boolean {
 }
 
 export function readSpot(raw: DecisionFacts, verdict: Verdict, level: Level, units: Units = 'bb'): Spot {
-  const facts = withFloor(raw);
+  const facts = withSoundCalls(raw);
   const chosen = chosenOption(facts);
   const rival = mainVillain(facts);
   const top = facts.options[verdict.best];

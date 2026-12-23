@@ -3,6 +3,7 @@ import type { CSSProperties, MouseEvent } from 'react';
 import { tick } from '@/game/haptics';
 import { sound } from '@/game/sound';
 import type { AmountUnits } from '@/poker/format';
+import { SEAT_NAMES } from '@/poker/seatNames';
 import { useStore } from '@/store/createStore';
 import { settings } from '@/store/settings';
 import { cx, useElementSize, useLatest } from '@/ui/kit';
@@ -91,7 +92,7 @@ function Table({ view, bots, pace, replay = false, open = false, chances = null,
       {now.seats.map(({ seat, bet }) => (bet > 0 || bets[seat]) && <Bet key={seat} place={table.seats[seat]} amount={bet} moves={bets[seat]} bb={bb} formats={formats} />)}
       {now.seats.map(({ seat, name, position }) => {
         const look = seatLook(scene, seat, options);
-        const shared = { ...look, text, formats, seat, deal: id, position, place: table.seats[seat], moves: seats[seat], chanceMs: look.figure === 'chance' ? chanceMs : 0, summary: seatSummary(scene, seat, amounts, options) };
+        const shared = { ...look, text, formats, seat, deal: id, position: SEAT_NAMES[position].short, place: table.seats[seat], moves: seats[seat], chanceMs: look.figure === 'chance' ? chanceMs : 0, summary: seatSummary(scene, seat, amounts, options) };
         return seat === HERO ? (
           <HeroSeat key={seat} {...shared} parts={hero} />
         ) : (

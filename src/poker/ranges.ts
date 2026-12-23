@@ -74,7 +74,7 @@ export function massAgainst(range: Range): Float64Array {
   return Float64Array.from(range, (own, combo) => Math.max(0, mass - byCard[FIRST[combo]] - byCard[SECOND[combo]] + own));
 }
 
-export interface Opponent {
+interface Opponent {
   readonly range: Range;
   /** Chance that they give up, for each of our combinations. Without it they always stay. */
   readonly folds?: ArrayLike<number>;

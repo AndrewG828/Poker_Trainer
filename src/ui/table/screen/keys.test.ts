@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { commandOf, type KeyPress } from './keys';
+import type { KeyPress } from '@/ui/kit';
+import { commandOf } from './keys';
 
 const press = (key: string, more: Partial<KeyPress> = {}) => {
   const code = /^\d$/.test(key) ? `Digit${key}` : `Key${key.toUpperCase()}`;

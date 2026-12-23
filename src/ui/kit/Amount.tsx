@@ -3,6 +3,7 @@ import type { HTMLAttributes } from 'react';
 import { formatBb, formatMoney } from '@/poker/format';
 import type { AmountUnits, NumberStyle } from '@/poker/format';
 import type { Cents } from '@/poker/types';
+import { countTo } from './counting';
 import { cx } from './cx';
 import { useLatest } from './hooks';
 import { prefersStill } from './motion';
@@ -24,6 +25,7 @@ export function Amount({ value, units, sign = false, fixed = false, unit = false
   const inBb = units?.units === 'bb';
   const write = (v: Cents) => (inBb ? formatBb(v, units.bb, { sign, fixed }) : formatMoney(v, { sign, fixed }));
   const latest = useLatest(write);
+  const [whole, part] = inBb ? [units.bb, units.bb / 10] : [100, 1];
 
   /* Written straight into the text node: a render per frame for eight stacks would cost more than the animation. */
   useLayoutEffect(() => {
@@ -34,21 +36,18 @@ export function Amount({ value, units, sign = false, fixed = false, unit = false
       shown.current = value;
       return;
     }
-    let raf = 0;
-    const start = performance.now();
-    const step = (now: number) => {
-      const t = Math.min(1, Math.max(0, (now - start) / countMs));
-      shown.current = t === 1 ? value : Math.round(from + (value - from) * (1 - (1 - t) ** 3));
-      node.nodeValue = latest.current(shown.current);
-      if (t < 1) raf = requestAnimationFrame(step);
-    };
     node.nodeValue = latest.current(from); // before the first frame, or the new value would flash
-    raf = requestAnimationFrame(step);
+    // Whole dollars stay whole on their way, or cents would flicker behind them.
+    const step = !fixed && from % whole === 0 && value % whole === 0 ? whole : part;
+    const stop = countTo({ from, to: value, step, ms: countMs }, (v) => {
+      shown.current = v;
+      node.nodeValue = latest.current(v);
+    });
     return () => {
-      cancelAnimationFrame(raf);
+      stop();
       node.nodeValue = latest.current(value);
     };
-  }, [value, countMs, latest]);
+  }, [value, countMs, fixed, whole, part, latest]);
 
   return (
     <span className={cx('num', className)} {...rest}>

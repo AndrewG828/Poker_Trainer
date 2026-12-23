@@ -484,6 +484,11 @@ const facingBets: readonly Case[] = [
     'bet',
     () => facing({ pot: 1500, toCall: 500, had: 0.6, likes: 0.62, did: 'quiet', bet: { to: 1500, fold: 0.4, called: 0.3 } }),
   ),
+  ...(() => {
+    const hopeless = (had: number): DecisionFacts =>
+      facing({ street: 3, pot: 2000, toCall: 800, had, did: 'quiet', bet: { to: 2500, fold: 0.6, called: 0.1 } });
+    return [pair('CALL_TOO_WEAK', hopeless(0.03), hopeless(0.26))];
+  })(),
   pair(
     'RAISE_BLUFF',
     facing({ pot: 1500, toCall: 500, had: 0.35, likes: 0.24, did: 'bet', bet: { to: 1500, fold: 0.6, called: 0.32 } }),
@@ -555,13 +560,16 @@ const facingBets: readonly Case[] = [
   })(),
   ...(() => {
     const shared = (behind: number): DecisionFacts =>
-      facing({ ...three, pot: 1800, toCall: 600, had: 0.2, likes: 0.12, did: 'fold', behind, betFaced: 0.5 });
+      facing({ ...three, pot: 1800, toCall: 600, had: 0.23, likes: 0.12, did: 'fold', behind, betFaced: 0.5 });
     return [pair('MULTIWAY_DEFENCE', shared(1), shared(0))];
   })(),
   ...(() => {
     const awkward = (likes: number, inPosition: boolean): DecisionFacts =>
       facing({ pot: 1800, toCall: 700, had: 0.4, likes, did: 'quiet', inPosition });
-    return [true, false].map((inPosition) => pair('HARD_TO_PLAY', awkward(0.2, inPosition), awkward(0.38, inPosition)));
+    // At 5% nobody believes the figure, only that the call is bad.
+    return [0.2, 0.05].flatMap((likes) =>
+      [true, false].map((inPosition) => pair('HARD_TO_PLAY', awkward(likes, inPosition), awkward(0.38, inPosition))),
+    );
   })(),
   ...(() => {
     const short = (spr: number): DecisionFacts =>
@@ -697,6 +705,12 @@ const betting: readonly Case[] = [
         bet: { to: 360, fold: 0.58, called: 0.34 },
       });
     return [pair('PROBE', weak(0.03), weak(0.12))];
+  })(),
+  ...(() => {
+    // Sevens on a paired board: ahead, but not a hand that wants every call.
+    const sevens = (fold: number): DecisionFacts =>
+      open({ ...board('4d2d4h3c'), hole: hole('7h7s'), pot: 3600, had: 0.7, quiet: 0.8, did: 'quiet', next: next(0, 0.2, 0.3), bet: { to: 3800, fold, called: 0.56, folders: 0.85, ev: 3150 } });
+    return [pair('BET_BOTH_WAYS', sevens(0.45), sevens(0.05))];
   })(),
   pair(
     'BLUFF_WORKS',

@@ -65,7 +65,7 @@ export const COMBO_CLASS: Uint8Array = Uint8Array.from(COMBOS, ([a, b]) => class
 
 export type ClassKind = 'pair' | 'suited' | 'offsuit';
 
-export interface ClassCell {
+interface ClassCell {
   readonly index: number;
   readonly row: number;
   readonly col: number;

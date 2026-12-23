@@ -5,7 +5,7 @@ import { localText } from './storage';
 import type { BalancePoint, Bankroll } from './types';
 import { createWallet, RELOAD_BELOW, START, worth } from './wallet';
 
-export { RELOAD_BELOW, START };
+export { START };
 export { todayChange } from './worth';
 
 export const wallet = createWallet(localText);

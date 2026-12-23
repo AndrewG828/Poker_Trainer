@@ -6,7 +6,7 @@
 //! usage: crowd PLAYERS STREET JUDGE_WORK BOARDS WORK [MENU ...]
 //! (work in millions). FOLLOW gives the settings of `SolverConfig::follow_all`
 //! to be tried, and JUDGE the one of the judges. SKIP leaves out so many boards,
-//! and with SHOW every decision is printed.
+//! another SEED plays out other lines, and with SHOW every decision is printed.
 use poker_engine::cards::*;
 use poker_engine::rng::Rng;
 use poker_engine::solver::*;
@@ -79,6 +79,7 @@ fn main() {
     }
     let judge = menus(street, n).remove(0).1;
     let skip: usize = std::env::var("SKIP").map_or(0, |x| x.parse().unwrap());
+    let seed: u64 = std::env::var("SEED").map_or(1, |x| x.parse().unwrap());
     let boards = boards + skip;
     let next = AtomicUsize::new(skip);
     // Loss and number of decisions: without a bet, facing one, and more than that.
@@ -104,7 +105,7 @@ fn main() {
                     (c.seed, c.track_values, c.tremble, c.follow_all) = (seed, true, 0.01, follow);
                     Street::new(root.clone(), &board, ranges.clone(), c, &[], &[])
                 };
-                let mut rng = Rng::new(i as u64 + 1);
+                let mut rng = Rng::new(i as u64 + seed);
                 let mut judges = [open(&judge, judge_follows, 1), open(&judge, judge_follows, 99)];
                 judges.iter_mut().for_each(|j| j.goes_back = true);
                 let begin = Instant::now();

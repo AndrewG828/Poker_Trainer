@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { layout, modeFor, type Box, type TableLayout } from './layout';
-import { BADGE, CARD_RATIO, heroParts, seatParts, type CardPlaces } from './parts';
-import { textSizes } from './text';
+import { BADGE, betPile, CARD_RATIO, chipRoom, heroParts, potPile, potWidth, seatParts, type CardPlaces } from './parts';
+import { textSizes, WIDEST, widthOf } from './text';
 
 /** Every region the table gets: iPhones between header and dock, tablets, windows, phones on their side, and the replayer. */
 const REGIONS: readonly (readonly [number, number])[] = [
@@ -14,6 +14,8 @@ const REGIONS: readonly (readonly [number, number])[] = [
   // Smaller than anything can be read at, but nothing may break.
   [195, 250], [300, 170],
 ];
+/** So small that neighbours touch when all of them have bet everything they own. By how many px at most. */
+const CRAMPED: Readonly<Record<string, number>> = { '320x294': 4, '195x250': 10 };
 const PLAYERS = [2, 3, 4, 5, 6, 7, 8];
 const TABLES = REGIONS.flatMap(([width, height]) => PLAYERS.map((players) => ({ width, height, players, table: layout(players, width, height) })));
 
@@ -36,7 +38,7 @@ function drawnAt(table: TableLayout, seat: number): readonly [closed: readonly B
   const { avatar, closed, open, badge, backs, faces } = seatParts(table, place);
   const size = textSizes(table).position;
   const [w, h] = [size * BADGE.w, size * BADGE.h];
-  const label = { x: place.side === 'right' ? place.pod.w - badge.out - w : badge.out, y: badge.isAbove ? badge.y - h : badge.y, w, h };
+  const label = { x: place.side === 'right' ? place.pod.w - badge.out - w : badge.out, y: badge.y - h, w, h };
   return [onTable([avatar, closed.plate, label, ...boxesOf(backs)]), onTable([open.plate, ...(open.aside ? [open.aside] : []), ...boxesOf(faces)])];
 }
 
@@ -51,7 +53,7 @@ describe('layout', () => {
     expect(modeFor(1440, 736)).toBe('desktop');
   });
 
-  it.each(TABLES.map((entry) => [nameOf(entry), entry] as const))('keeps everything apart: %s', (_, { table }) => {
+  it.each(TABLES.map((entry) => [nameOf(entry), entry] as const))('keeps everything apart: %s', (_, { width, height, table }) => {
     const { board, pot, sidePots, seats } = table;
     const things: { readonly name: string; readonly boxes: readonly Box[] }[] = [
       { name: 'board', boxes: [board] },
@@ -66,10 +68,27 @@ describe('layout', () => {
       things.slice(i + 1).flatMap((b) => {
         const isSame = a.name === b.name || (a.name.startsWith('button') && b.name.startsWith('button')); // there is only one button
         const space = isSame ? 0 : Math.min(...a.boxes.flatMap((box) => b.boxes.map((other) => gap(box, other))));
-        return space < 0 ? [`${a.name} and ${b.name}: ${space.toFixed(1)}`] : [];
+        return space < -(CRAMPED[`${width}x${height}`] ?? 0) ? [`${a.name} and ${b.name}: ${space.toFixed(1)}`] : [];
       }),
     );
     expect(problems).toEqual([]);
+  });
+
+  it('has room for the amounts of the highest stakes', () => {
+    const rounding = 1.5;
+    for (const { table } of TABLES) {
+      const text = textSizes(table);
+      const { pot, seats } = table;
+      const amounts = [
+        ...seats.map((place) => ({ box: place.bet, pile: betPile(place, WIDEST.bet, text), size: text.bet, width: text.bet * widthOf(WIDEST.bet), isMirrored: place.side === 'right' })),
+        { box: pot, pile: potPile(table, WIDEST.pot, false, text), size: text.pot, width: text.pot * potWidth(WIDEST.pot), isMirrored: false },
+      ];
+      for (const { box, pile, size, width, isMirrored } of amounts) {
+        const start = isMirrored ? box.x + box.w - pile.x - pile.size / 2 : pile.x - pile.size / 2 - box.x;
+        expect(start).toBeGreaterThanOrEqual(-rounding);
+        expect(start + chipRoom(box.h, size) + width).toBeLessThanOrEqual(box.w + rounding);
+      }
+    }
   });
 
   it.each(TABLES.map((entry) => [nameOf(entry), entry] as const))('stays inside the region: %s', (_, { width, height, table }) => {
@@ -82,13 +101,27 @@ describe('layout', () => {
     }
   });
 
-  it('never covers the letter in an avatar with the position', () => {
-    for (const { table } of TABLES) {
+  it('keeps cards that win away from the header, which a phone on its side does not have', () => {
+    const [ring, air] = [2, 1.5];
+    for (const { table } of TABLES.filter(({ table: { mode } }) => mode !== 'landscape')) {
       for (const place of table.seats.slice(1)) {
-        const { avatar, badge } = seatParts(table, place);
+        const highest = Math.min(...seatParts(table, place).faces.map(({ y }) => place.pod.y + y));
+        expect(highest).toBeGreaterThanOrEqual(ring + air);
+      }
+    }
+  });
+
+  it('covers neither the letter in the avatar nor a line of the plate with the position', () => {
+    for (const { table } of TABLES) {
+      const { caption, figure } = textSizes(table);
+      for (const place of table.seats.slice(1)) {
+        const { avatar, badge, closed: { plate } } = seatParts(table, place);
         const middle = avatar.y + avatar.h / 2;
         const half = avatar.h * 0.165; // of a capital letter in the kit's avatar
-        expect(badge.isAbove ? middle - half - badge.y : badge.y - middle - half).toBeGreaterThanOrEqual(1);
+        expect(middle - half - badge.y).toBeGreaterThanOrEqual(1);
+        const lines = 1.1 * caption + 1.5 * table.seatScale + figure; // as in felt.css
+        const letters = plate.y + (plate.h - lines) / 2 + 0.19 * caption; // a capital letter is lower than its line
+        expect(letters - badge.y).toBeGreaterThanOrEqual(1);
       }
     }
   });

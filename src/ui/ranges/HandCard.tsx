@@ -7,7 +7,7 @@ import { StrategyBar } from '@/ui/charts';
 import { CloseIcon, IconButton, Term } from '@/ui/kit';
 import { NEARLY_ALL } from './hands';
 import { lastOf, type Trail } from './line';
-import { lookOf } from './look';
+import { lookOf, percentsOf } from './look';
 import { reasonFor } from './reason';
 import { evText, habitsOf, handWords } from './words';
 
@@ -68,6 +68,7 @@ export function HandCard({ trail, hand, onClose }: HandCardProps) {
 /** Every action of a hand with its share and its worth. */
 export function Numbers({ node, hand }: { readonly node: ChartNode; readonly hand: number }) {
   const { range, actions } = lookOf(node);
+  const percents = percentsOf(node, hand);
   return (
     <table className="r-table">
       <thead>
@@ -89,7 +90,7 @@ export function Numbers({ node, hand }: { readonly node: ChartNode; readonly han
               <i className="r-swatch" data-allin={actions[action].isAllIn || undefined} style={{ '--c': range.actions[i].color } as CSSProperties} />
               {range.actions[i].label}
             </th>
-            <td>{formatPercent(range.freq[i][hand])}</td>
+            <td>{percents[action]}</td>
             <td>{evText(node.ev[action][hand])}</td>
           </tr>
         ))}

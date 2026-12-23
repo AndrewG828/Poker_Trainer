@@ -1,6 +1,6 @@
 /** The options of a decision as the review shows them: name, colour, how often, what they are worth. */
 import type { DecisionFacts, OptionFacts } from '@/brain/types';
-import { inFront, optionClass, withFloor } from '@/coach/facts';
+import { addedBy, inFront, optionClass, withSoundCalls } from '@/coach/facts';
 import { gapTolerance } from '@/coach/grade';
 import type { Verdict } from '@/coach/types';
 import { formatAmount } from '@/poker/format';
@@ -36,10 +36,12 @@ export interface Play {
 /** From aggressive to passive: the order in which every chart draws actions from left to right. */
 const RANK = { aggressive: 0, passive: 1, fold: 2 } as const;
 
-function labelOf(facts: DecisionFacts, { action: { kind, to }, allIn }: OptionFacts, units: AmountUnits): string {
+function labelOf(facts: DecisionFacts, option: OptionFacts, units: AmountUnits): string {
+  const { action: { kind, to }, allIn } = option;
   if (kind === 'fold') return 'Fold';
   if (kind === 'check') return 'Check';
-  if (kind === 'call') return `Call ${formatAmount(facts.toCall, units)}`;
+  // As on the button: with chips that may come back.
+  if (kind === 'call') return `Call ${formatAmount(addedBy(facts, option), units)}`;
   const amount = formatAmount(to, units);
   if (allIn) return `All-in ${amount}`;
   return kind === 'bet' ? `Bet ${amount}` : `Raise to ${amount}`;
@@ -80,7 +82,7 @@ interface Judged {
 
 /** All options, the most aggressive first. */
 export function playsOf({ facts: raw, verdict }: Judged, units: AmountUnits): readonly Play[] {
-  const facts = withFloor(raw); // as in the coach's texts
+  const facts = withSoundCalls(raw); // as in the coach's texts
   const best: OptionFacts | undefined = facts.options[verdict.best];
   const colors = colorsOf(facts);
   const seen = new Set<string>();

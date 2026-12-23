@@ -1,12 +1,14 @@
 import type { DecisionSummary, HandSummary } from '@/coach/types';
-import { listed, percent } from '@/coach/words';
+import { listed } from '@/coach/words';
 import { formatAmount, formatAmountWithUnit } from '@/poker/format';
+import { SEAT_NAMES } from '@/poker/seatNames';
 import { useStore } from '@/store/createStore';
 import { FULL_HANDS } from '@/store/history';
 import { settings } from '@/store/settings';
 import { CardRow } from '@/ui/cards';
+import { formatMix, mixPercents } from '@/ui/charts';
 import { GRADE_WORDS, GradeGlyph, Row, Section, StatTile } from '@/ui/kit';
-import { ending, hasCost, highFirst, seatName, STREET_NAMES } from './reading';
+import { ending, hasCost, highFirst, STREET_NAMES } from './reading';
 
 interface RememberedProps {
   readonly hand: HandSummary;
@@ -25,7 +27,7 @@ export function Remembered({ hand, isOld }: RememberedProps) {
         <CardRow cards={highFirst(hand.hole)} width={64} gap={6} label="Your cards" />
         {hand.board.length > 0 && <CardRow cards={hand.board} width={44} gap={5} label="Board" />}
         <p>
-          {seatName(hand.position)}, {hand.players} players. {ending(hand)}.
+          {SEAT_NAMES[hand.position].title}, {hand.players} players. {ending(hand)}.
         </p>
         <p className="hr-facts">
           {isOld
@@ -65,9 +67,8 @@ const played = (d: DecisionSummary): string => names(d)[d.did];
 /** "Balanced play: fold 62% and raise 38%" */
 function balanced(d: DecisionSummary): string {
   const words = names(d);
-  const parts = (['fold', 'passive', 'aggressive'] as const)
-    .filter((kind) => d.gto[kind] >= 0.005)
-    .sort((a, b) => d.gto[b] - d.gto[a])
-    .map((kind) => `${words[kind]} ${percent(d.gto[kind])}`);
-  return `Balanced play: ${listed(parts)}`;
+  const kinds = (['aggressive', 'passive', 'fold'] as const).toSorted((a, b) => d.gto[b] - d.gto[a]);
+  const shares = kinds.map((kind) => d.gto[kind]);
+  const [texts, percents] = [formatMix(shares), mixPercents(shares)];
+  return `Balanced play: ${listed(kinds.flatMap((kind, i) => (percents[i] > 0 ? [`${words[kind]} ${texts[i]}`] : [])))}`;
 }
