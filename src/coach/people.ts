@@ -1,4 +1,4 @@
-/** The players with a style of their own, as the subject of a sentence. */
+/** The players with a style of their own: of what kind they are, and how a sentence names them. */
 import type { BotStyle, DecisionFacts } from '@/brain/types';
 import { listed } from './words';
 
@@ -7,6 +7,13 @@ export interface Player {
   readonly name: string;
   readonly style: BotStyle;
 }
+
+/** Who stays in with too many hands, and who with too few. */
+export const LOOSE: ReadonlySet<BotStyle> = new Set<BotStyle>(['station', 'maniac', 'lag']);
+export const TIGHT: ReadonlySet<BotStyle> = new Set<BotStyle>(['nit', 'tag']);
+/** Who bets when nobody else does, and who waits. */
+export const EAGER: ReadonlySet<BotStyle> = new Set<BotStyle>(['maniac', 'lag']);
+export const PASSIVE: ReadonlySet<BotStyle> = new Set<BotStyle>(['station', 'nit']);
 
 /** Everybody still in the hand who plays their own way. */
 export const playersOf = ({ reads, villains }: DecisionFacts): readonly Player[] =>

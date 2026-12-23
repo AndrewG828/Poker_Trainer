@@ -1,7 +1,6 @@
 /** What changes against the players who are really there, read off the facts for the screens. */
 import { usualPlay } from '@/coach/goodRead';
 import { isClearlyBetter } from '@/coach/grade';
-import { priceBar } from '@/coach/price';
 import { asTheyPlay } from '@/coach/reads';
 import { readSpot } from '@/coach/spot';
 import type { ReviewedDecision } from '@/coach/types';
@@ -32,12 +31,6 @@ export function compareReal(plays: readonly RealPlay[]): readonly Side[] {
     { word: 'Best', play: best.play, ev: best.ev },
     { word: 'Balanced', play: balanced.play, ev: balanced.ev },
   ];
-}
-
-/** The same decision with the numbers that hold against these players, in its facts and in its price. */
-export function asPlayed(decision: ReviewedDecision): ReviewedDecision {
-  const facts = asTheyPlay(decision.facts);
-  return facts ? { ...decision, facts, price: priceBar(facts) } : decision;
 }
 
 /** What a good read has earned more than the usual play, the one the words compare it with. 0 where it is only just as good. */

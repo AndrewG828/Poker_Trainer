@@ -5,7 +5,7 @@ import type { ReviewedDecision } from '@/coach/types';
 import type { AmountUnits } from '@/poker/format';
 import { playsOf } from './plays';
 import type { Play } from './plays';
-import { asPlayed, compareReal, gainOf, realPlays, scaleOf } from './reads';
+import { compareReal, gainOf, realPlays, scaleOf } from './reads';
 import type { RealPlay } from './reads';
 import { againstOtis, goodRead, missed } from './testing';
 
@@ -43,16 +43,6 @@ describe('compareReal', () => {
   });
 });
 
-describe('asPlayed', () => {
-  it('measures the price with the hands and folds of these players', () => {
-    const played = asPlayed(goodRead());
-    expect(played.facts.equity).toBe(0.72);
-    expect(played.price).toMatchObject({ kind: 'bet', folds: 0.12 });
-    const balanced = reviewDecision(againstOtis(1, { reads: null }), 'standard');
-    expect(asPlayed(balanced)).toBe(balanced);
-  });
-});
-
 describe('gainOf', () => {
   it('is what the hero has missed, or what a good read was worth more than balanced play', () => {
     expect(gainOf(missed())).toBeCloseTo(190);
@@ -87,10 +77,10 @@ describe('scaleOf', () => {
     expect(scaleOf(plays([[-900, -1400], [-150, -600], [0, 0, 'best']]))).toEqual({ from: -720, to: 0 });
   });
 
-  it('has room for zero and for every play that matters', () => {
+  it('has room for zero and for every play that matters', async () => {
     const value = fc.integer({ min: -20_000, max: 20_000 });
     const part = fc.constantFrom('mine' as const, 'best' as const, 'balanced' as const, undefined);
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(fc.tuple(value, value, part), { minLength: 1, maxLength: 8 }), (values) => {
         const all = plays(values);
         const { from, to } = scaleOf(all);

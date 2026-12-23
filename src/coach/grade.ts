@@ -242,7 +242,7 @@ const LEAST_CHANGE = 0.05;
  */
 function isGoodRead(raw: DecisionFacts, { lossBb }: Verdict): boolean {
   const real = asTheyPlay(raw);
-  const top = real && recommended(real);
+  const top = real && highestEv(played(real.options));
   const me = real?.options[real.chosen];
   // Nobody's habits make it right to give up for nothing.
   if (!top || !me || (me.action.kind === 'fold' && raw.toCall === 0)) return false;
@@ -261,7 +261,7 @@ const SLIGHT = 0.05;
  */
 export function betterAgainstThem(facts: DecisionFacts, play: number): OptionFacts | undefined {
   const real = asTheyPlay(facts);
-  const top = real && recommended(real);
+  const top = real && highestEv(played(real.options));
   const me = real?.options[play];
   if (!top || !me || !isClearlyBetter(real, top, me)) return undefined;
   const isAsGood = (o: OptionFacts): boolean =>

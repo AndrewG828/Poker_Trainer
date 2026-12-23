@@ -194,10 +194,10 @@ export const anyLevel = fc.constantFrom<Level>('beginner', 'standard', 'expert')
 
 const STYLES: readonly BotStyle[] = ['tag', 'lag', 'nit', 'station', 'maniac'];
 
-/** Close to the balanced number, or anywhere. */
+/** Close to the balanced number, as far off as habits go in any direction, or anywhere. */
 const moved: fc.Arbitrary<(balanced: number) => number> = fc.oneof(
-  between(-0.08, 0.08).map((by) => (balanced: number) => clamp01(balanced + by)),
-  share.map((x) => () => x),
+  ...[0.08, 0.25].map((most) => ({ weight: 3, arbitrary: between(-most, most).map((by) => (balanced: number) => clamp01(balanced + by)) })),
+  { weight: 1, arbitrary: share.map((x) => () => x) },
 );
 /** The same for what an option is worth, in pots. */
 const shifted: fc.Arbitrary<(balanced: number) => number> = fc.oneof(

@@ -174,6 +174,33 @@ const STATIONS: readonly ReadCase[] = [
     ),
     note: ['Bet for value', 'Otis rarely bets on their own: checking earns about 7.4 bb against them, not 8.6 bb. Betting 3.3 bb is worth about 1.3 bb more.'],
   },
+  {
+    situation: 'Flop, a call that balanced play makes now and then, against the bet of a calling station',
+    facts: against(
+      'station',
+      facing({ ...board('6s5c6d'), next: next(4, 0.1, 0.4), hole: hole('7s3s'), pot: 670, toCall: 170, had: 0.3, likes: 0.26, did: 'quiet', mix: 0.2, bet: { to: 670, fold: 0.33, called: 0.27, ev: 63 } }),
+      { had: 0.25, quiet: 0.2, answers: [{ fold: 0.25, called: 0.25, ev: -7 }] },
+    ),
+    note: ['Still fine, but closer', 'Otis bets with stronger hands than balanced play: you had 25% against them, not 30%, and needed 20%. Calling and folding come out about the same.'],
+  },
+  {
+    situation: 'River, nothing bets into a calling station that raises',
+    facts: against(
+      'station',
+      open({ ...board('5cQhAd3s6h'), hole: hole('Js4d'), pot: 880, had: 0.02, quiet: 0.01, did: 'bet', bet: { to: 580, fold: 0.43, called: 0.01, raised: 0.13 } }),
+      { had: 0.02, quiet: 0.01, answers: [{ fold: 0.28, called: 0.01, raised: 0.54 }] },
+    ),
+    note: ['Leave out the bluff', 'Otis raises more often here than balanced play: they fold to this bet 28% of the time, not 43%, and it needs 39%. Checking is worth about 1.7 bb more.'],
+  },
+  {
+    situation: 'Turn, a set bets into a calling station who pays on the river as well',
+    facts: against(
+      'station',
+      open({ ...board('Kh9d4s2d'), hole: hole('9s9c'), pot: 1000, had: 0.93, quiet: 1.2, did: 'bet', bet: { to: 500, fold: 0.42, called: 0.9, ev: 1310 } }),
+      { had: 0.94, quiet: 1.5, answers: [{ fold: 0.3, called: 0.91, ev: 1390 }] },
+    ),
+    note: ['Just check', 'Otis puts more money in after a check: checking earns about 15 bb against them, not 12 bb. That is about 1.1 bb more than betting 5 bb.'],
+  },
 ];
 
 const NITS: readonly ReadCase[] = [
@@ -317,6 +344,15 @@ const MANIACS: readonly ReadCase[] = [
     ),
     note: ['Same play, even better', 'Jules bets with almost anything: you had 52% against them, not 31%, and needed 25%. Calling is worth about 6.5 bb more than folding.'],
   },
+  {
+    situation: 'Turn, a check that balanced play makes now and then, against a maniac',
+    facts: against(
+      'maniac',
+      open({ ...board('Qd7h2cJs'), next: next(5, 0.1, 0.2), behind: 1, hole: hole('AcQh'), pot: 1370, had: 0.78, quiet: 0.8, did: 'quiet', mix: 0.25, bet: { to: 700, fold: 0.5, called: 0.62, ev: 1130 } }),
+      { had: 0.82, quiet: 1.02, answers: [{ fold: 0.31, called: 0.7, ev: 1430 }], noise: 30 },
+    ),
+    note: ['Even better here', 'Jules likes to bet when you check: checking earns about 14 bb against them, not 11 bb. Checking stays fine.'],
+  },
 ];
 
 const OTHERS: readonly ReadCase[] = [
@@ -409,10 +445,10 @@ const ERRORS: readonly ReadCase[] = [
     facts: against(
       'station',
       open({ ...board(DRY), hole: hole('AsTd'), pot: 1800, had: 0.7, quiet: 0.7, did: 'quiet', bet: { to: 900, fold: 0.45, called: 0.66 } }),
-      { had: 0.31, quiet: 0.31, answers: [{ fold: 0.12, called: 0.24 }] },
+      { had: 0.55, quiet: 0.55, answers: [{ fold: 0.12, called: 0.46 }] },
     ),
-    praise: ['Good read: check', 'Balanced play bets here, but Otis calls with stronger hands than balanced play: you win 24% when a half-pot bet is called, not 66%.'],
-    note: ['Check: better hands call', 'Against Otis, checking beats betting 9 bb by about 3.7 bb. Against balanced play it costs about 3.6 bb, so keep it for players like Otis.'],
+    praise: ['Good read: check', 'Balanced play bets here, but Otis calls with stronger hands than balanced play: you win 46% when a half-pot bet is called, not 66%.'],
+    note: ['Check: better hands call', 'Against Otis, checking beats betting 9 bb by about 1.1 bb. Against balanced play it costs about 3.6 bb, so keep it for players like Otis.'],
   },
   {
     situation: 'River, a missed draw gives up a bluff that a calling station would have called',
@@ -473,6 +509,15 @@ const ERRORS: readonly ReadCase[] = [
     note: ['Still a call', 'Iris rarely bets without a strong hand: you had 33% against them, not 45%, and needed 25%. Calling is still worth about 1.9 bb more than folding.'],
   },
   {
+    situation: 'River, a bet of the wrong size, where a tight player leaves no reason to bet at all',
+    facts: against(
+      'tag',
+      sizes('AsTd', DRY, { pot: 1000, had: 0.64, quiet: 0.62, chosen: 1, best: 2, bets: [{ to: 330, fold: 0.4, called: 0.5, ev: 480 }, { to: 1000, fold: 0.55, called: 0.45, ev: 650 }] }),
+      { had: 0.64, quiet: 0.64, noise: 25, answers: [{ fold: 0.41, called: 0.5, ev: 500 }, { fold: 0.55, called: 0.41, ev: 580 }] },
+    ),
+    note: ['Just check', 'Against Iris, checking is worth about 1.4 bb more than betting 3.3 bb.'],
+  },
+  {
     situation: 'River, a hand good enough for balanced play folds, and the maniac has nothing',
     facts: against(
       'maniac',
@@ -523,6 +568,15 @@ const CROWDS: readonly ReadCase[] = [
       { had: 0.97, quiet: 0.97, answers: [{ fold: 0.19, called: 0.93 }] },
     ),
     note: ['Bet for value', 'Otis calls far too much: everyone folds to a two-thirds-pot bet 19% of the time, not 46%, and you win 93% when called. Betting 10 bb is worth about 6.6 bb more than checking.'],
+  },
+  {
+    situation: 'Flop, a check that balanced play rarely makes, against two who call a little too often',
+    facts: against(
+      ['maniac', 'station'],
+      three(open({ ...board('Kh9c4s'), next: next(6, 0.2, 0.3), hole: hole('AsQd'), pot: 800, had: 0.28, quiet: 0.18, did: 'quiet', mix: 0.12, bet: { to: 260, fold: 0.29, called: 0.21, ev: 160 } })),
+      { had: 0.26, quiet: 0.18, answers: [{ fold: 0.23, called: 0.2, ev: 138 }] },
+    ),
+    note: ['Fine here too', 'Jules and Otis call a little too much: everyone folds to a one-third-pot bet 23% of the time, not 29%, and it needs 24%. Checking stays fine.'],
   },
 ];
 

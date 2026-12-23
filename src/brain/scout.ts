@@ -49,14 +49,13 @@ export function strangersAt({ config, events }: HandState, seats: readonly SeatP
 }
 
 /**
- * Error of each value, as a share of the pot. The solver only knows how well it
- * has converged. Here it also matters which hands these players have got here
- * with, and that comes from earlier solves. Two calculations that started
- * differently agreed on the better of two plays in nine out of ten cases if the
- * first saw a gap of at least 5% of the pot, and in half of them below that.
- * With this error such a gap is just large enough to give advice.
+ * Error of each value as a share of the pot, by street. The solver only knows how
+ * well it has converged. Here it also matters which hands these players have got
+ * here with. That comes from earlier solves, so it gets less certain from street
+ * to street. Advice needs a gap of about three times this. River tips with a
+ * smaller one were wrong as often as right when played out against the bots.
  */
-const ROUGH = 0.015;
+const ROUGH = [0.015, 0.015, 0.02, 0.03];
 
 const isRaise = ({ kind }: Action): boolean => kind === 'bet' || kind === 'raise';
 
@@ -87,7 +86,7 @@ export function readFacts(facts: DecisionFacts, raw: RawFacts, players: ReadFact
     const [first, second] = same ? [same] : near(raw.options, action);
     if (!first) return [];
     const option = { freq: all > 0 ? freq[i] / all : 0, response: response && first.response };
-    const noise = action.kind === 'fold' ? 0 : Math.max(first.noise, ROUGH * facts.pot);
+    const noise = action.kind === 'fold' ? 0 : Math.max(first.noise, ROUGH[facts.street] * facts.pot);
     if (same || !second) return [{ ...option, ev: first.ev, noise }];
     const [a, b] = [apart(first.action, action), apart(second.action, action)];
     const isBetween = (first.action.to - action.to) * (second.action.to - action.to) < 0;

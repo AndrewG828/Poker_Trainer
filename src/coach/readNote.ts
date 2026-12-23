@@ -68,12 +68,13 @@ function advice(c: Comparison): Words {
     return { headline: headlineOf(c, why), body: because(c, why, worth(c, why)) };
   }
   // Balanced play sees the same difference. These players make it matter less, or change nothing.
-  const headline = s.verdict.free ? headlineOf(c, null) : sameAdvice(c);
+  const isAdvised = play === s.verdict.best;
+  const headline = isAdvised && !s.verdict.free ? sameAdvice(c) : headlineOf(c, null);
   const why = change(c) < -toleranceOf(c) ? difference(c, -1) : null;
-  if (why) return { headline, body: sentences(why.text, worth(c, why, 'still ')) };
+  if (why) return { headline, body: sentences(why.text, worth(c, why, isAdvised ? 'still ' : '')) };
   // It forgives one that is part of its mix, or too small for its numbers. Against people who do not notice, nobody has to mix.
-  const verdict = s.verdict.free ? `against ${named(players)} the difference is clear` : say(players, '*changes nothing here');
-  return { headline, body: sentences(`${verdict}: ${worth(c, null)}`) };
+  if (s.verdict.free) return { headline, body: sentences(`against ${named(players)} the difference is clear: ${worth(c, null)}`) };
+  return { headline, body: isAdvised ? sentences(`${say(players, '*changes nothing here')}: ${worth(c, null)}`) : because(c, null, worth(c, null)) };
 }
 
 /* ------------------------------------------------------------------ */
@@ -86,6 +87,9 @@ const KEPT = {
   better: ['Same play, even better', 'Even better here'],
   closer: ['Same play, but closer', 'Still fine, but closer'],
 } as const;
+
+/** In cents: results this close are about the same to a reader who sees both of them. */
+const closeness = ({ real }: Comparison): number => Math.max(0.02 * real.pot, 0.1 * real.bb);
 
 const isUsual = ({ s: { verdict }, play }: Comparison): boolean => play === verdict.best || verdict.grade === 'best';
 const kept = (c: Comparison, how: keyof typeof KEPT): string => KEPT[how][isUsual(c) ? 0 : 1];
@@ -104,15 +108,12 @@ function likeness(c: Comparison): string | null {
   return s.solo ? `you had ${percent(real.equity)} against ${who}, about as much as against balanced play` : `you had ${percent(real.equity)} here, about as much as if everyone played balanced`;
 }
 
-/** Share of the pot up to which two results are about the same to a reader who sees both of them. */
-const CLOSE = 0.02;
-
 /** Neither of the two is clearly better: they are close, or the numbers are too rough to tell. */
 function draw(c: Comparison): string {
   const { s, real, play, other } = c;
   const [mine, than] = [play, other].map((i) => doing(s, real.options[i]));
   const gain = realGain(c);
-  if (Math.abs(gain) <= Math.max(CLOSE * real.pot, 0.1 * real.bb)) return `${mine} and ${than} come out about the same`;
+  if (Math.abs(gain) <= closeness(c)) return `${mine} and ${than} come out about the same`;
   const [ahead, behind] = gain > 0 ? [mine, than] : [than, mine];
   return `the numbers are too rough to put ${ahead} ahead of ${behind}`;
 }
@@ -126,8 +127,8 @@ function unmoved(c: Comparison): Words {
   const [now, usual] = [real.options[play], s.facts.options[play]];
   const isWorthMore = isClearlyBetter(real, now, usual);
   const headline = kept(c, isWorthMore ? 'better' : 'same');
-  // Another play may be ahead by less than the numbers can tell. Then this one is fine, but nobody knows whether it is the right one.
-  const stays = `stays ${isUsual(c) && realGain(c) >= 0 ? 'right' : 'fine'}`;
+  // Where another play is ahead, by less than the numbers can tell, this one is fine, but nobody knows whether it is the right one.
+  const stays = `stays ${isUsual(c) && realGain(c) >= -closeness(c) ? 'right' : 'fine'}`;
   const isNotEnough = 'that is not enough to play it differently';
   const [helps, hurts] = [difference(c), difference(c, -1)];
   const [reason, doubt] = [helps, hurts].map(habitOf);

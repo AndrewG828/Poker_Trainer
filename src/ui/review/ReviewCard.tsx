@@ -5,6 +5,7 @@ import { formatAmountWithUnit } from '@/poker/format';
 import type { AmountUnits } from '@/poker/format';
 import { CardRow } from '@/ui/cards';
 import { Button, GradeBadge, Pill, Popover, Sheet, useMediaQuery } from '@/ui/kit';
+import { asPlayed } from './causes';
 import { Chances, ChancesLine } from './Chances';
 import { describe, Dot, onDotKeys } from './Dot';
 import { Pager } from './Pager';
@@ -12,7 +13,7 @@ import { Mix, Versus } from './PlayBars';
 import { compare, playsOf } from './plays';
 import { PlayTable } from './PlayTable';
 import { ReadLine } from './ReadLine';
-import { asPlayed, gainOf } from './reads';
+import { gainOf } from './reads';
 import type { ReviewCardProps } from './types';
 import { useStepKeys } from './useStepKeys';
 import { useUnits } from './useUnits';
@@ -142,7 +143,7 @@ function Page({ decision, units, onOpen }: PageProps) {
     <>
       <p className="rv-text">{decision.text.body}</p>
       <ReadLine decision={decision} units={units} onOpen={onOpen} />
-      <Chances decision={read ? asPlayed(decision) : decision} />
+      <Chances decision={read ? asPlayed(decision, plays) : decision} />
       {!read && plays.length > 1 && (
         <div className="rv-plays">
           <Mix plays={plays} />

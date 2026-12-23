@@ -140,7 +140,7 @@ describe('what is worth a word', () => {
     expect(reviewDecision(facts, 'standard').verdict.trivial).toBe(true);
     expect(noteOn(against('nit', facts, { had: 0.01 }))).toBeNull();
     // Unless they make another play of it.
-    expect(noteOn(against('maniac', facts, { had: 0.45 }))).toMatchObject({ headline: 'Call: they bet too often' });
+    expect(noteOn(against('maniac', facts, { had: 0.4 }))).toMatchObject({ headline: 'Call: they bet too often' });
   });
 
   it('is nothing after a fold that saved nothing', () => {
@@ -227,8 +227,8 @@ describe('a reason', () => {
 
   it('does not explain a play by a style that would do the opposite', () => {
     // A maniac who has it this time, and a nit who bets with nothing.
-    expect(noteOn(against('maniac', river(0.35, 'quiet'), { had: 0.1 }))?.body).toMatch(/^Jules bets with stronger hands than balanced play: /);
-    expect(noteOn(against('nit', river(0.1, 'fold'), { had: 0.5 }))?.body).toMatch(/^Gus bets with weaker hands than balanced play: /);
-    expect(noteOn(against('nit', river(0.1, 'fold'), { had: 0.5 }))?.headline).toBe('Worth a call');
+    expect(noteOn(against('maniac', river(0.35, 'quiet'), { had: 0.15 }))?.body).toMatch(/^Jules bets with stronger hands than balanced play: /);
+    expect(noteOn(against('nit', river(0.2, 'fold'), { had: 0.4 }))?.body).toMatch(/^Gus bets with weaker hands than balanced play: /);
+    expect(noteOn(against('nit', river(0.2, 'fold'), { had: 0.4 }))?.headline).toBe('Worth a call');
   });
 });

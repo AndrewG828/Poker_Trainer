@@ -185,6 +185,13 @@ Winning five rise 4px with a 2px gold ring and a soft glow; those at an opponent
 - Range: 13×13 grid, each cell a horizontal split by action share, fill height = how much of the hand is in the range, hero's cell ringed. Press and drag to read a cell in a magnified read-out above the finger. The opponent's range by strength class.
 - Luck: win chance per street against the range (solid) and against the real cards (dotted), clearly marked as hindsight.
 
+**Against the people at the table.** Balanced play sets the grade. What works better against this very player is a second voice, marked with an eye and never mixed with the first:
+- Card: one line under the explanation, "Against Otis: leave out the bluff +4.7 bb". It opens the review at this decision.
+- Decision: a section "Against Otis" with the play, what it gains, the habit behind it in numbers, and a bar per play. A blue mark in each bar shows balanced play.
+- Hint: here the advice against these players leads, with balanced play beside it.
+- An error that is right against them is "Good" with a small eye, and "Good read" in words.
+- If there are no such numbers, nothing is shown, and the hint says that its numbers assume balanced play.
+
 Verdict first, then the reason, then result and luck. Never open with the money. Whole percents, 0.1bb. The percents of one mix always add up to 100, in the bar, in the ring and in its legend (`mixPercents`).
 
 ## 7. Voice

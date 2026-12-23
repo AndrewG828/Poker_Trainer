@@ -6,7 +6,7 @@ import { createRoot } from 'react-dom/client';
 import type { Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DecisionFacts } from '@/brain/types';
-import { anyDecision, anyLevel } from '@/coach/arbitrary';
+import { anyDecision, anyLevel, anyReadDecision } from '@/coach/arbitrary';
 import { BAD_BEAT, fixture, MISSED_VALUE } from '@/coach/fixtures';
 import { reviewDecision } from '@/coach/review';
 import { decision, option, villain } from '@/coach/testing';
@@ -110,6 +110,12 @@ describe('ReviewCard', () => {
     openCard();
     expect(title()).toBe(`BlunderRiverStrong hand: bet${COST}`);
     expect(openDot()).toBe(REVIEW.focus);
+  });
+
+  it('names no cost that would be printed as 0', () => {
+    openCard(single(decision({ toCall: 0, chosen: 0, options: [option('fold'), option('check', { ev: 2, freq: 1 })] })));
+    expect(title()).toBe('BlunderFlopChecking was free');
+    expect(find('.rv-card [role=status]').textContent).toBe('Flop: Blunder. Checking was free.');
   });
 
   it('steps through the decisions with the dots and with the arrow keys, wherever the focus is', () => {
@@ -468,6 +474,17 @@ describe('HintCard', () => {
     expect(find('.rv-versus').textContent).toBe('BestBet 9+9.8 bbBalancedBet 4+7.9 bb');
   });
 
+  it('warns that the numbers leave out their habits where nobody could find out what those change', () => {
+    const { reads } = againstOtis(-1);
+    // There was no time, or the result cannot be true: somebody who calls with anything holds nothing but good hands.
+    for (const unknown of [null, reads && { ...reads, equity: 0.1 }]) {
+      show(<HintCard key={String(unknown)} facts={againstOtis(-1, { reads: unknown })} onClose={() => {}} />);
+      expect(find('.rv-hint-body').textContent).toContain('Otis has habits. These numbers assume balanced play.');
+    }
+    show(<HintCard facts={againstOtis(-1, { reads: null, offPolicy: false })} onClose={() => {}} />);
+    expect(find('.rv-hint-body').textContent).not.toContain('habits');
+  });
+
   it('stays with balanced play where these players change nothing', () => {
     const { reads, ...facts } = againstOtis(-1);
     show(<HintCard facts={{ ...facts, reads: reads && { ...reads, options: facts.options.map(({ freq, ev, noise, response }) => ({ freq, ev, noise, response })), equity: facts.equity } }} onClose={() => {}} />);
@@ -493,29 +510,11 @@ describe('VerdictPill', () => {
   });
 });
 
-const share = fc.double({ min: 0, max: 1, noNaN: true });
-/** What the options are worth against players with a style of their own, or nothing about it. */
-const anyReads = fc.option(fc.record({ players: fc.subarray([1, 2, 3], { minLength: 1 }), equity: share, numbers: fc.array(fc.tuple(share, share, share, share), { minLength: 6, maxLength: 6 }) }));
-const readsOf = ({ options, pot, villains }: DecisionFacts, reads: typeof anyReads extends fc.Arbitrary<infer T> ? T : never): Partial<DecisionFacts> =>
-  reads === null
-    ? {}
-    : {
-        offPolicy: true,
-        reads: {
-          players: villains.filter(({ seat }) => reads.players.includes(seat)).map(({ seat }, i) => ({ seat, style: (['nit', 'station', 'maniac'] as const)[i] })),
-          equity: reads.equity,
-          options: options.map(({ action, response }, i) => {
-            const [worth, fold, equityWhenCalled, noise] = reads.numbers[i];
-            return { freq: worth, ev: action.kind === 'fold' ? 0 : (2 * worth - 0.8) * pot, noise: 20 * noise, response: response && { ...response, fold, equityWhenCalled, raise: 0 } };
-          }),
-        },
-      };
-
 it('has words and numbers for every decision, at every level and in both units', async () => {
   const isClean = () => expect(document.body.textContent).not.toMatch(/NaN|undefined|null|Infinity|\[object|[−+]\$?0(?![.\d])/);
   await fc.assert(
-    fc.property(anyDecision, anyReads, anyLevel, fc.constantFrom('bb' as const, 'money' as const), (plain, reads, level, units) => {
-      const facts = { ...plain, ...readsOf(plain, reads) };
+    // Every second one against players with a style of their own.
+    fc.property(fc.oneof(anyDecision, anyReadDecision), anyLevel, fc.constantFrom('bb' as const, 'money' as const), (facts, level, units) => {
       act(() => changeSettings({ units, level }));
       const review = single(facts, level);
       show(<ReviewCard key="card" review={review} bb={facts.bb} onAll={() => {}} onRetry={() => {}} onClose={() => {}} />);

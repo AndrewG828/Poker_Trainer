@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import type { DecisionFacts } from '@/brain/types';
 import { needed } from '@/coach/price';
+import { asTheyPlay } from '@/coach/reads';
 import { reviewDecision } from '@/coach/review';
 import type { ReadNote, ReviewedDecision } from '@/coach/types';
 import { formatPercent } from '@/poker/format';
@@ -11,11 +12,11 @@ import { EyeIcon, HintIcon, Sheet, Spinner } from '@/ui/kit';
 import { isChanceKnown } from './Chances';
 import { Mix, Versus } from './PlayBars';
 import { compare, playsOf } from './plays';
-import { asPlayed, compareReal, realPlays } from './reads';
+import { compareReal, realPlays } from './reads';
 import type { HintCardProps } from './types';
 import { useUnits } from './useUnits';
 import { Head } from './Verdict';
-import { formatAverageWithUnit, inSentence, STREET_NAMES } from './words';
+import { formatAverageWithUnit, habitNote, inSentence, STREET_NAMES } from './words';
 import './review.css';
 
 /** Help before acting. It lies above the dock, so the player can read and act at once. */
@@ -97,14 +98,19 @@ function Advice({ decision }: { readonly decision: ReviewedDecision }) {
   const { facts, text } = decision;
   const units = useUnits(facts.bb);
   const plays = useMemo(() => playsOf(decision, units), [decision, units]);
+  /** Said where nobody could find out what these players change. It takes the place of what is only good to know. */
+  const habits = asTheyPlay(facts) ? null : habitNote(decision);
   return (
     <>
-      <p className="rv-text">{text.body}</p>
+      <div className="rv-hint-words">
+        <p className="rv-text">{text.body}</p>
+        {habits && <p className="rv-win">{habits}</p>}
+      </div>
       <div className="rv-hint-numbers">
         <Needs facts={facts} />
         {plays.length > 1 && (
           <div className="rv-plays">
-            <Mix plays={plays} />
+            {!habits && <Mix plays={plays} />}
             <Versus sides={compare(plays)} units={units} />
           </div>
         )}
@@ -124,7 +130,7 @@ function ReadAdvice({ decision, note }: ReadAdviceProps) {
         <p className="rv-win">Balanced play: {inSentence(decision.text.headline)}.</p>
       </div>
       <div className="rv-hint-numbers" data-beside>
-        <Needs facts={asPlayed(decision).facts} />
+        <Needs facts={asTheyPlay(decision.facts) ?? decision.facts} />
         <Versus sides={sides} units={units} />
       </div>
     </>

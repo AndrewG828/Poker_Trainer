@@ -188,6 +188,9 @@ impl Arena {
 
 type Reach = [*const f32; MAX_PLAYERS];
 
+/// Strategies for later streets, per table (blocks x actions x buckets).
+pub type Later = Vec<Option<Vec<f32>>>;
+
 /// What the solver has found out about one decision: a row per action with one
 /// entry per hand on the street being solved, or per bucket on later streets
 /// (there with a block of rows for every class of cards). Empty until somebody
@@ -282,7 +285,7 @@ pub struct Solver {
     /// Players whose habits will be known (one bit each), and what they do on
     /// later streets, per table (blocks x actions x buckets).
     watched: u8,
-    later: Vec<Option<Vec<f32>>>,
+    later: Later,
     c1: Vec<u8>,
     c2: Vec<u8>,
     cache: RunoutCache,
@@ -357,6 +360,16 @@ unsafe fn sl<'a>(p: *const f32, n: usize) -> &'a [f32] {
 #[inline(always)]
 unsafe fn slm<'a>(p: *mut f32, n: usize) -> &'a mut [f32] {
     std::slice::from_raw_parts_mut(p, n)
+}
+
+/// Ranges by combo as shares of all that a player holds, for these combos.
+pub fn shares(ranges: &[Vec<f32>], combos: &[u16]) -> Vec<Vec<f32>> {
+    let of = |range: &Vec<f32>| {
+        let sum: f32 = combos.iter().map(|&c| range[c as usize]).sum();
+        // A vanishing floor keeps every hand's average strategy defined.
+        combos.iter().map(|&c| if sum > 0.0 { (range[c as usize] / sum).max(1e-9) } else { 1.0 / combos.len() as f32 }).collect()
+    };
+    ranges.iter().map(of).collect()
 }
 
 /// Regret matching over a (actions x n) block. True if there are columns that
@@ -506,16 +519,7 @@ impl Solver {
         for (k, &c) in combos.iter().enumerate() {
             index_of[c as usize] = k as u16;
         }
-        let range: Vec<Vec<f32>> = (0..np)
-            .map(|p| {
-                let sum: f32 = combos.iter().map(|&c| ranges[p][c as usize]).sum();
-                // A vanishing floor keeps every hand's average strategy defined.
-                combos
-                    .iter()
-                    .map(|&c| if sum > 0.0 { (ranges[p][c as usize] / sum).max(1e-9) } else { 1.0 / m as f32 })
-                    .collect()
-            })
-            .collect();
+        let range = shares(ranges, &combos);
 
         let tree = Tree::build(root, &cfg.tree, path);
         let root_street = root.street as usize;
@@ -628,17 +632,16 @@ impl Solver {
     }
 
     /// Keeps account of what later decisions are worth to these players (one bit
-    /// each), for `expect_later`.
+    /// each), for `later_habits`.
     pub fn watch(&mut self, players: u8) {
         self.watched = players;
     }
 
-    /// From now on watched players do on later streets what `habit` says. It is
-    /// told the player, the decision, its options, and per bucket how often each
-    /// is taken in balanced play and what it is worth in chips (options x
-    /// buckets). Returns whether there was anything to say.
-    pub fn expect_later(&mut self, habit: impl Fn(usize, &Table, &[Action], &[f32], &[f32]) -> Option<Vec<f32>>) -> bool {
-        let mut some = false;
+    /// What watched players do on later streets if `habit` is right, per table. It
+    /// is told the player, the decision, its options, and per bucket how often each
+    /// is taken in balanced play and what it is worth in chips (options x buckets).
+    pub fn later_habits(&self, habit: impl Fn(usize, &Table, &[Action], &[f32], &[f32]) -> Option<Vec<f32>>) -> Later {
+        let mut later = vec![None; self.tree.tables.len()];
         for id in 0..self.tree.nodes.len() {
             let node = self.tree.nodes[id];
             if node.kind != NodeKind::Decision || node.street as usize == self.root_street || self.watched & (1 << node.player) == 0 {
@@ -659,12 +662,33 @@ impl Solver {
                 let ev: Vec<f32> = (0..a * w).map(|k| if weight[k % w] > 0.0 { regret[k] / weight[k % w] } else { 0.0 }).collect();
                 if let Some(p) = habit(node.player as usize, &self.tree.tables[ti], &actions, out, &ev) {
                     out.copy_from_slice(&p);
-                    some = true;
                 }
             }
-            self.later[ti] = Some(plan);
+            later[ti] = Some(plan);
         }
-        some
+        later
+    }
+
+    /// Goes on from decision `id` of `old`, which has the same decisions and hands.
+    /// But everybody gets there with `reach` and plays later streets as in `later`,
+    /// so what `old` knows about the value of each action is no more than a hint.
+    pub fn take_over(&mut self, old: &mut Solver, id: usize, reach: Vec<Vec<f32>>, later: Later) {
+        assert!(self.combos == old.combos && self.tree.nodes.len() == old.tree.nodes.len());
+        let rows: Vec<Option<usize>> = (0..self.combos.len()).map(Some).collect();
+        self.copy_from(old, id, id, &rows, false);
+        (self.iterations, self.since) = (old.iterations, old.since);
+        self.start_from(id, reach);
+        self.restart_average(0.25);
+        self.later = later;
+        self.swap_boards(old);
+    }
+
+    /// Hands over the order of the hands on every board, which takes a while to
+    /// work out. The other one must have the same hands on the same board.
+    pub fn swap_boards(&mut self, other: &mut Solver) {
+        std::mem::swap(&mut self.cache, &mut other.cache);
+        std::mem::swap(&mut self.turn_orders, &mut other.turn_orders);
+        std::mem::swap(&mut self.river, &mut other.river);
     }
 
     /// Starts a new averaging period: strategies from before (when the opponent

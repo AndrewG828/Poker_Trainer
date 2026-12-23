@@ -101,6 +101,7 @@
 @keyframes rv-late { from { opacity: 0; visibility: hidden; } }
 .rv-hint-numbers { display: grid; gap: 8px; align-content: start; }
 .rv-hint-words { display: grid; gap: 5px; align-content: start; }
+.rv-hint-words > .rv-win { text-wrap: pretty; }
 /* Against two players with long names the street has no room beside them. It drops into a second line that nobody sees. */
 .rv-eyebrow:has(> .rv-hint-who) { flex-wrap: wrap; height: 20px; overflow: hidden; }
 .rv-hint-who { max-width: calc(100% - 26px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -256,10 +257,11 @@
   .rv-win > span { display: inline; }
 }
 /* low phones: the board has to stay in sight */
-@media (max-height: 700px) and (max-width: 759px) {
+@media (max-height: 700px) and (max-width: 759px), (max-height: 500px) {
   /* The full review is one tap away on this line, so it takes the place of what is only good to know. */
   .rv-page:has(> .rv-read-line) { gap: 6px; }
   .rv-page:has(> .rv-read-line) :is(.ch-mix, .rv-plays:has(> [data-stacked])) { display: none; }
+  .rv-card:has(.rv-dot:nth-child(7)) .rv-page:has(> .rv-read-line) .rv-plays { display: none; } /* so many dots need a row of their own */
 }
 @media (max-height: 600px) {
   .rv-card .rv-text { font: 400 14px/18px var(--font); }
@@ -299,6 +301,7 @@
 @media (orientation: landscape) and (max-height: 500px) {
   :is(.rv-card, .rv-hint).k-sheet { --dock-r: max(6px, var(--safe-r)); --home: 0px; bottom: max(6px, var(--safe-b) - 12px); max-height: calc(100% - 12px); margin: 0; }
   .rv-card.k-sheet { left: auto; right: var(--dock-r); width: 360px; }
+  .rv-page:has(> .rv-read-line) .rv-plays { display: none; } /* so narrow, the two plays would take two rows */
   .rv-card.k-sheet[data-closed] { translate: calc((100% + 80px) * var(--slide)) 0; }
   @starting-style { .rv-card.k-sheet { translate: calc((100% + 80px) * var(--slide)) 0; } }
   .rv-hint.k-sheet { left: max(6px, var(--safe-l)); right: calc(var(--dock-r) + 146px + 6px); width: auto; }

@@ -130,8 +130,9 @@ export interface ReviewedDecision {
   readonly text: Explanation;
   readonly price: PriceBar | null;
   /**
-   * Null when nobody in the hand has a style of their own, and when there is
-   * nothing to say about them. Missing in reviews of older versions.
+   * Null when nobody in the hand has a style of their own, when nobody could work
+   * out what these players change (see `asTheyPlay`), and when there is nothing to
+   * say about it. Missing in reviews of older versions.
    */
   readonly reads?: ReadNote | null;
 }

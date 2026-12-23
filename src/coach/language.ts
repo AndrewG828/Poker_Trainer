@@ -11,8 +11,8 @@ const JARGON =
 const MACHINE = /\b(solver|gto|optimal)\b/i;
 const BLAME = /\b(unlucky|terrible|awful|horrible|stupid|obviously|you should have|your mistake)\b/i;
 
-/** "Good call: ", or "Good call in balanced play: " where it is not the best one against these very players. */
-const PRAISE = /^(?:Good|Well|Easy|Right)(?: [a-z-]+)+: /;
+/** "Good call: ", or "Good call in balanced play: " where it is not the best one against these very players. "Right on the line: " is about the price. */
+const PRAISE = /^(?:Good|Well|Easy|Right(?! on the line))(?: [a-z-]+)+: /;
 export const isPraise = (body: string): boolean => PRAISE.test(body);
 
 /** What is wrong with the language of an explanation. */

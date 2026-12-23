@@ -530,6 +530,16 @@ describe('against players with a style of their own', () => {
     expect(betterAgainstThem(call, call.chosen)).toBeUndefined();
   });
 
+  it('measures an error by the best play against them, not by the one that the best answer picks most often', () => {
+    const facts = decision({ pot: 150, toCall: 3, options: [option('fold'), option('call', { to: 3, ev: 33, freq: 1 }), option('raise', { to: 34, ev: -17 })], chosen: 2 });
+    const raise = against('nit', facts, {});
+    /** The raise loses 0.26 bb. The call loses 0.03 bb or thereabouts, and nobody can tell it from the raise. */
+    const results = [{ freq: 0.49, ev: 0, noise: 0 }, { freq: 0.51, ev: -3, noise: 12 }, { freq: 0, ev: -26, noise: 0 }];
+    const mixed = { ...raise, reads: { ...raise.reads!, options: results.map((o) => ({ ...o, response: null })) } };
+    expect(verdict(mixed, 'standard')).toEqual(verdict(without(mixed), 'standard'));
+    expect(verdict(mixed, 'standard').free).toBe(false);
+  });
+
   it('finds nothing better where nobody has a style, or where it is not known what that means', () => {
     const { reads, ...old } = against('nit', river(0.35, 'quiet'), { had: 0.11 });
     for (const facts of [old, { ...old, reads: null }, { ...old, tier: 'none' as const, reads }, { ...old, reads: { ...reads!, options: [] } }]) {

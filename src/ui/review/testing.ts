@@ -19,7 +19,7 @@ export const againstOtis = (chosen: number, change: Partial<DecisionFacts> = {})
       option('check', { ev: 500, freq: 0.2 }),
       option('bet', { to: 400, ev: 560, freq: 0.8 }),
       option('bet', { to: 900, ev: 300, response: { fold: 0.45 } }),
-      option('bet', { to: 9700, allIn: true, ev: -200, response: { fold: 0.7 } }),
+      option('bet', { to: 9700, allIn: true, ev: -200, response: { fold: 0.7, equityWhenCalled: 0.1 } }),
     ],
     offPolicy: true,
     reads: {

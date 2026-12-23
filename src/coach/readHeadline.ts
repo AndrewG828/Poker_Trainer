@@ -1,7 +1,8 @@
 /** The headline of the advice against these very players: the play in a few words, with the reason where the numbers give one. */
 import type { OptionFacts } from '@/brain/types';
-import { bet, EAGER, isLimp, type Comparison, type Difference } from './differences';
+import { bet, isLimp, type Comparison, type Difference } from './differences';
 import { optionClass } from './facts';
+import { EAGER } from './people';
 import { betWord } from './phrases';
 import { capital } from './words';
 
@@ -27,7 +28,7 @@ export function headlineOf({ s, real, players, play, other }: Comparison, why: D
       if (isAbout('folds', false) && !winsWhenCalled(than)) return 'Leave out the bluff';
       if (isAbout('calls', false)) return 'Check: better hands call';
       if (isAbout('hands', false)) return 'Slow down';
-      return isAbout('later', true) && real.equity >= 0.5 ? 'Let them bet' : 'Just check';
+      return isAbout('later', true) && real.equity >= 0.5 && players.some(({ style }) => EAGER.has(style)) ? 'Let them bet' : 'Just check';
     case 'aggressive': {
       if (mine.allIn) return 'Go all-in';
       const verb = capital(betWord(s));

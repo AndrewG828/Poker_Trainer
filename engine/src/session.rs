@@ -17,7 +17,7 @@ use crate::solver::SolverConfig;
 use crate::street::{affordable, restrict, Facts, Habit, Response, Shift, Street, MODEL_WEIGHT};
 use crate::style::{Moment, Plan, Style};
 use crate::tilt::{Tilt, FOLD, RAISE};
-use crate::tree::{round_to_chip, side_pots, Action, Betting, Kind, Root, Sizes, TreeConfig, MAX_PLAYERS};
+use crate::tree::{most_like, round_to_chip, side_pots, Action, Betting, Kind, Root, Sizes, TreeConfig, MAX_PLAYERS};
 
 /// How much work the session may put into one decision.
 #[derive(Clone, Debug)]
@@ -192,6 +192,9 @@ pub struct Session {
     fair: Vec<Row>,
     /// What everybody held when the street began, by combo.
     ranges: Vec<Vec<f32>>,
+    /// If somebody's style is known: what they seemed to hold, to all who do not
+    /// know it.
+    seems: Vec<Vec<f32>>,
     pre_path: Vec<Action>,
     book: Book,
     post: Option<Street>,
@@ -222,6 +225,9 @@ const CLOSE: f32 = 0.2;
 /// Share of the time or work for a decision after which habits are looked at.
 const HABITS_AFTER: f32 = 0.6;
 
+/// The same for what unusual options would lead to, where somebody's style is known.
+const WONDER_AFTER: f32 = 0.3;
+
 /// Differences between two quick solves that mean nothing, in big blinds.
 const UNSURE: f32 = 0.03;
 
@@ -251,6 +257,7 @@ impl Session {
             fair: spot.ranges.clone(),
             classes: spot.ranges,
             ranges: vec![],
+            seems: vec![],
             pre_path: vec![],
             book: Book::Unknown,
             post: None,
@@ -326,6 +333,12 @@ impl Session {
         self.styles.iter().any(|s| s.is_some())
     }
 
+    /// Whether somebody in this hand holds other cards than it seems, because
+    /// their style is known.
+    fn sees_through(&self) -> bool {
+        self.exploit && (0..self.n).any(|i| self.betting.is_live(i) && self.styles[i].is_some())
+    }
+
     pub fn to_act(&self) -> Option<usize> {
         self.betting.next
     }
@@ -373,15 +386,26 @@ impl Session {
         assert!(self.betting.next.is_none());
         self.board.extend_from_slice(cards);
         let dead = cards_mask(&self.board);
+        let expand = |r: &[Row]| -> Vec<Vec<f32>> { r.iter().map(|c| expand_range(c, dead)).collect() };
         if self.street == 0 {
-            self.ranges = self.classes.iter().map(|c| expand_range(c, dead)).collect();
-        } else if let Some(mut s) = self.post.take() {
-            let r = s.ranges_after(s.len());
-            for (k, r) in r.into_iter().enumerate() {
+            self.ranges = expand(&self.classes);
+        }
+        if !self.sees_through() {
+            self.seems.clear();
+        } else if self.seems.is_empty() {
+            self.seems = if self.street == 0 { expand(&self.fair) } else { self.ranges.clone() };
+        }
+        if let Some(mut s) = self.post.take() {
+            if !self.seems.is_empty() {
+                for (k, r) in s.seems_after(s.len()).into_iter().enumerate() {
+                    self.seems[self.seat_of[k]] = r;
+                }
+            }
+            for (k, r) in s.ranges_after(s.len()).into_iter().enumerate() {
                 self.ranges[self.seat_of[k]] = r;
             }
         }
-        for r in self.ranges.iter_mut() {
+        for r in self.ranges.iter_mut().chain(&mut self.seems) {
             for (c, x) in r.iter_mut().enumerate() {
                 if combo_mask(c) & dead != 0 {
                     *x = 0.0;
@@ -416,10 +440,12 @@ impl Session {
             big_blind: self.bb,
             chip: self.chip,
         };
-        let ranges: Vec<Vec<f32>> = self.seat_of.iter().map(|&i| self.ranges[i].clone()).collect();
+        let of = |all: &[Vec<f32>]| -> Vec<Vec<f32>> { self.seat_of.iter().map(|&i| all[i].clone()).collect() };
+        let ranges = of(&self.ranges);
+        let seems = (!self.seems.is_empty()).then(|| of(&self.seems));
         let dead = cards_mask(&self.board);
         let hands = (0..NUM_COMBOS)
-            .filter(|&c| combo_mask(c) & dead == 0 && ranges.iter().any(|r| r[c] > 2e-3))
+            .filter(|&c| combo_mask(c) & dead == 0 && ranges.iter().chain(seems.iter().flatten()).any(|r| r[c] > 2e-3))
             .count();
         let crowd = self.seat_of.len() > 2;
         let menu = if crowd { crowd_menu(&root, self.limits.crowd.0) } else { best_menu(&root, self.limits.post[self.street], hands) };
@@ -429,7 +455,10 @@ impl Session {
         cfg.tremble = 0.01;
         cfg.rough_equity = self.limits.rough;
         cfg.seed = self.seed.wrapping_mul(0x9E37_79B9_7F4A_7C15).wrapping_add(self.street as u64 + 1);
-        self.post = Some(Street::new(root, &self.board, ranges, cfg, &[], &self.keep));
+        self.post = Some(match seems {
+            None => Street::new(root, &self.board, ranges, cfg, &[], &self.keep),
+            Some(seems) => Street::seen_through(root, &self.board, seems, ranges, cfg, &self.keep),
+        });
         self.expect_habits();
     }
 
@@ -500,7 +529,15 @@ impl Session {
     /// Runs the solve for the current decision. `progress` tells how much of the
     /// available time is used up (0 to 1). Habits are brought in once most of the
     /// time or of the usual work is gone.
-    pub fn run(&mut self, iterations: u32, progress: f32) {
+    pub fn run(&mut self, mut iterations: u32, progress: f32) {
+        if self.looks_behind() && progress < HABITS_AFTER {
+            let before = self.enough(WONDER_AFTER).saturating_sub(self.iterations()).min(iterations);
+            self.improve(before);
+            iterations -= before;
+            if let Some(s) = self.post.as_mut().filter(|s| iterations > 0 && !s.is_exploiting()) {
+                s.wonder();
+            }
+        }
         let before = self.enough(HABITS_AFTER).saturating_sub(self.iterations());
         let (first, rest) = if progress < HABITS_AFTER && before < iterations { (before, iterations - before) } else { (iterations, 0) };
         self.improve(first);
@@ -524,9 +561,19 @@ impl Session {
         }
     }
 
+    /// Whether the player to act wants to know what is best against players whose
+    /// style is known, after the flop.
+    fn looks_behind(&self) -> bool {
+        self.post.as_ref().is_some_and(|s| s.sees_through()) && self.betting.next.is_some_and(|i| self.adapts & (1 << i) != 0)
+    }
+
     fn answer_habits(&mut self) {
         let habits = self.habits();
+        let is_asked = self.looks_behind();
         if let Some(s) = self.post.as_mut() {
+            if s.sees_through() && !is_asked {
+                return;
+            }
             if self.exploit && s.can_exploit() && habits.iter().any(|x| !x.is_none()) {
                 s.exploit(&habits, MODEL_WEIGHT);
             }
@@ -539,7 +586,7 @@ impl Session {
 
     pub fn iterations(&self) -> u32 {
         match (&self.post, &self.book) {
-            (Some(s), _) => s.solver.iterations,
+            (Some(s), _) => s.iterations(),
             (None, Book::Live(l)) => l.solver.iterations,
             _ => u32::MAX,
         }
@@ -564,11 +611,16 @@ impl Session {
         self.rebuilt_at > 0 && self.has_crowd()
     }
 
-    /// Iterations after which `share` of the usual work is done, 1 being all of
-    /// it. Half of the work is due again after something unforeseen.
+    /// Share of the usual work that is due again after something unforeseen. If a
+    /// style is known that is every action, and it has to do for two solvers.
+    fn due_again(&self) -> f32 {
+        if self.post.as_ref().is_some_and(|s| s.sees_through()) { 0.65 } else { 0.5 }
+    }
+
+    /// Iterations after which `share` of the usual work is done, 1 being all of it.
     pub fn enough(&self, share: f32) -> u32 {
         let e = share * self.usual_work();
-        let again = if self.street > 0 { self.rebuilt_at + (e / 2.0).ceil() as u32 } else { 0 };
+        let again = if self.street > 0 { self.rebuilt_at + (e * self.due_again()).ceil() as u32 } else { 0 };
         if self.starts_over() { again } else { again.max(e.ceil() as u32) }
     }
 
@@ -576,7 +628,7 @@ impl Session {
     pub fn done(&self) -> f32 {
         let (e, i) = (self.usual_work(), self.iterations());
         let all = if self.starts_over() { f32::MAX } else { i as f32 / e };
-        if self.street > 0 && self.rebuilt_at > 0 { all.min((i - self.rebuilt_at) as f32 / (e / 2.0)) } else { all }
+        if self.street > 0 && self.rebuilt_at > 0 { all.min((i - self.rebuilt_at) as f32 / (e * self.due_again())) } else { all }
     }
 
     /// Work per iteration in units of `Street::work` (0 when nothing runs).
@@ -1702,13 +1754,6 @@ impl Live {
     }
 }
 
-/// The option most like `a`: same kind of action, closest size.
-fn most_like(a: &Action, menu: &[Action]) -> Option<usize> {
-    let same = |x: &Action| x.kind == a.kind || (x.kind.aggressive() && a.kind.aggressive());
-    let off = |x: &Action| (x.to.max(1) as f32 / a.to.max(1) as f32).ln().abs();
-    (0..menu.len()).filter(|&i| same(&menu[i])).min_by(|&i, &j| off(&menu[i]).total_cmp(&off(&menu[j])))
-}
-
 /// Bends the chart's answer towards what habits make better. A quick solve
 /// without (`before`) and with the habits (`live`) says how much each option
 /// gains or loses; `share` allows for players it left out.
@@ -2473,6 +2518,38 @@ mod tests {
         assert!(station_bluff < usual_bluff - 0.3, "a bluff gains {station_bluff}, otherwise {usual_bluff}");
         let (nit_bluff, folds_too_late) = bet_against(Some(Style::Nit), bluff);
         assert!(folds_too_late < folds - 0.08 && nit_bluff < usual_bluff - 0.1, "{folds_too_late} folds, a bluff gains {nit_bluff}");
+    }
+
+    /// A bot with a style takes everybody for a balanced player. So whoever knows
+    /// it must not take their own knowledge for that of the others, or they would
+    /// expect answers that nobody gives.
+    #[test]
+    fn the_others_do_not_know_what_one_knows_about_them() {
+        let lib = Library::default();
+        let turn = |known: Option<Style>| {
+            let mut s = Session::new(&[10000; 2], 50, 100, 10, limits(), 1);
+            s.limits.enough = [6, 240, 240, 240];
+            s.set_styles(vec![known, None], 0b10);
+            play(&mut s, &lib, &[(Raise, 250), (Call, 250)]);
+            s.deal(&parse_cards("Kh 8d 3c").unwrap());
+            play(&mut s, &lib, &[(Check, 0), (Bet, 250), (Call, 250)]);
+            s.deal(&parse_cards("6s").unwrap());
+            (s.ranges_now(), s.seems)
+        };
+        let apart = |a: &[f32], b: &[f32]| {
+            let (x, y): (f32, f32) = (a.iter().sum(), b.iter().sum());
+            a.iter().zip(b).map(|(a, b)| (a / x - b / y).abs()).sum::<f32>() / 2.0
+        };
+        let (usual, _) = turn(None);
+        for style in [Style::Station, Style::Nit, Style::Maniac] {
+            let (held, seems) = turn(Some(style));
+            for seat in 0..2 {
+                let off = apart(&seems[seat], &usual[seat]);
+                assert!(off < 0.2, "{style:?}: what seat {seat} seems to hold is {off} off");
+            }
+            let off = apart(&held[0], &usual[0]);
+            assert!(off > 0.3, "{style:?}: what they really hold is only {off} away from that");
+        }
     }
 
     /// First to act with two players: what limping and raising are worth with a

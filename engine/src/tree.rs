@@ -572,6 +572,13 @@ impl<'a> Builder<'a> {
     }
 }
 
+/// The option most like `a`: same kind of action, closest size.
+pub fn most_like(a: &Action, menu: &[Action]) -> Option<usize> {
+    let same = |x: &Action| x.kind == a.kind || (x.kind.aggressive() && a.kind.aggressive());
+    let off = |x: &Action| (x.to.max(1) as f32 / a.to.max(1) as f32).ln().abs();
+    (0..menu.len()).filter(|&i| same(&menu[i])).min_by(|&i, &j| off(&menu[i]).total_cmp(&off(&menu[j])))
+}
+
 /// Makes sure the action really taken at the table is a branch. A menu size
 /// that is almost the same is replaced, so the tree never holds near-duplicates.
 fn insert_action(acts: &mut Vec<Action>, taken: Action, bet: i32) {

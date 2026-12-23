@@ -7,7 +7,7 @@ import type { BotStyle, DecisionFacts, OptionFacts } from '@/brain/types';
 import type { Cents } from '@/poker/types';
 import { facesAllIn, hasMoreStreets, isDraw, isPreflop } from './conditions';
 import { addedBy, foldsAreKnown, optionClass } from './facts';
-import { named, say, type Player } from './people';
+import { EAGER, LOOSE, named, PASSIVE, say, TIGHT, type Player } from './people';
 import { average, betWord, doing, isVisible, move, theBet } from './phrases';
 import { foldMaths, isPlausible, playsLike } from './price';
 import type { Spot } from './spot';
@@ -60,13 +60,6 @@ const isBetter = ({ usual, now }: Pair): boolean => now.ev > usual.ev;
 /* ------------------------------------------------------------------ */
 /* Styles                                                              */
 /* ------------------------------------------------------------------ */
-
-/** Who stays in with too many hands, and who with too few. */
-const LOOSE: ReadonlySet<BotStyle> = new Set<BotStyle>(['station', 'maniac', 'lag']);
-const TIGHT: ReadonlySet<BotStyle> = new Set<BotStyle>(['nit', 'tag']);
-/** Who bets when nobody else does, and who waits. */
-export const EAGER: ReadonlySet<BotStyle> = new Set<BotStyle>(['maniac', 'lag']);
-const PASSIVE: ReadonlySet<BotStyle> = new Set<BotStyle>(['station', 'nit']);
 
 const those = (players: readonly Player[], styles: ReadonlySet<BotStyle>): readonly Player[] => players.filter(({ style }) => styles.has(style));
 

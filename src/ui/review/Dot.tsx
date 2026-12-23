@@ -2,11 +2,11 @@ import type { KeyboardEvent } from 'react';
 import type { ReviewedDecision } from '@/coach/types';
 import type { AmountUnits } from '@/poker/format';
 import { GradeGlyph } from '@/ui/kit';
-import { formatAverageWithUnit, gradeWord, STREET_NAMES } from './words';
+import { formatAverageWithUnit, gradeWord, isVisible, STREET_NAMES } from './words';
 
 /** "River: Blunder, costs about 4 bb" */
 export function describe({ facts, verdict }: ReviewedDecision, units: AmountUnits): string {
-  const cost = verdict.loss > 0 ? `, costs about ${formatAverageWithUnit(verdict.loss, units)}` : '';
+  const cost = isVisible(verdict.loss, units) ? `, costs about ${formatAverageWithUnit(verdict.loss, units)}` : '';
   return `${STREET_NAMES[facts.street]}: ${gradeWord(verdict)}${cost}`;
 }
 

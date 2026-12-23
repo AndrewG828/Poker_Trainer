@@ -108,7 +108,7 @@ describe('reviewHand', () => {
   it('opens what these very players would have paid for before anything that was only close', () => {
     // An obvious fold on the river, as long as it is not a maniac who bets.
     const fold = facing({ street: 3, pot: 1800, toCall: 600, had: 0.02, did: 'fold' });
-    const missed = against('maniac', fold, { had: 0.45 });
+    const missed = against('maniac', fold, { had: 0.4 });
     expect(reviewDecision(missed, 'standard')).toMatchObject({ verdict: { free: true, trivial: true }, reads: { headline: 'Call: they bet too often' } });
     expect(reviewOf([CLOSE, missed, SMALL]).focus).toBe(1);
     expect(reviewOf([CLOSE, against('nit', fold, { had: 0.01 }), SMALL]).focus).toBe(0);

@@ -18,6 +18,9 @@ export const formatAverage = (amount: Cents, units: AmountUnits, style?: NumberS
 export const formatAverageWithUnit = (amount: Cents, units: AmountUnits, style?: NumberStyle): string =>
   formatAverage(amount, units, style) + (units.units === 'bb' ? ' bb' : '');
 
+/** Enough for a number: less would be printed as 0. */
+export const isVisible = (amount: Cents, units: AmountUnits): boolean => toTenths(amount, units.bb) > 0;
+
 const CLASS_NAMES: Readonly<Record<RangeClass, string>> = {
   'straight-flush': 'Straight flush',
   quads: 'Four of a kind',

@@ -70,17 +70,19 @@ describe('Scout', () => {
       options.map(([kind, to, freq, ev]) => ({ action: { kind, to }, freq, ev, noise: 1, rangeFreq: freq, response: null }));
     const options = list(['check', 0, 0, 10], ['bet', 400, 0, 0], ['bet', 800, 0, 0], ['bet', 1600, 0, 0]).map((o) => ({ ...o, allIn: false }));
     const raw = { equity: 0.4, options: list(['check', 0, 0.2, 10], ['bet', 600, 0.3, 30], ['bet', 1200, 0.5, 50]) } as unknown as RawFacts;
-    const { options: found, equity } = readFacts({ options, pot: 200 } as unknown as DecisionFacts, raw, [])!;
+    const on = (street: number) => readFacts({ options, pot: 200, street } as unknown as DecisionFacts, raw, [])!;
+    const { options: found, equity } = on(1);
     expect(equity).toBe(0.4);
     // Both sizes count for the one above, which is a little closer.
     expect(found.map((o) => o.freq)).toEqual([0.2, 0, 0.3, 0.5].map((x) => expect.closeTo(x, 6)));
-    // No value is more exact than 1.5% of the pot.
+    // No value is more exact than 1.5% of the pot, and on the river 3%.
     expect(found[0]).toMatchObject({ ev: 10, noise: 3 });
+    expect(on(3).options[0]).toMatchObject({ ev: 10, noise: 6 });
     expect(found[1].ev).toBe(30);
     expect(found[2].ev > 30 && found[2].ev < 50, `${found[2].ev}`).toBe(true);
     expect(found[3]).toMatchObject({ ev: 50, noise: 5 });
     // A call cannot be compared with anything else.
-    const call = { options: [{ action: { kind: 'call', to: 200 } }], pot: 200 } as unknown as DecisionFacts;
+    const call = { options: [{ action: { kind: 'call', to: 200 } }], pot: 200, street: 1 } as unknown as DecisionFacts;
     expect(readFacts(call, raw, [])).toBeNull();
   });
 
