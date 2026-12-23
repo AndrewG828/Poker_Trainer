@@ -2,11 +2,14 @@ import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import type { DecisionFacts, OptionFacts, RangeClass } from '@/brain/types';
 import type { ActionKind } from '@/poker/types';
-import { anyDecision, anyLevel } from './arbitrary';
+import { anyDecision, anyLevel, anyReadDecision } from './arbitrary';
 import { applies, explain, numbersIn, wordings } from './explain';
 import { withSoundCalls } from './facts';
 import { BAD_BEAT, FIXTURES, MISSED_VALUE } from './fixtures';
 import { verdict } from './grade';
+import { READ_CASES } from './readCases';
+import { asTheyPlay } from './reads';
+import { reviewDecision } from './review';
 import { readSpot } from './spot';
 import { TEMPLATES } from './templates';
 import { CASES } from './testCases';
@@ -129,8 +132,7 @@ const quantities = (text: string): readonly Quantity[] =>
   }));
 
 /** The numbers of a text that do not follow from the facts. */
-function unexplained(text: string, facts: DecisionFacts, v: Verdict): readonly string[] {
-  const known = figures(facts, v);
+function unexplained(text: string, facts: DecisionFacts, v: Verdict, known: Figures = figures(facts, v)): readonly string[] {
   const close = (candidates: readonly number[], value: number, step: number): boolean =>
     candidates.some((x) => Math.abs(x - value) <= step / 2 + 1e-6);
   return quantities(text)
@@ -196,6 +198,46 @@ describe('every number in a text follows from the facts', () => {
   });
 });
 
+describe('every number next to players with a style of their own', () => {
+  /** The figures of both, and what each option comes to with either. */
+  function together(facts: DecisionFacts, real: DecisionFacts, v: Verdict): Figures {
+    const [a, b] = [facts, real].map((d) => figures(d, v));
+    return {
+      shares: [...a.shares, ...b.shares],
+      sizes: a.sizes,
+      amounts: [...a.amounts, ...b.amounts, ...[withSoundCalls(facts), real].flatMap(({ options }) => options.map((o) => o.ev))],
+      counts: a.counts,
+    };
+  }
+
+  /** What is said about them compares their numbers with the balanced ones. Everything else must only know the balanced ones. */
+  function strays(facts: DecisionFacts, level: Level): readonly string[] {
+    const { verdict: v, text, reads } = reviewDecision(facts, level);
+    const real = asTheyPlay(facts);
+    const [balanced, about] = v.read ? [text.points, [text.headline, text.body]] : [texts(text), []];
+    const note = reads ? [reads.headline, reads.body] : [];
+    const both = real ? together(facts, real, v) : undefined;
+    return [...balanced.flatMap((line) => unexplained(line, facts, v)), ...[...about, ...note].flatMap((line) => unexplained(line, facts, v, both))];
+  }
+
+  it('follows from the right facts in typical spots', () => {
+    for (const { facts } of READ_CASES) {
+      for (const level of LEVELS) {
+        for (const chosen of [facts.chosen, -1]) expect(strays({ ...facts, chosen }, level)).toEqual([]);
+      }
+    }
+  });
+
+  it('follows from them whatever the numbers are', async () => {
+    await fc.assert(
+      fc.property(anyReadDecision, anyLevel, (facts, level) => {
+        expect(strays(facts, level)).toEqual([]);
+      }),
+      { numRuns: 3000 },
+    );
+  });
+});
+
 /* ------------------------------------------------------------------ */
 /* The right number in the right place                                  */
 /* ------------------------------------------------------------------ */
@@ -213,7 +255,7 @@ describe('a number means what the sentence says', () => {
     [/price (?:asked for|asks for|is)(?: only)? (\d+)%/gi, (f) => [f.toCall / (f.pot + f.toCall)]],
     [/(?<!to )folds?(?: only| just)? (\d+)% of the time/gi, (f) => f.options.flatMap((o) => (o.response ? [o.response.fold] : []))],
     [/wins? (?:about |only )?(\d+)% (?:even )?(?:when called|against the hands that keep going)/gi, (f) => f.options.flatMap((o) => (o.response ? [o.response.equityWhenCalled] : []))],
-    [/solver bets (\d+)%/gi, (f) => [sum(f.options.filter((o) => o.response).map((o) => o.rangeFreq))]],
+    [/balanced play bets (\d+)%/gi, (f) => [sum(f.options.filter((o) => o.response).map((o) => o.rangeFreq))]],
     [/this board changes with (\d+)% of the next cards/gi, (f) => [f.next?.volatility ?? NaN]],
     [/(\d+)% of the time the next card lets a weaker hand get past you/gi, (f) => [f.next?.danger ?? NaN]],
     [/would put you ahead: an? (\d+)% chance/gi, (f) => [f.next?.hit ?? NaN]],

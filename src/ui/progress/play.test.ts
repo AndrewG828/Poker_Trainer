@@ -60,8 +60,8 @@ describe('how well the player plays', () => {
     expect(curveOf(hands(60), 60)).not.toBeNull();
   });
 
-  it('places are in order, few enough, and end with the last one', () => {
-    fc.assert(
+  it('places are in order, few enough, and end with the last one', async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: 1, max: 30_000 }), (length) => {
         const picked = places(length);
         expect(picked.length).toBeLessThanOrEqual(400);

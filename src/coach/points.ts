@@ -3,7 +3,7 @@ import type { RangeClass } from '@/brain/types';
 import { airShare, hasMoreStreets, isWorthThePot } from './conditions';
 import { foldsAreKnown, trust } from './facts';
 import { IN_MIX } from './grade';
-import { average, doing, isVisible, made, rivalName, theBet } from './phrases';
+import { average, doing, isVisible, made, opponent, rivalName, theBet, topShare } from './phrases';
 import { isPlausible } from './price';
 import type { Spot } from './spot';
 import type { Topic } from './templates';
@@ -25,7 +25,7 @@ const PAIRS: ReadonlySet<RangeClass> = new Set<RangeClass>(['overpair', 'top-pai
 const DRAWS: ReadonlySet<RangeClass> = new Set<RangeClass>(['flush-draw', 'straight-draw']);
 
 /** "Kit's", "your opponents'" */
-const their = (s: Spot): string => (s.rival ? `${s.rival.name}'s` : "your opponents'");
+const their = (s: Spot): string => (s.rival ? `${opponent(s)}'s` : "your opponents'");
 
 /** What the rest of the hand does to the win chance, for the end of a sentence. Null where nothing can be said. */
 function rest(s: Spot): string | null {
@@ -103,7 +103,7 @@ function makeup(s: Spot): string | null {
   if (!rival) return null;
   if (s.facts.street === 0) {
     return s.facing && s.facts.spot !== 'open'
-      ? `${rival.name} plays about ${percent(rival.width)} of all hands this way.`
+      ? `${capital(opponent(s))} plays about ${percent(rival.width)} of all hands this way.`
       : null;
   }
   if (rival.classes.length === 0) return null;
@@ -116,7 +116,7 @@ function makeup(s: Spot): string | null {
     { share: draws, name: draws === 1 ? 'a draw' : 'draws' },
     { share: Math.max(0, 1 - strong - pairs - draws), name: 'nothing' },
   ].filter((part) => part.share >= 0.005);
-  return `${their(s)} hands here: ${listed(parts.map((part) => `${percent(part.share)} ${part.name}`))}.`;
+  return `${capital(their(s))} hands here: ${listed(parts.map((part) => `${percent(part.share)} ${part.name}`))}.`;
 }
 
 function blockers(s: Spot): string | null {
@@ -179,7 +179,7 @@ function rank(s: Spot): string | null {
   if (s.facts.street === 0) return null;
   if (Math.abs(s.facts.rank - 0.5) < 0.1) return 'This hand is in the middle of what you can have here.';
   const isUpper = s.facts.rank < 0.5;
-  const part = percent(Math.max(0.01, isUpper ? s.facts.rank : 1 - s.facts.rank));
+  const part = topShare(isUpper ? s.facts.rank : 1 - s.facts.rank);
   return `This hand is in the ${isUpper ? 'top' : 'bottom'} ${part} of what you can have here.`;
 }
 

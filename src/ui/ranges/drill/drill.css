@@ -7,7 +7,7 @@
 .r-screen:has(.r-drill) { --under: calc(var(--tabbar-space) - 14px); --told: 157px; --above: calc(var(--header-space) + 6px); }
 .r-drill {
   display: grid; grid-template: "tools" auto "scene" minmax(150px, 1fr) "told" minmax(var(--told), auto) "dock" auto / minmax(0, 1fr); gap: 8px;
-  height: calc(100dvh - var(--above) - var(--under));
+  height: calc(var(--app-h) - var(--above) - var(--under));
 }
 .r-drill > .k-empty { align-self: start; } /* the space for the table would pull its lines apart */
 .r-drill > .r-tools { grid-area: tools; align-self: start; flex-wrap: nowrap; align-items: center; justify-content: space-between; }
@@ -117,7 +117,7 @@
 }
 @media (min-width: 1000px) {
   .r-drill {
-    column-gap: 40px; height: clamp(500px, 100dvh - var(--above) - var(--under), 620px);
+    column-gap: 40px; height: clamp(500px, var(--app-h) - var(--above) - var(--under), 620px);
     grid-template: "tools tools" auto "scene told" minmax(auto, 1fr) "dock told" auto / minmax(0, 1fr) 352px;
   }
   .r-question { align-self: start; padding-top: 12px; }
@@ -131,6 +131,6 @@
 /* A phone on its side. */
 @media (min-width: 760px) and (max-height: 500px) {
   .r-screen:has(.r-drill) { --under: 12px; --above: var(--header-space); }
-  .r-drill { gap: 10px 24px; grid-template: "scene tools" auto "scene told" minmax(auto, 1fr) "scene dock" auto / minmax(0, 1fr) 372px; height: calc(100dvh - var(--above) - var(--under)); }
+  .r-drill { gap: 10px 24px; grid-template: "scene tools" auto "scene told" minmax(auto, 1fr) "scene dock" auto / minmax(0, 1fr) 372px; height: calc(var(--app-h) - var(--above) - var(--under)); }
   .r-drill > .r-tools { justify-self: stretch; flex-direction: row; margin: 0; }
 }

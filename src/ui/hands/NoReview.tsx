@@ -43,7 +43,7 @@ export function NoReview({ record }: { readonly record: HandRecord }) {
         </Button>
       }
     >
-      The coach has not looked at this hand. It takes a few seconds.
+      The coach has not looked at this hand yet. It takes a moment.
     </Note>
   );
 }

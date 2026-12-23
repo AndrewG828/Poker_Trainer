@@ -30,15 +30,16 @@ import {
   foldsGot,
   foldsNeeded,
   hadText,
-  losesValue,
   isVisible,
   lead,
+  losesValue,
   made,
   move,
+  opponent,
   priceSentence,
-  rivalName,
   stakes,
   theBet,
+  topShare,
   winsWhenCalled,
 } from '../phrases';
 import { isPlausible } from '../price';
@@ -98,7 +99,7 @@ function bluffCatch(s: Spot, play: 'call' | 'fold'): readonly string[] {
   const praise = `Good ${play}`;
   const isEven = percent(s.had) === percent(s.need);
   const conclusion = isEven ? 'right on the line' : `so it is a ${play}, just`;
-  const share = `about ${percent(s.had)} of the hands ${rivalName(s)} ${move(s)} here`;
+  const share = `about ${percent(s.had)} of the hands ${opponent(s)} ${move(s)} here`;
   return [
     lead(s, praise, `you only beat bluffs. You needed ${percent(s.need)}, and ${share} are ${bluffs(s)}, ${conclusion}.`),
     lead(s, praise, `this hand wins only against a bluff. It beats ${share}, with ${percent(s.need)} needed, ${conclusion}.`),
@@ -119,7 +120,7 @@ export const FACING: readonly Template[] = [
       (s.bet?.response?.equityWhenFolded ?? 0) >= 0.55,
     headline: () => 'Medium hand: just call',
     body: (s) => {
-      const weaker = s.rival && airShare(s.rival) >= 0.05 ? `${s.rival.name}'s bluffs` : 'the weaker hands';
+      const weaker = s.rival && airShare(s.rival) >= 0.05 ? `${opponent(s)}'s bluffs` : 'the weaker hands';
       return [
         `Raising folds the hands you beat and keeps the ones that beat you: you win ${winsWhenCalled(s)} when called. A call keeps ${weaker} in.`,
         `After a raise only good hands stay, and you win ${winsWhenCalled(s)} against them. A call keeps ${weaker} in too.${stakes(s)}`,
@@ -176,7 +177,7 @@ export const FACING: readonly Template[] = [
           : 'worse hands still call';
       return s.mode === 'correct'
         ? [
-            `Raise with ${made(s)}: ${reason}, and you win ${wins} when ${s.solo ? rivalName(s) : 'someone'} plays on.${stakes(s)}`,
+            `Raise with ${made(s)}: ${reason}, and you win ${wins} when ${s.solo ? opponent(s) : 'someone'} plays on.${stakes(s)}`,
             `You win ${wins} even against the hands that play on after a raise. Get the money in while they still like what they have.`,
           ]
         : [
@@ -259,8 +260,8 @@ export const FACING: readonly Template[] = [
     when: (s) => beatsOnlyBluffs(s) && s.had > s.need + CLEAR,
     headline: (s) => (s.level === 'beginner' ? 'Enough bluffs: call' : 'Bluff-catcher: call'),
     body: (s) => [
-      lead(s, 'Good call', `you only beat bluffs, but that is about ${percent(s.had)} of the hands ${rivalName(s)} ${move(s)} here, and you needed ${percent(s.need)}.${stakes(s)}`),
-      lead(s, 'Good call', `about ${percent(s.had)} of ${rivalName(s)}'s ${move(s)} here are ${bluffs(s)}, and ${percent(s.need)} is enough to call.${stakes(s)}`),
+      lead(s, 'Good call', `you only beat bluffs, but that is about ${percent(s.had)} of the hands ${opponent(s)} ${move(s)} here, and you needed ${percent(s.need)}.${stakes(s)}`),
+      lead(s, 'Good call', `about ${percent(s.had)} of ${opponent(s)}'s ${move(s)} here are ${bluffs(s)}, and ${percent(s.need)} is enough to call.${stakes(s)}`),
     ],
     terms: ['bluff-catcher', 'pot-odds'],
     topics: ['price', 'makeup'],
@@ -278,12 +279,12 @@ export const FACING: readonly Template[] = [
       if (beatsNothing(s)) {
         return beatsEveryBluff(s)
           ? [
-              lead(s, 'Good fold', `you only beat bluffs, and ${rivalName(s)} almost never has one here. You needed ${need}.`),
-              lead(s, 'Good fold', `${rivalName(s)}'s ${move(s)} here are almost never bluffs, and a bluff is all you beat.${stakes(s)}`),
+              lead(s, 'Good fold', `you only beat bluffs, and ${opponent(s)} almost never has one here. You needed ${need}.`),
+              lead(s, 'Good fold', `${opponent(s)}'s ${move(s)} here are almost never bluffs, and a bluff is all you beat.${stakes(s)}`),
             ]
           : [
-              lead(s, 'Good fold', `almost none of the hands ${rivalName(s)} ${move(s)} here is worse than yours, and you needed ${need}.${stakes(s)}`),
-              lead(s, 'Good fold', `even the bluffs among the hands ${rivalName(s)} ${move(s)} here mostly beat this one. You needed ${need} and had next to nothing.`),
+              lead(s, 'Good fold', `almost none of the hands ${opponent(s)} ${move(s)} here is worse than yours, and you needed ${need}.${stakes(s)}`),
+              lead(s, 'Good fold', `even the bluffs among the hands ${opponent(s)} ${move(s)} here mostly beat this one. You needed ${need} and had next to nothing.`),
             ];
       }
       const combos = s.rival?.combos ?? 0;
@@ -294,9 +295,9 @@ export const FACING: readonly Template[] = [
       const better = s.level === 'beginner' ? 'better hands' : 'value hands';
       return [
         isCountable
-          ? lead(s, 'Good fold', `${rivalName(s)} gets here with about ${strong} ${better} and ${weak} bluffs. That is ${had} bluffs when you needed ${need}.`)
-          : lead(s, 'Good fold', `only about ${had} of ${rivalName(s)}'s ${move(s)} here are ${bluffs(s)}, and you needed ${need}.${stakes(s)}`),
-        lead(s, 'Good fold', `you only beat bluffs, and that is just ${had} of the hands ${rivalName(s)} ${move(s)} here. The price asks for ${need}.`),
+          ? lead(s, 'Good fold', `${opponent(s)} gets here with about ${strong} ${better} and ${weak} bluffs. That is ${had} bluffs when you needed ${need}.`)
+          : lead(s, 'Good fold', `only about ${had} of ${opponent(s)}'s ${move(s)} here are ${bluffs(s)}, and you needed ${need}.${stakes(s)}`),
+        lead(s, 'Good fold', `you only beat bluffs, and that is just ${had} of the hands ${opponent(s)} ${move(s)} here. The price asks for ${need}.`),
       ];
     },
     terms: ['bluff-catcher', 'pot-odds'],
@@ -422,8 +423,8 @@ export const FACING: readonly Template[] = [
       const beaten = percent(outkicked(s)?.beaten ?? 0);
       const [kicker, mine] = s.level === 'beginner' ? ['second card', 'your other card'] : ['kicker', 'the kicker'];
       return [
-        lead(s, 'Good fold', `${rivalName(s)}'s top pairs mostly have the better ${kicker}, and you beat only ${beaten} of them. ${pull}`),
-        lead(s, 'Good fold', `top pair is good, but ${mine} is not, so you beat only ${beaten} of ${rivalName(s)}'s top pairs. ${pull}`),
+        lead(s, 'Good fold', `${opponent(s)}'s top pairs mostly have the better ${kicker}, and you beat only ${beaten} of them. ${pull}`),
+        lead(s, 'Good fold', `top pair is good, but ${mine} is not, so you beat only ${beaten} of ${opponent(s)}'s top pairs. ${pull}`),
       ];
     },
     terms: ['reverse-implied-odds', 'realised-equity'],
@@ -592,7 +593,7 @@ export const FACING: readonly Template[] = [
     headline: () => 'Too strong to fold',
     body: (s) => {
       const keep = percent(minimumDefence(s.facts.betFaced));
-      const top = percent(s.facts.rank);
+      const top = topShare(s.facts.rank);
       return byLevel(s, {
         standard: [
           `Against ${theirBet(s)} you have to keep about ${keep} of your hands, or any bluff pays. This one is in your top ${top}.${stakes(s)}`,

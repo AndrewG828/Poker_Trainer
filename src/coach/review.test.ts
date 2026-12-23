@@ -4,8 +4,10 @@ import { explain } from './explain';
 import { BAD_BEAT, fixture, FIXTURES, MISSED_VALUE } from './fixtures';
 import { verdict } from './grade';
 import { priceBar } from './price';
+import { against, READ_CASES } from './readCases';
+import { readNote } from './readNote';
 import { reviewDecision, reviewHand } from './review';
-import { CASES } from './testCases';
+import { CASES, facing } from './testCases';
 import type { HandReview, Level } from './types';
 
 const LEVELS: readonly Level[] = ['beginner', 'standard', 'expert'];
@@ -29,8 +31,18 @@ describe('reviewDecision', () => {
     for (const { facts } of FIXTURES) {
       for (const level of LEVELS) {
         const v = verdict(facts, level);
-        expect(reviewDecision(facts, level)).toEqual({ facts, verdict: v, text: explain(facts, v, level), price: priceBar(facts) });
+        expect(reviewDecision(facts, level)).toEqual({ facts, verdict: v, text: explain(facts, v, level), price: priceBar(facts), reads: null });
       }
+    }
+  });
+
+  it('adds what is said about the players who are really there, and leaves the price that of balanced play', () => {
+    for (const { facts, note } of READ_CASES) {
+      const v = verdict(facts, 'standard');
+      const { reads, price } = reviewDecision(facts, 'standard');
+      expect(reads).toEqual(readNote(facts, v, 'standard'));
+      expect(reads === null).toBe(note === null);
+      expect(price).toEqual(priceBar({ ...facts, reads: null }));
     }
   });
 });
@@ -38,11 +50,11 @@ describe('reviewDecision', () => {
 describe('texts in money', () => {
   const AMOUNT = /\$\d+(?:,\d{3})*(?:\.\d\d)?|\d+(?:,\d{3})*(?:\.\d)?\u00a0bb/g;
   const textOf = ({ decisions, outcome }: HandReview): string =>
-    [...decisions.flatMap(({ text }) => [text.headline, text.body, ...text.points]), outcome.label, outcome.text].join('\n');
+    [...decisions.flatMap(({ text, reads }) => [text.headline, text.body, ...text.points, reads?.headline, reads?.body]), outcome.label, outcome.text].join('\n');
   const amounts = (text: string): number[] => [...text.matchAll(AMOUNT)].map(([found]) => Number(found.replace(/[^\d.]/g, '')));
 
   it('say the same as in big blinds, with every amount in the other unit', () => {
-    const everything = [...FIXTURES.map((f) => f.facts), ...CASES.map((c) => c.facts)].map((d) => ({ hand: MISSED_VALUE.hand, facts: { ...MISSED_VALUE.facts, decisions: [d] } }));
+    const everything = [...FIXTURES, ...CASES, ...READ_CASES].map(({ facts }) => facts).map((d) => ({ hand: MISSED_VALUE.hand, facts: { ...MISSED_VALUE.facts, decisions: [d] } }));
     let checked = 0;
     for (const { hand, facts } of [...everything, MISSED_VALUE, BAD_BEAT]) {
       const bb = facts.decisions[0].bb / 100;
@@ -91,6 +103,23 @@ describe('reviewHand', () => {
     expect(reviewDecision(CLOSE, 'standard').verdict).toMatchObject({ free: true, trivial: false });
     expect(reviewOf([OBVIOUS, fixture('overpair-call'), CLOSE]).focus).toBe(2);
     expect(reviewOf([OBVIOUS, CLOSE, SMALL]).focus).toBe(1);
+  });
+
+  it('opens what these very players would have paid for before anything that was only close', () => {
+    // An obvious fold on the river, as long as it is not a maniac who bets.
+    const fold = facing({ street: 3, pot: 1800, toCall: 600, had: 0.02, did: 'fold' });
+    const missed = against('maniac', fold, { had: 0.45 });
+    expect(reviewDecision(missed, 'standard')).toMatchObject({ verdict: { free: true, trivial: true }, reads: { headline: 'Call: they bet too often' } });
+    expect(reviewOf([CLOSE, missed, SMALL]).focus).toBe(1);
+    expect(reviewOf([CLOSE, against('nit', fold, { had: 0.01 }), SMALL]).focus).toBe(0);
+  });
+
+  it('opens a good read before a close decision, but never before an error', () => {
+    const read = against('nit', facing({ street: 3, pot: 1800, toCall: 600, had: 0.38, did: 'fold' }), { had: 0.14 });
+    expect(reviewDecision(read, 'standard').verdict.read).toBe(true);
+    expect(reviewOf([CLOSE, read, SMALL]).focus).toBe(1);
+    expect(reviewOf([read, MISTAKE]).focus).toBe(1);
+    expect(reviewOf([read]).lossBb).toBe(0);
   });
 
   it('opens nothing when everything was obvious or nothing happened', () => {

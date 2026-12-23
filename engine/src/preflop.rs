@@ -41,6 +41,13 @@ pub struct PreflopSizes {
     /// The same if that raise was all-in or a call puts the player all-in. There
     /// is no raising any more then, so whoever may not call has to fold aces.
     pub all_in_callers: [usize; 5],
+    /// Seats (as bits) that may call again if they have called before, however
+    /// many have done so since the last raise. Charts do without, their trees
+    /// are large enough.
+    pub stay: u8,
+    /// A raise that somebody asks for takes the place of one from the menu if
+    /// the two differ by less than this factor.
+    pub alike: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -89,6 +96,8 @@ impl Default for PreflopSizes {
             limp: Limp::SmallBlind,
             max_callers: [7, 3, 1, 0, 0],
             all_in_callers: [7; 5],
+            stay: 0,
+            alike: 1.25,
         }
     }
 }
@@ -160,6 +169,19 @@ impl Place {
 
 /// Kinds of pots whose value was measured separately.
 pub const POTS: usize = 14;
+
+/// Least share of a pot that goes on after the flop for a hand that wins
+/// `equity` of it at showdown. Realisation terms are measured for hands that
+/// balanced play brings to the flop. For others, against narrow ranges or with
+/// more than two players, they can take away nearly everything. On solved flops
+/// at least six out of seven of the hands that fell below this got more. A higher
+/// share would be too much for weak offsuit aces, which really get only half of
+/// their equity out of position. And whoever never folds again loses no more than
+/// what is behind (`ratio` pots).
+pub fn least_share(equity: f32, in_position: bool, ratio: f32) -> f32 {
+    let part = if in_position { 0.75 } else { 0.5 };
+    (part * equity).max(equity - (1.0 - equity) * ratio)
+}
 
 /// Which kind of pot two players are in: who sits where, who raised last and how
 /// often. `by_ip`: the last raise came from the player in position.
@@ -334,8 +356,13 @@ struct Leaf {
     /// Per live player: row in the realisation tables, sets and their weights.
     row: [u8; MAX_PLAYERS],
     blend: [[(u8, f32); 2]; MAX_PLAYERS],
-    /// The hand goes on after the flop.
-    plays_on: bool,
+    /// Who can still bet after the flop, as bits, and what is behind, in pots.
+    /// Nobody if fewer than two have chips left.
+    playing: u8,
+    ratio: f32,
+    /// What everybody wins on top of their share because they know how the others
+    /// play, in pots. Empty if nobody does.
+    edge: Vec<V>,
 }
 
 /// A preflop situation to solve from. Seats are in postflop order: small blind,
@@ -395,8 +422,12 @@ pub struct PreflopSolver {
     leaves: Vec<Leaf>,
     regret: Vec<f32>,
     strat: Vec<f32>,
-    /// Per leaf and player: average realised share, used to make shares sum to 1.
+    /// Per leaf: what everybody's share is corrected by to make them sum to 1, and
+    /// in which pass that was worked out.
     norm: Vec<f32>,
+    norm_at: Vec<u32>,
+    /// Those stay as they are (see `settle_shares`).
+    is_settled: bool,
     pub ranges: Vec<[f32; N]>,
     pub iterations: u32,
     /// Habits of modelled players, per table (see `solver::Model`): how likely
@@ -410,6 +441,9 @@ pub struct PreflopSolver {
     live: u8,
     real: Realization,
     big_blind: i32,
+    /// No hand gets less than its `least_share` of a pot. Off for charts, which
+    /// were solved without.
+    pub floors: bool,
 }
 
 type V = [f32; N];
@@ -446,7 +480,7 @@ pub fn menu(b: &Betting, line: Line, sizes: &PreflopSizes, i: usize, chip: i32) 
             _ => {
                 let all_in = b.call_to(i) >= b.max_to(i) || line.raiser.is_some_and(|x| b.behind(x as usize) == 0);
                 let most = if all_in { sizes.all_in_callers } else { sizes.max_callers };
-                (line.callers as usize) < most[r.min(4)] || line.raised & (1 << i) != 0
+                (line.callers as usize) < most[r.min(4)] || (line.raised | b.ever & sizes.stay) & (1 << i) != 0
             }
         };
         if may_call {
@@ -524,11 +558,12 @@ impl<'a> B<'a> {
         let playing: Vec<usize> = (0..n).filter(|&i| b.is_live(i) && b.behind(i) > 0).collect();
         let mut row = [0u8; MAX_PLAYERS];
         let mut blend = [[(0u8, 0.0f32); 2]; MAX_PLAYERS];
-        let plays_on = playing.len() > 1;
-        if plays_on {
+        let (mut bits, mut ratio) = (0u8, 0f32);
+        if playing.len() > 1 {
             let mut deep: Vec<i32> = playing.iter().map(|&i| b.behind(i)).collect();
             deep.sort_unstable();
             let spr = deep[deep.len() - 2] as f32 / pot.max(1) as f32;
+            (bits, ratio) = (playing.iter().fold(0, |m, &i| m | 1 << i), spr);
             // Everybody is seen against whoever raised last, and that player
             // against the opponent who acts last. Limped pots have no raiser.
             let last = *playing.last().unwrap();
@@ -541,7 +576,7 @@ impl<'a> B<'a> {
                 blend[i] = self.s.real.blend(self.heads_up, kind, spr);
             }
         }
-        self.s.leaves.push(Leaf { live, pot: pot as f32, put: p, layers, row, blend, plays_on });
+        self.s.leaves.push(Leaf { live, pot: pot as f32, put: p, layers, row, blend, playing: bits, ratio, edge: vec![] });
         self.s.leaves.len() as u32 - 1
     }
 
@@ -559,10 +594,11 @@ impl<'a> B<'a> {
         let mut acts = menu(&b, line, self.sizes, i, self.chip);
         if let Some(Some(&t)) = path.map(|p| p.first()) {
             if !acts.contains(&t) {
-                // Replace the closest raise so the menu does not grow.
-                let near = acts.iter().position(|a| a.kind == t.kind && t.kind == Kind::Raise && {
+                // Replace the closest raise so the menu does not grow. An all-in
+                // stays: a raise just below it can still be raised.
+                let near = acts.iter().position(|a| a.kind == t.kind && t.kind == Kind::Raise && a.to != b.max_to(i) && {
                     let q = a.to as f32 / t.to as f32;
-                    q > 0.8 && q < 1.25
+                    q * self.sizes.alike > 1.0 && q < self.sizes.alike
                 });
                 match near {
                     Some(k) => acts[k] = t,
@@ -638,6 +674,8 @@ impl PreflopSolver {
             regret: vec![],
             strat: vec![],
             norm: vec![],
+            norm_at: vec![],
+            is_settled: false,
             ranges: spot.ranges.clone(),
             iterations: 0,
             models: vec![],
@@ -646,6 +684,7 @@ impl PreflopSolver {
             live: (0..n).filter(|&i| spot.betting.is_live(i)).fold(0, |m, i| m | 1 << i),
             real: real.clone(),
             big_blind: spot.betting.big_blind,
+            floors: false,
         };
         let mut b = B { sizes, chip: spot.chip, dead: &spot.dead, places: &spot.places, heads_up: spot.heads_up, s, max_nodes };
         b.push(1);
@@ -654,6 +693,7 @@ impl PreflopSolver {
         s.strat = vec![0.0; s.regret.len()];
         s.models = vec![None; s.tables.len()];
         s.norm = vec![f32::NAN; s.leaves.len()];
+        s.norm_at = vec![0; s.leaves.len()];
         s
     }
 
@@ -878,7 +918,9 @@ impl PreflopSolver {
         out
     }
 
-    fn share_of(&self, l: &Leaf, eligible: u8, me: usize, reach: &[V; MAX_PLAYERS], tot: &[V; MAX_PLAYERS]) -> V {
+    /// What a pot between some players at a leaf holds for `me`: the share that
+    /// equity and realisation terms come to, and the least it can be.
+    fn share_of(&self, l: &Leaf, eligible: u8, me: usize, reach: &[V; MAX_PLAYERS], tot: &[V; MAX_PLAYERS]) -> (V, V) {
         let mut share = [0f32; N];
         let opp: Vec<usize> = (0..self.n).filter(|&j| j != me && eligible & (1 << j) != 0).collect();
         match opp.len() {
@@ -894,13 +936,23 @@ impl PreflopSolver {
                 multiway_share(&r, &mut share);
             }
         }
+        let mut least = [0f32; N];
+        if self.floors && l.playing & (1 << me) != 0 {
+            least = share.map(|e| least_share(e, l.row[me] & 1 == 1, l.ratio));
+        }
         for &(k, w) in l.blend[me].iter().filter(|x| x.1 > 0.0) {
             let d = &self.real.sets[k as usize].delta[l.row[me] as usize];
             for h in 0..N {
                 share[h] += w * d[h];
             }
         }
-        share
+        (share, least)
+    }
+
+    /// Correction to the share of `me` if everybody's shares are off by `shift`.
+    /// Whoever is all-in while others play on gets what the equity says.
+    fn shift_for(&self, l: &Leaf, me: usize, shift: f32) -> f32 {
+        if self.floors && l.playing != 0 && l.playing & (1 << me) == 0 { 0.0 } else { shift }
     }
 
     fn leaf_value(&mut self, li: usize, me: usize, reach: &[V; MAX_PLAYERS], tot: &[V; MAX_PLAYERS]) -> V {
@@ -915,21 +967,28 @@ impl PreflopSolver {
         let players = l.live.count_ones() as usize;
         // Shares of everybody must add up to the pot. Realisation terms and the
         // multiway model only do so approximately, so correct by the average.
-        // The correction drifts slowly: refresh it now and then.
-        if (players > 2 || l.plays_on) && (self.norm[li].is_nan() || (self.iterations as usize + li) % 6 == 0) {
-            self.norm[li] = self.excess(li, me, reach, tot) / players as f32;
+        // The correction drifts slowly: refresh it now and then. In quick solves the
+        // first player to come here does that for all.
+        let is_fresh = self.is_settled || self.floors && self.norm_at[li] == self.iterations;
+        let due = self.norm[li].is_nan() || (self.iterations as usize + li) % 6 == 0 && !is_fresh;
+        if (players > 2 || l.playing != 0) && due {
+            self.norm[li] = self.correction(li, me, reach, tot);
+            self.norm_at[li] = self.iterations;
         }
         let l = &self.leaves[li];
-        let shift = if self.norm[li].is_nan() { 0.0 } else { self.norm[li] };
+        let shift = self.shift_for(l, me, if self.norm[li].is_nan() { 0.0 } else { self.norm[li] });
         let mut won = [0f32; N];
         for layer in &l.layers {
             if layer.eligible & (1 << me) == 0 {
                 continue;
             }
-            let s = self.share_of(l, layer.eligible, me, reach, tot);
+            let (s, least) = self.share_of(l, layer.eligible, me, reach, tot);
             let sh = if layer.eligible.count_ones() > 1 { shift } else { 0.0 };
             for h in 0..N {
-                won[h] += layer.amount * (s[h] + sh).max(0.0);
+                won[h] += layer.amount * (s[h] + sh).max(least[h]);
+            }
+            if let Some(edge) = l.edge.get(me).filter(|_| layer.eligible.count_ones() > 1) {
+                won.iter_mut().zip(edge).for_each(|(x, e)| *x += layer.amount * e);
             }
         }
         for h in 0..N {
@@ -960,8 +1019,50 @@ impl PreflopSolver {
         Some((id, reach))
     }
 
-    /// How far the players' average shares at a leaf fall short of the whole pot.
-    fn excess(&self, li: usize, me: usize, reach: &[V; MAX_PLAYERS], tot: &[V; MAX_PLAYERS]) -> f32 {
+    /// Corrects the shares at a leaf for these ranges, for good. Somebody who
+    /// answers habits changes what they raise with. What a hand wins must not
+    /// depend on that: with aces alone in the range, whose share is far above
+    /// their equity, the correction would take it from every other hand.
+    ///
+    /// `edge` says what a player wins on top from another one after the flop, in
+    /// pots, by the chance to win that a hand has against them and by what is
+    /// behind.
+    pub fn settle_shares(&mut self, id: usize, ranges: &[V], edge: impl Fn(usize, usize, f32, f32) -> f32) {
+        self.is_settled = true;
+        if self.nodes[id].kind != PKind::Leaf {
+            return;
+        }
+        let (mut reach, mut tot) = ([[0f32; N]; MAX_PLAYERS], [[0f32; N]; MAX_PLAYERS]);
+        for (p, range) in ranges.iter().enumerate() {
+            reach[p] = *range;
+            mat_vec(&tables().deal_cols, range, &mut tot[p]);
+        }
+        let li = self.nodes[id].data as usize;
+        let l = &self.leaves[li];
+        let players = l.live.count_ones();
+        if players == 2 && l.playing == 0 {
+            return;
+        }
+        let norm = self.correction(li, 0, &reach, &tot);
+        let mut all = vec![[0f32; N]; self.n];
+        let playing = |p: &usize| l.playing & (1 << p) != 0;
+        for me in (0..self.n).filter(playing) {
+            for other in (0..self.n).filter(playing).filter(|&x| x != me) {
+                let mut wins = [0f32; N];
+                mat_vec(&tables().deal_eq_cols, &reach[other], &mut wins);
+                for h in (0..N).filter(|&h| tot[other][h] > 1e-12) {
+                    all[me][h] += edge(me, other, wins[h] / tot[other][h], l.ratio) / (players - 1) as f32;
+                }
+            }
+        }
+        let has_edge = all.iter().flatten().any(|&x| x != 0.0);
+        self.norm[li] = norm;
+        self.leaves[li].edge = if has_edge { all } else { vec![] };
+    }
+
+    /// What has to be added to everybody's share of a leaf so that the average
+    /// shares make up the whole pot.
+    fn correction(&self, li: usize, me: usize, reach: &[V; MAX_PLAYERS], tot: &[V; MAX_PLAYERS]) -> f32 {
         let l = &self.leaves[li];
         // `tot[me]` is not kept up to date while the walk passes through my own
         // decisions, because my own values never need it. Here it matters.
@@ -969,21 +1070,42 @@ impl PreflopSolver {
         mat_vec(&tables().deal_cols, &reach[me], &mut tot[me]);
         let c = &tables().combos;
         let players = l.live.count_ones() as f32;
-        let mut sum = 0f32;
-        for p in (0..self.n).filter(|&p| l.live & (1 << p) != 0) {
-            let s = self.share_of(l, l.live, p, reach, &tot);
-            let (mut num, mut den) = (0f32, 0f32);
-            for h in 0..N {
-                let mut w = reach[p][h] * c[h];
-                for j in (0..self.n).filter(|&j| j != p && l.live & (1 << j) != 0) {
-                    w *= tot[j][h];
+        let parts: Vec<(usize, V, V, V)> = (0..self.n)
+            .filter(|&p| l.live & (1 << p) != 0)
+            .map(|p| {
+                let (s, least) = self.share_of(l, l.live, p, reach, &tot);
+                let mut w = [0f32; N];
+                for h in 0..N {
+                    w[h] = reach[p][h] * c[h];
+                    for j in (0..self.n).filter(|&j| j != p && l.live & (1 << j) != 0) {
+                        w[h] *= tot[j][h];
+                    }
                 }
-                num += w * s[h];
-                den += w;
+                (p, s, least, w)
+            })
+            .collect();
+        let mut shift = 0f32;
+        // One step is exact unless some hands get their least share.
+        for _ in 0..if self.floors { 6 } else { 1 } {
+            let (mut sum, mut follow) = (0f32, 0f32);
+            for (p, s, least, w) in &parts {
+                let sh = self.shift_for(l, *p, shift);
+                let (mut num, mut den, mut free) = (0f32, 0f32, 0f32);
+                for h in 0..N {
+                    let is_least = self.floors && s[h] + sh < least[h];
+                    num += w[h] * if is_least { least[h] } else { s[h] + sh };
+                    den += w[h];
+                    free += if is_least { 0.0 } else { w[h] };
+                }
+                sum += if den > 1e-15 { num / den } else { 1.0 / players };
+                follow += if den > 1e-15 { free / den } else { 1.0 };
             }
-            sum += if den > 1e-15 { num / den } else { 1.0 / players };
+            if follow < 0.05 {
+                break;
+            }
+            shift += (1.0 - sum) / follow;
         }
-        1.0 - sum
+        shift
     }
 
     /// Average strategy at a decision: one row per action.
@@ -995,6 +1117,11 @@ impl PreflopSolver {
     /// with everybody following the average strategy. Read them with `values`.
     pub fn compute_values(&mut self) {
         self.values = vec![0.0; self.regret.len()];
+        if self.floors && !self.is_settled {
+            // The last passes may have been far from the average strategies on
+            // lines that hardly anybody takes.
+            self.norm.fill(f32::NAN);
+        }
         let tb = tables();
         let mut reach = [[0f32; N]; MAX_PLAYERS];
         let mut tot = [[0f32; N]; MAX_PLAYERS];
@@ -1171,39 +1298,157 @@ mod tests {
         }
     }
 
-    /// Everything a player wins somebody else loses.
-    #[test]
-    fn chips_are_conserved_with_realization_and_three_players() {
+    /// Terms that go up and down from hand to hand, by up to `most`.
+    fn uneven_terms(most: f32) -> Realization {
         let mut set = RealSet::zero(100.0, false);
         set.spr = [20.0; POTS];
         for t in 0..2 * POTS {
             for h in 0..N {
-                set.delta[t][h] = ((h * 7 + t * 13) % 23) as f32 / 100.0 - 0.11;
+                set.delta[t][h] = (((h * 7 + t * 13) % 23) as f32 / 11.0 - 1.0) * most;
             }
         }
-        let real = Realization { sets: vec![set] };
-        let spot = Spot::new_hand(&[20000, 20000, 20000], 100, 200, 1);
-        let mut s = PreflopSolver::new(&spot, &PreflopSizes::default(), &real, &[], usize::MAX);
-        s.run(90);
-        s.values = vec![0.0; s.regret.len()];
-        let tb = tables();
-        let mut reach = [[0f32; N]; MAX_PLAYERS];
-        let mut tot = [[0f32; N]; MAX_PLAYERS];
-        for p in 0..3 {
-            reach[p] = s.ranges[p];
-            mat_vec(&tb.deal_cols, &reach[p], &mut tot[p]);
-        }
-        let mut sum = 0f32;
-        for me in 0..3 {
-            let v = s.walk(0, me, &mut reach, &mut tot, Mode::Values);
-            let p = s.others(me, &tot, 1.0);
-            let (mut num, mut den) = (0f32, 0f32);
-            for h in 0..N {
-                num += tb.combos[h] * v[h];
-                den += tb.combos[h] * p[h];
+        Realization { sets: vec![set] }
+    }
+
+    /// Everything a player wins somebody else loses.
+    #[test]
+    fn chips_are_conserved_with_realization_and_three_players() {
+        // Terms this large take away all that some hands have. Then it is their
+        // least share that others have to pay for.
+        for (floors, most) in [(false, 0.11), (true, 0.11), (true, 0.4)] {
+            let spot = Spot::new_hand(&[20000, 20000, 20000], 100, 200, 1);
+            let mut s = PreflopSolver::new(&spot, &PreflopSizes::default(), &uneven_terms(most), &[], usize::MAX);
+            s.floors = floors;
+            s.run(90);
+            s.values = vec![0.0; s.regret.len()];
+            let tb = tables();
+            let mut reach = [[0f32; N]; MAX_PLAYERS];
+            let mut tot = [[0f32; N]; MAX_PLAYERS];
+            for p in 0..3 {
+                reach[p] = s.ranges[p];
+                mat_vec(&tb.deal_cols, &reach[p], &mut tot[p]);
             }
-            sum += num / den;
+            let mut sum = 0f32;
+            for me in 0..3 {
+                let v = s.walk(0, me, &mut reach, &mut tot, Mode::Values);
+                let p = s.others(me, &tot, 1.0);
+                let (mut num, mut den) = (0f32, 0f32);
+                for h in 0..N {
+                    num += tb.combos[h] * v[h];
+                    den += tb.combos[h] * p[h];
+                }
+                sum += num / den;
+            }
+            assert!(sum.abs() < 6.0, "players win {sum} chips in total (big blind 200), terms up to {most}, floors: {floors}");
         }
-        assert!(sum.abs() < 6.0, "players win {sum} chips in total (big blind 200)");
+    }
+
+    /// However badly the terms of a hand and of the others go together, the hand
+    /// is worth a good part of its equity after a call that ends the betting.
+    #[test]
+    fn a_flop_is_worth_its_least_share() {
+        let mut real = uneven_terms(0.0);
+        // What all hands gain in some seats has to be taken from everybody.
+        real.sets[0].delta.iter_mut().for_each(|d| d.iter_mut().enumerate().for_each(|(h, x)| *x = if h < 40 { 0.5 } else { -0.05 }));
+        let mut spot = Spot::new_hand(&[20000, 20000, 20000], 100, 200, 1);
+        for (seat, to) in [(2, 500), (0, 500)] {
+            let a = Action::new(if to > spot.betting.bet { Kind::Raise } else { Kind::Call }, to);
+            let bet = spot.betting.bet;
+            spot.betting.apply(seat, a);
+            spot.line = spot.line.after(seat, a, bet);
+        }
+        // The opponents hold good hands only.
+        let good: V = std::array::from_fn(|h| if h < 40 { 1.0 } else { 0.0 });
+        (spot.ranges[0], spot.ranges[2]) = (good, good);
+        let short = |floors: bool| -> f32 {
+            let mut s = PreflopSolver::new(&spot, &PreflopSizes::default(), &real, &[], usize::MAX);
+            s.floors = floors;
+            s.run(60);
+            s.compute_values();
+            let call = s.actions(0).iter().position(|a| a.kind == Kind::Call).unwrap();
+            let mut share = [0f32; N];
+            multiway_share(&[&good, &good], &mut share);
+            // Three times 2.5 bb in the middle, 1.5 bb to pay, last but one to act.
+            let least = |h: usize| least_share(share[h], false, 19500.0 / 1500.0) * 1500.0 - 300.0;
+            (0..N).map(|h| least(h) - s.values(0)[call][h]).fold(f32::MIN, f32::max)
+        };
+        assert!(short(false) > 100.0, "the terms alone leave some hands far too little");
+        assert!(short(true) < 1.0, "{} chips less than the least share", short(true));
+    }
+
+    /// Values belong to the average strategies, and so do the corrections behind
+    /// them, also on lines that hardly anybody takes. The last passes may have
+    /// skipped those or seen them with odd hands only.
+    #[test]
+    fn corrections_fit_the_average_strategies() {
+        let spot = Spot::new_hand(&[10000; 2], 50, 100, 1);
+        let sizes = PreflopSizes { limp: Limp::SmallBlind, ..Default::default() };
+        let mut s = PreflopSolver::new(&spot, &sizes, Realization::embedded(), &[], usize::MAX);
+        s.floors = true;
+        s.run(60);
+        s.compute_values();
+        let mut start = [[0f32; N]; MAX_PLAYERS];
+        (start[0], start[1]) = (s.ranges[0], s.ranges[1]);
+        let mut todo = vec![(0, start)];
+        let mut leaves = 0;
+        while let Some((id, reach)) = todo.pop() {
+            let nd = &s.nodes[id];
+            let li = nd.data as usize;
+            if nd.kind == PKind::Leaf && s.leaves[li].playing != 0 {
+                let mut tot = [[0f32; N]; MAX_PLAYERS];
+                (0..2).for_each(|p| mat_vec(&tables().deal_cols, &reach[p], &mut tot[p]));
+                let right = s.correction(li, 0, &reach, &tot);
+                assert!((s.norm[li] - right).abs() < 0.005, "{} instead of {right}", s.norm[li]);
+                leaves += 1;
+            }
+            if nd.kind == PKind::Decision {
+                for (i, row) in s.average(id).iter().enumerate() {
+                    let mut r = reach;
+                    (0..N).for_each(|h| r[nd.player as usize][h] *= row[h]);
+                    todo.push((nd.first_child as usize + i, r));
+                }
+            }
+        }
+        assert!(leaves > 3, "{leaves}");
+    }
+
+    /// Whoever has called a raise is asked again after a raise behind and may call
+    /// although somebody else has done so before.
+    #[test]
+    fn callers_may_call_again() {
+        let after = |line: &[(usize, Kind, i32)], sizes: &PreflopSizes| -> Vec<Kind> {
+            let mut spot = Spot::new_hand(&[20000, 3000, 20000], 100, 200, 1);
+            for &(seat, kind, to) in line {
+                assert_eq!(spot.betting.next, Some(seat));
+                let a = Action::new(kind, to);
+                let bet = spot.betting.bet;
+                spot.betting.apply(seat, a);
+                spot.line = spot.line.after(seat, a, bet);
+            }
+            menu(&spot.betting, spot.line, sizes, spot.betting.next.unwrap(), 1).iter().map(|a| a.kind).collect()
+        };
+        // The button opens, the small blind calls, the big blind goes all-in and
+        // the button calls.
+        let line = [(2, Kind::Raise, 500), (0, Kind::Call, 500), (1, Kind::Raise, 3000), (2, Kind::Call, 3000)];
+        let tight = PreflopSizes { max_callers: [2, 1, 0, 0, 0], all_in_callers: [2, 1, 1, 1, 1], ..Default::default() };
+        assert!(!after(&line, &tight).contains(&Kind::Call), "no room for a second caller");
+        assert!(after(&line, &PreflopSizes { stay: 0b001, ..tight.clone() }).contains(&Kind::Call));
+        // It opens no door to those who have not called before.
+        assert!(!after(&line[..2], &PreflopSizes { stay: u8::MAX, ..tight }).contains(&Kind::Call));
+    }
+
+    /// The menu keeps the all-in next to a raise that is almost all-in, and the
+    /// usual size next to a similar one if asked to.
+    #[test]
+    fn similar_raises_do_not_replace_what_is_needed() {
+        let raises = |stack: i32, to: i32, alike: f32| -> Vec<i32> {
+            let spot = Spot::new_hand(&[stack; 2], 100, 200, 1);
+            let sizes = PreflopSizes { alike, ..Default::default() };
+            let s = PreflopSolver::new(&spot, &sizes, &Realization::zero(), &[Action::new(Kind::Raise, to)], usize::MAX);
+            s.actions(0).iter().filter(|a| a.kind == Kind::Raise).map(|a| a.to).collect()
+        };
+        assert_eq!(raises(20000, 560, 1.25), [560]);
+        assert_eq!(raises(20000, 560, 1.0), [500, 560]);
+        assert_eq!(raises(1000, 900, 1.25), [900, 1000]);
     }
 }

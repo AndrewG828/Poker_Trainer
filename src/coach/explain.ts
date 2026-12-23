@@ -7,11 +7,13 @@
 import type { DecisionFacts } from '@/brain/types';
 import { equityWhenCalled } from './conditions';
 import { optionClass } from './facts';
-import { average, isVisible, stakes } from './phrases';
+import { goodRead } from './goodRead';
+import { average, inBalancedPlay, isVisible, stakes } from './phrases';
 import { firstPoints } from './points';
 import { readSpot, type Spot } from './spot';
 import { TEMPLATES, type Template, type Topic } from './templates';
 import type { Explanation, Level, Verdict } from './types';
+import { brief, cardHash, choose, inTense } from './wording';
 import { capital, type Units } from './words';
 
 /** Forced or empty decisions. */
@@ -37,15 +39,6 @@ export function applies(t: Template, s: Spot): boolean {
 /** The last template always applies. */
 const pick = (s: Spot): Template => TEMPLATES.find((t) => applies(t, s)) ?? TEMPLATES[TEMPLATES.length - 1];
 
-/** FNV-1a over the cards, so that phrasing varies from hand to hand but never for the same one. */
-function cardHash({ hole, board }: DecisionFacts): number {
-  const cards = [...hole].sort((a, b) => a - b).concat(board);
-  return cards.reduce((hash, card) => Math.imul(hash ^ (card + 1), 0x01000193) >>> 0, 0x811c9dc5);
-}
-
-/** The high bits mix better than the low ones. */
-const choose = (texts: readonly string[], hash: number): string => texts[(hash >>> 12) % texts.length];
-
 /** The sentences of a text. The point in "2.5" ends none. */
 const sentences = (text: string): readonly string[] => text.split(/(?<=[.!?])\s+/);
 
@@ -53,23 +46,15 @@ const sentences = (text: string): readonly string[] => text.split(/(?<=[.!?])\s+
 const tidy = (sentence: string): string =>
   capital(sentence.replace(/\b(?:(?:only|about|just) )+(?=(?:under|over) \$?\d|0%)/gi, ''));
 
-/** The verbs a review puts into the past, and how they read while the decision is still open. */
-const PRESENT: readonly (readonly [past: RegExp, present: string])[] = [
-  [/\b(call|price) needed\b/gi, '$1 needs'],
-  [/\b(you|and|but) needed\b/gi, '$1 need'],
-  [/\b(you|and|still) had\b/gi, '$1 have'],
-  [/\b(it) cost\b/gi, '$1 costs'],
-  [/\basked\b/g, 'asks'],
-  [/\bwas\b/g, 'is'],
-];
-
-/** A hint gives the same reasons as a review, but about something that has not happened yet. */
-const inTense = (text: string, { chosen }: DecisionFacts): string =>
-  chosen < 0 ? PRESENT.reduce((now, [past, present]) => now.replace(past, present), text) : text;
-
-/** Every way to give this reason. Texts that need two sentences for it leave out what was at stake. */
+/**
+ * Every way to give this reason. Texts that need two sentences for it leave out
+ * what was at stake, and those that get too long are cut to the first one.
+ */
 export const wordings = (template: Template, s: Spot): readonly string[] =>
-  template.body(s).map((text) => inTense(sentences(text).slice(0, 2).map(tidy).join(' '), s.facts));
+  template.body(s).map((text) => {
+    const [first, second = ''] = sentences(text).map(tidy);
+    return brief(first, second, (body) => inBalancedPlay(s, inTense(body, s.facts)));
+  });
 
 const pointsOf = (s: Spot, covered: readonly Topic[]): readonly string[] =>
   firstPoints(s, covered).map((point) => inTense(tidy(point), s.facts));
@@ -93,7 +78,7 @@ function isSurprising(s: Spot): boolean {
  */
 function greatFind(s: Spot): number | null {
   const { facts, verdict, me } = s;
-  if (s.mode !== 'praise' || verdict.grade !== 'best' || verdict.trivial || facts.tier !== 'solver') return null;
+  if (s.mode !== 'praise' || s.outdone || verdict.grade !== 'best' || verdict.trivial || facts.tier !== 'solver') return null;
   const others = facts.options.filter((o) => o !== me);
   if (others.length === 0 || s.range[s.did] > 0.5 || !isSurprising(s)) return null;
   const margin = me.ev - Math.max(...others.map((o) => o.ev));
@@ -128,6 +113,7 @@ export function explain(facts: DecisionFacts, verdict: Verdict, level: Level, un
   // Giving up for nothing is an error even where there was nothing else to think about.
   if (verdict.free && (facts.tier === 'none' || facts.options.length < 2)) return NOTHING_TO_DECIDE;
   const s = readSpot(facts, verdict, level, units);
+  if (verdict.read) return goodRead(s);
   const hash = cardHash(facts);
   const template = pick(s);
   const find = greatFind(s);

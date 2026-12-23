@@ -23,7 +23,7 @@ describe('Bots', () => {
   const rng = seededRng(5);
 
   beforeEach(async () => {
-    engine = await testEngine(false);
+    engine = await testEngine('bots');
     bots = new Bots(engine, hastyClock(20, () => rng.unit()));
   });
 
@@ -134,7 +134,7 @@ describe('Bots', () => {
       bots.see(publicPart(over, profilesOf(over.config)));
       const saved = await bots.save();
       const before = bots.tendencies('hero');
-      const other = await testEngine(false);
+      const other = await testEngine('bots');
       other.loadMemory(saved);
       expect(new Bots(other, hastyClock(20, () => 0.5)).tendencies('hero')).toEqual(before);
     });
@@ -155,7 +155,7 @@ describe('Bots', () => {
       const state = playHand([20_000, 20_000], '500 c | x', { button: 1, holes: [, '8c 6d'], board: 'Ks Kd 2h' });
       const saved = await bots.save();
       const askWith = async (style: BotStyle): Promise<BotDecision> => {
-        const careful = await testEngine(false, 1);
+        const careful = await testEngine('bots', 1);
         careful.loadMemory(saved);
         bots = new Bots(careful, { now: () => performance.now() / 20, random: () => rng.unit() });
         return ask(state, profilesOf(state.config, () => style));
@@ -187,7 +187,7 @@ describe('Bots', () => {
     // As after a reload on the river.
     const state = playHand([20_000, 20_000, 20_000], '500 c c | x x 500 c c | x x 1500 c c | x', { button: 0 });
     expect(publicPart(state, []).moves).toHaveLength(17);
-    engine = await testEngine(false, 100);
+    engine = await testEngine('bots', 100);
     const clock = hastyClock(SLICE_MS, () => 0.5);
     bots = new Bots(engine, clock);
     const started = clock.now();
@@ -200,7 +200,7 @@ describe('Bots', () => {
     const watched = playHand([20_000, 20_000, 20_000], '500 c c | x', { button: 0, board: 'Kh 7c 2d' });
     const alone = playHand([20_000, 20_000, 20_000], 'f 600 c | x', { button: 0, board: 'Kh 7c 2d' });
     const time = async (state: HandState): Promise<number> => (await ask(state, profilesOf(state.config))).ms;
-    engine = await testEngine(false, 100);
+    engine = await testEngine('bots', 100);
     bots = new Bots(engine, hastyClock(SLICE_MS, () => 0.5));
     const slow = await time(watched);
     const quick = await time({ ...alone, config: { ...alone.config, id: 'alone' } });

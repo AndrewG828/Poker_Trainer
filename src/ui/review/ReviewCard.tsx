@@ -9,12 +9,15 @@ import { Chances, ChancesLine } from './Chances';
 import { describe, Dot, onDotKeys } from './Dot';
 import { Pager } from './Pager';
 import { Mix, Versus } from './PlayBars';
-import { playsOf } from './plays';
+import { compare, playsOf } from './plays';
 import { PlayTable } from './PlayTable';
+import { ReadLine } from './ReadLine';
+import { asPlayed, gainOf } from './reads';
 import type { ReviewCardProps } from './types';
 import { useStepKeys } from './useStepKeys';
 import { useUnits } from './useUnits';
 import { Head, VerdictHead } from './Verdict';
+import { spokenAdvice } from './words';
 import './review.css';
 
 /** The card rises to where the table's buttons are: a finger that is still busy there must not press anything. */
@@ -35,8 +38,11 @@ function Card({ review, bb, onAll, onRetry, onNext, onClose }: ReviewCardProps) 
   const { decisions, focus, outcome } = review;
   const units = useUnits(bb);
   const start = Math.max(0, focus);
-  /** The decision on show. Null: the hand in one line, which is all a hand without mistakes needs. */
-  const [at, setAt] = useState<number | null>(decisions.every((d) => d.verdict.free) ? null : start);
+  const first = decisions.at(start);
+  /** One line is all a hand without mistakes needs, unless it still had something to teach about these players. */
+  const isBrief = !first || (decisions.every((d) => d.verdict.free) && gainOf(first) === null);
+  /** The decision on show. Null: the hand in one line. */
+  const [at, setAt] = useState<number | null>(isBrief ? null : start);
   const shown = at === null ? undefined : decisions[at];
   /** Nothing worth a label happened: the sentence takes its place. */
   const isPlain = outcome.label === 'Clean';
@@ -99,11 +105,11 @@ function Card({ review, bb, onAll, onRetry, onNext, onClose }: ReviewCardProps) 
     >
       <div ref={body} className="rv-card-body">
         {shown ? (
-          <Pager at={at ?? start} onAt={setAt} pages={decisions.map((d, i) => ({ key: i, content: <Page decision={d} units={units} /> }))} />
+          <Pager at={at ?? start} onAt={setAt} pages={decisions.map((d, i) => ({ key: i, content: <Page decision={d} units={units} onOpen={after(SETTLE_MS, () => onAll(i))} /> }))} />
         ) : (
           <Brief review={review} isPlain={isPlain} />
         )}
-        <Spoken>{shown ? `${describe(shown, units)}. ${shown.text.headline}.` : outcome.text}</Spoken>
+        <Spoken>{shown ? spokenPage(shown, units) : outcome.text}</Spoken>
       </div>
     </Sheet>
   );
@@ -120,17 +126,27 @@ function Brief({ review: { decisions, focus, outcome }, isPlain }: { readonly re
   );
 }
 
-function Page({ decision, units }: { readonly decision: ReviewedDecision; readonly units: AmountUnits }) {
+interface PageProps {
+  readonly decision: ReviewedDecision;
+  readonly units: AmountUnits;
+  /** Opens the full review. */
+  readonly onOpen: (e: MouseEvent) => void;
+}
+
+function Page({ decision, units, onOpen }: PageProps) {
   const plays = useMemo(() => playsOf(decision, units), [decision, units]);
   const isRoomy = useMediaQuery(ROOMY);
+  /** Then the numbers of balanced play would contradict the praise. The full review sets them side by side. */
+  const { read } = decision.verdict;
   return (
     <>
       <p className="rv-text">{decision.text.body}</p>
-      <Chances decision={decision} />
-      {plays.length > 1 && (
+      <ReadLine decision={decision} units={units} onOpen={onOpen} />
+      <Chances decision={read ? asPlayed(decision) : decision} />
+      {!read && plays.length > 1 && (
         <div className="rv-plays">
           <Mix plays={plays} />
-          {isRoomy && plays.length <= FEW ? <PlayTable plays={plays} units={units} /> : <Versus plays={plays} units={units} />}
+          {isRoomy && plays.length <= FEW ? <PlayTable plays={plays} units={units} /> : <Versus sides={compare(plays)} units={units} />}
         </div>
       )}
     </>
@@ -180,6 +196,12 @@ function Result({ review, units, isBrief }: { readonly review: HandReview; reado
 function allInText(luck: number, units: AmountUnits): string {
   if (luck === 0) return 'The all-in ended exactly where it does on average.';
   return `The all-in ended ${formatAmountWithUnit(Math.abs(luck), units)} ${luck > 0 ? 'above' : 'below'} its average.`;
+}
+
+function spokenPage(decision: ReviewedDecision, units: AmountUnits): string {
+  const gain = gainOf(decision);
+  const read = decision.reads && gain !== null ? ` ${spokenAdvice(decision.reads, gain, units)}.` : '';
+  return `${describe(decision, units)}. ${decision.text.headline}.${read}`;
 }
 
 /** Tells screen readers what is on the card, which takes no focus. The text has to change after the region exists. */

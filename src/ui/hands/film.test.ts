@@ -49,8 +49,8 @@ describe('decisions in the film', () => {
     expect(decisionAt([], 4)).toBe(0);
   });
 
-  it('comes back to the same decision after a jump to it', () => {
-    fc.assert(
+  it('comes back to the same decision after a jump to it', async () => {
+    await fc.assert(
       fc.property(fc.uniqueArray(fc.nat(60), { minLength: 1, maxLength: 8 }), (frames) => {
         const sorted = frames.sort((a, b) => a - b);
         sorted.forEach((frame, i) => expect(decisionAt(sorted, frame)).toBe(i));

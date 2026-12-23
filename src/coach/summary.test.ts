@@ -3,8 +3,11 @@ import type { DecisionFacts, HandFacts } from '@/brain/types';
 import { playHand } from '@/poker/testing';
 import { isSummary } from '@/store/validate';
 import { BAD_BEAT, MISSED_VALUE } from './fixtures';
+import { findLeaks } from './leaks';
+import { against } from './readCases';
 import { reviewHand } from './review';
 import { summarize } from './summary';
+import { facing } from './testCases';
 import type { HandSummary } from './types';
 
 const options = { time: 1_700_000_000_000, practice: false };
@@ -88,5 +91,32 @@ describe('summarize', () => {
 
   it('stays small in storage', () => {
     expect(JSON.stringify(summary).length).toBeLessThan(2000);
+  });
+});
+
+describe('against players with a style of their own', () => {
+  /** A half-pot bet on the river, with a hand that balanced play calls with every time. */
+  const river = (did: 'fold' | 'quiet'): DecisionFacts => facing({ street: 3, pot: 1800, toCall: 600, had: 0.38, did });
+  const [call, fold] = [{ fold: 0, passive: 1, aggressive: 0 }, { fold: 1, passive: 0, aggressive: 0 }];
+  const measureOf = (facts: DecisionFacts): HandSummary['decisions'][number]['gto'] => withDecisions([facts]).decisions[0].gto;
+
+  it('measures the hero by balanced play only where these players ask for the same', () => {
+    expect(measureOf(river('fold'))).toEqual(call);
+    // It is right to fold against somebody who only bets strong hands.
+    expect(measureOf(against('nit', river('fold'), { had: 0.14 }))).toEqual(fold);
+    // And no mistake to call where balanced play does both, but no sign of calling too much either.
+    const mixed = facing({ street: 3, pot: 1800, toCall: 600, had: 0.25, did: 'quiet', mix: 0.5 });
+    expect(measureOf(mixed)).toEqual({ fold: 0.5, passive: 0.5, aggressive: 0 });
+    expect(measureOf(against('nit', mixed, { had: 0.09 }))).toEqual(call);
+    // Against somebody who bets with anything there is no excuse for the fold.
+    expect(measureOf(against('maniac', river('fold'), { had: 0.52 }))).toEqual(call);
+  });
+
+  it('takes no habit of adapting for a leak', () => {
+    const leaksOf = (facts: DecisionFacts): readonly string[] => findLeaks(Array.from({ length: 40 }, () => withDecisions([facts]))).map(({ id }) => id);
+    expect(leaksOf(river('fold'))).toHaveLength(1);
+    expect(leaksOf(against('nit', river('fold'), { had: 0.14 }))).toEqual([]);
+    expect(leaksOf(against('nit', river('quiet'), { had: 0.14 }))).toEqual([]);
+    expect(leaksOf(against('maniac', river('fold'), { had: 0.52 }))).toHaveLength(1);
   });
 });

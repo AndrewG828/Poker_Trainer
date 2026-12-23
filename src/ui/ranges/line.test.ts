@@ -40,8 +40,8 @@ describe('waitingAfter', () => {
     expect(waitingAfter(6, 'fx')).toBeNull();
   });
 
-  it('agrees with the rules of the game', () => {
-    fc.assert(
+  it('agrees with the rules of the game', async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: 2, max: 8 }), fc.array(fc.constantFrom('f', 'f', 'c', 'r', 'a'), { maxLength: 14 }), (players, tokens) => {
         const line = tokens.join('');
         const waiting = waitingAfter(players, line);

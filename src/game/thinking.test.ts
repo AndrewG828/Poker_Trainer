@@ -47,8 +47,8 @@ describe('decisions that take longer', () => {
     expect(big('c x | x x | x x |', 'x')).toBe(false);
   });
 
-  it('never depend on the cards', () => {
-    fc.assert(
+  it('never depend on the cards', async () => {
+    await fc.assert(
       fc.property(fc.integer(), (seed) => {
         const rng = seededRng(seed);
         const { config, actions } = scriptOf(randomHand(rng).at(-1)!);

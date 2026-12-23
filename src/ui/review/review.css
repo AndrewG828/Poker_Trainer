@@ -3,6 +3,7 @@
 /* ---- verdict ---- */
 .rv-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: baseline; animation: rv-in var(--dur-state) ease-out; }
 .rv-eyebrow { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; min-width: 0; font: var(--type-sub-strong); }
+.rv-read-mark { display: flex; color: var(--text-2); }
 .rv-street { color: var(--text-2); white-space: nowrap; }
 .rv-street::before { content: "·"; content: "·" / ""; margin-inline-end: 6px; }
 .rv-headline { font: var(--type-title-3); letter-spacing: var(--track-title); text-wrap: balance; }
@@ -18,6 +19,18 @@
 .rv-chances { display: grid; gap: 10px; }
 .rv-chances > .rv-win { order: -1; font: var(--type-sub); }
 
+/* ---- what goes beyond balanced play against these players, in a line that leads to more ---- */
+.rv-read-line { position: relative; display: flex; align-items: center; gap: 6px; width: 100%; height: 30px; padding-inline: 10px 8px; border-radius: var(--r-capsule); background: var(--surface-2); font: var(--type-foot-strong); text-align: start; transition: scale var(--lg-snappy), background-color var(--dur-state); }
+.rv-read-line::after { content: ""; position: absolute; inset: -7px 0; } /* 44px to the finger */
+@media (hover: hover) and (pointer: fine) { .rv-read-line:hover { background: var(--surface-3); } }
+.rv-read-line:active { scale: calc(1 - .02 * var(--slide)); background: var(--surface-3); transition: scale var(--dur-press) ease-out; }
+.rv-read-line > svg { flex: none; color: var(--text-2); }
+.rv-read-line > .num { flex: none; }
+/* One line in two versions. The long one stands beside the short one, which has no width then, or it drops into a second line that nobody sees. */
+.rv-fit { flex: 1; display: flex; flex-wrap: wrap; height: 18px; min-width: 0; overflow: hidden; white-space: nowrap; }
+.rv-fit > :first-child { flex: 1 0 0; min-width: 0; height: 18px; overflow: hidden; text-overflow: ellipsis; }
+.rv-fit > :last-child { flex: 9999 0 auto; }
+
 /* ---- plays ---- */
 .rv-swatch { flex: none; width: 10px; height: 10px; border-radius: 3px; }
 .rv-swatch[data-outline] { box-shadow: 0 0 0 1px var(--allin-line); }
@@ -27,8 +40,8 @@
 .rv-versus dt { min-width: 28px; color: var(--text-2); } /* where they do not fit side by side, the two lines stand in columns */
 .rv-versus dd { display: flex; align-items: center; gap: 5px; }
 .rv-versus b { margin-inline-end: 3px; font-weight: 600; } /* or "Call 1" and "0 bb" would read as ten */
-.rv-versus[data-even] { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 8px; } /* "As good" is too long for one line */
-.rv-versus[data-even] > div { display: contents; }
+.rv-versus[data-stacked] { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 8px; } /* "As good" and "Balanced" are too long for one line */
+.rv-versus[data-stacked] > div { display: contents; }
 
 /* ---- dots ---- */
 .rv-dot { position: relative; display: grid; place-items: center; width: 100%; height: 28px; border-radius: 14px; }
@@ -87,7 +100,18 @@
 .rv-hint-body > .rv-wait { font: var(--type-sub); color: var(--text-2); animation: rv-late var(--dur-fade) 3s backwards; } /* only when it does */
 @keyframes rv-late { from { opacity: 0; visibility: hidden; } }
 .rv-hint-numbers { display: grid; gap: 8px; align-content: start; }
+.rv-hint-words { display: grid; gap: 5px; align-content: start; }
+/* Against two players with long names the street has no room beside them. It drops into a second line that nobody sees. */
+.rv-eyebrow:has(> .rv-hint-who) { flex-wrap: wrap; height: 20px; overflow: hidden; }
+.rv-hint-who { max-width: calc(100% - 26px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rv-needs { display: flex; justify-content: space-between; gap: 12px; }
+/* Upright phones: chance and price stand at the right edge beside the two plays, or share a line below them where that is too narrow. */
+@media (max-width: 759px) and (min-height: 501px) {
+  .rv-hint-numbers[data-beside] { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+  .rv-hint-numbers[data-beside] > .rv-needs { order: 1; flex: 1 0 122px; flex-flow: row-reverse wrap-reverse; align-content: flex-end; gap: 0 12px; }
+  .rv-hint-numbers[data-beside] > .rv-needs > :first-child { order: 1; }
+  .rv-hint-numbers[data-beside] > .rv-needs:has(> :only-child)::before { content: ""; width: 90px; } /* in place of the price */
+}
 
 /* ---- full review ---- */
 .rv-story { container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
@@ -141,26 +165,43 @@
 .rv-play .k-badge { height: 18px; padding-inline: 6px; font: var(--type-micro); }
 .rv-best { font-weight: 600; }
 
-.rv-read-say { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: baseline; padding: 14px 16px 6px; }
-.rv-read-say h3 { font: var(--type-headline); }
+/* Against these players: a bar for what is, a mark for balanced play. Both lists share their columns. */
+.rv-read { container: rv-read / inline-size; }
+.rv-read-say { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: baseline; padding: 14px 16px; }
+.rv-read-say h3 { font: var(--type-headline); text-wrap: balance; }
 .rv-read-say p { grid-column: 1 / -1; font: var(--type-sub); text-wrap: pretty; }
-.rv-shift { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content max-content; gap: 0 10px; padding: 8px 16px 12px; }
-.rv-shift + .rv-shift { border-top: 1px solid var(--line); }
-.rv-shift li { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; min-height: 32px; font: var(--type-sub); }
+.rv-shifts { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; column-gap: 12px; }
+.rv-shifts > ul { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; padding: 8px 16px; border-top: 1px solid var(--line); }
+.rv-shifts li { position: relative; grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; min-height: 32px; font: var(--type-sub); }
 .rv-shift-name { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .rv-shift-name .k-badge { height: 18px; padding-inline: 6px; font: var(--type-micro); }
-.rv-shift b { text-align: end; font-weight: 400; }
-.rv-shift li[data-best] b { font-weight: 600; }
-.rv-shift-was { display: none; text-align: end; color: var(--text-2); }
-.rv-shift-track { position: relative; height: 10px; }
-.rv-shift-fill { position: absolute; inset: 0 calc(100% - 100% * var(--to)) 0 calc(100% * var(--from)); min-width: 3px; border-radius: 3px; background: var(--c); }
-.rv-shift-tick, .rv-read-tick { width: 3px; border-radius: 2px; background: var(--data-2); }
-.rv-shift-tick { position: absolute; top: -4px; bottom: -4px; left: calc(100% * var(--tick)); margin-left: -1.5px; box-shadow: 0 0 0 2px var(--surface-solid); }
-.rv-read-tick { display: inline-block; height: 12px; margin-inline: 2px; vertical-align: -2px; }
-.rv-shift[data-variant="p1"] { grid-template-columns: minmax(0, 1fr) max-content max-content; }
-.rv-shift[data-variant="p1"] li { row-gap: 5px; padding-block: 7px; }
-.rv-shift[data-variant="p1"] .rv-shift-was { display: block; }
-.rv-shift[data-variant="p1"] .rv-shift-track { grid-row: 2; grid-column: 1 / -1; height: 8px; }
+.rv-shift-is { text-align: end; }
+.rv-shifts li[data-best] .rv-shift-is { font-weight: 600; }
+.rv-shift-was { display: flex; align-items: center; justify-content: flex-end; gap: 6px; color: var(--text-2); }
+.rv-mark { display: inline-block; width: 3px; height: 12px; margin-inline: 1px; border-radius: 2px; background: var(--data-2); vertical-align: -1.5px; }
+.rv-bar { position: relative; height: 10px; }
+.rv-bar::before { content: ""; position: absolute; inset: -11px auto; left: calc(100% * var(--zero)); width: 1px; background: var(--line); }
+.rv-bar-fill { position: absolute; inset: 0 calc(100% - 100% * var(--to)) 0 calc(100% * var(--from)); min-width: 3px; border-radius: 0 4px 4px 0; background: var(--c); }
+.rv-bar-fill[data-side="left"] { border-radius: 4px 0 0 4px; }
+.rv-bar-fill[data-outline] { box-shadow: inset 0 0 0 1px var(--allin-line); }
+.rv-bar-fill[data-cut] { mask-image: linear-gradient(to left, #000 60%, transparent); }
+.rv-bar-fill[data-cut="right"] { mask-image: linear-gradient(to right, #000 60%, transparent); }
+.rv-bar > .rv-mark { position: absolute; inset: -4px auto; left: calc(100% * var(--mark)); height: auto; margin-inline: -1.5px; box-shadow: 0 0 0 2px var(--surface-solid); }
+/* In a wide section the mark has its number, in a column before the other one. Elsewhere it is only read aloud. */
+@container rv-read (min-width: 440px) {
+  .rv-shifts { grid-template-columns: max-content minmax(0, 1fr) max-content max-content; }
+  .rv-shift-is { order: 1; grid-column: 4; }
+}
+@container rv-read (max-width: 439.99px) {
+  .rv-shift-was { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+/* The narrowest phones: the bar gets a line of its own. */
+@container rv-read (max-width: 330px) {
+  .rv-shifts { grid-template-columns: minmax(0, 1fr) max-content; }
+  .rv-shifts li { padding-block: 7px; row-gap: 7px; }
+  .rv-bar { order: 1; grid-column: 1 / -1; height: 8px; }
+  .rv-bar::before { inset-block: -4px; }
+}
 
 .rv-figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 12px; padding: 14px 16px; }
 .rv-figures > div { position: relative; display: grid; gap: 1px; }
@@ -215,6 +256,11 @@
   .rv-win > span { display: inline; }
 }
 /* low phones: the board has to stay in sight */
+@media (max-height: 700px) and (max-width: 759px) {
+  /* The full review is one tap away on this line, so it takes the place of what is only good to know. */
+  .rv-page:has(> .rv-read-line) { gap: 6px; }
+  .rv-page:has(> .rv-read-line) :is(.ch-mix, .rv-plays:has(> [data-stacked])) { display: none; }
+}
 @media (max-height: 600px) {
   .rv-card .rv-text { font: 400 14px/18px var(--font); }
   .rv-card .ch-mix-bar { height: 10px; }

@@ -10,12 +10,13 @@ import { anyDecision, anyLevel } from '@/coach/arbitrary';
 import { BAD_BEAT, fixture, MISSED_VALUE } from '@/coach/fixtures';
 import { reviewDecision } from '@/coach/review';
 import { decision, option, villain } from '@/coach/testing';
-import type { HandReview, Level } from '@/coach/types';
+import type { HandReview, Level, ReviewedDecision } from '@/coach/types';
 import { formatPercent } from '@/poker/format';
 import { changeSettings } from '@/store/settings';
 import { HintCard } from './HintCard';
 import { ReviewCard } from './ReviewCard';
 import { ReviewBody, ReviewSheet } from './ReviewSheet';
+import { againstOtis, goodRead, missed } from './testing';
 import type { ReviewCardProps } from './types';
 import { VerdictPill } from './VerdictPill';
 import { formatAverageWithUnit } from './words';
@@ -92,8 +93,11 @@ const title = () => spoken('[role=dialog] h2');
 const REVIEW = MISSED_VALUE.review;
 const COST = `costs about ${formatAverageWithUnit(REVIEW.decisions[3].verdict.loss, { units: 'bb', bb: MISSED_VALUE.hand.config.bb })}`;
 const { config } = MISSED_VALUE.hand;
+const handOf = (...decisions: readonly ReviewedDecision[]): HandReview => ({ ...REVIEW, handId: 'one', decisions, focus: 0, luck: [] });
 /** A hand of one decision. */
-const single = (facts: DecisionFacts, level: Level = 'standard', change: Partial<HandReview> = {}): HandReview => ({ ...REVIEW, handId: 'one', decisions: [reviewDecision(facts, level)], focus: 0, luck: [], ...change });
+const single = (facts: DecisionFacts, level: Level = 'standard', change: Partial<HandReview> = {}): HandReview => ({ ...handOf(reviewDecision(facts, level)), ...change });
+/** Balanced play has nothing to object, and nothing more can be won from these players. */
+const FINE = missed(1, { gainBb: 0 });
 
 function openCard(review: HandReview = REVIEW, change: Partial<ReviewCardProps> = {}) {
   const calls = { onAll: vi.fn(), onRetry: vi.fn(), onNext: vi.fn(), onClose: vi.fn() };
@@ -279,6 +283,47 @@ describe('ReviewCard', () => {
     expect(find('.rv-card').textContent).toContain('30%');
     expect(find('.rv-card').textContent).not.toMatch(/plays like/i);
   });
+
+  describe('against players with a style of their own', () => {
+    it('says in a line what would have earned more, which leads to the full review of this decision', () => {
+      const { onAll } = openCard({ ...handOf(FINE, missed()), focus: 1 });
+      const line = named('Against Otis: bet bigger. Gains about 1.9 bb');
+      expect(line.textContent).toContain('+1.9 bb');
+      click(line, 200);
+      expect(onAll).not.toHaveBeenCalled();
+      click(line);
+      expect(onAll.mock.calls).toEqual([[1]]);
+      expect(find('.rv-card [role=status]').textContent).toContain('Against Otis: bet bigger. Gains about 1.9 bb.');
+    });
+
+    it('opens with it, although the hand was without mistakes', () => {
+      openCard({ ...handOf(FINE, FINE, missed(), FINE), focus: 2 });
+      expect(openDot()).toBe(2);
+      openCard({ ...handOf(FINE, FINE), handId: 'other' });
+      expect(openDot()).toBe(-1);
+      expect(all('.rv-read-line')).toEqual([]);
+    });
+
+    it('lets nobody press the line of a page that is out of sight', () => {
+      openCard({ ...handOf(missed(), missed(0)), focus: 1 });
+      const isOff = () => all('.rv-page').map((page) => page.hasAttribute('inert'));
+      expect(isOff()).toEqual([true, false]);
+      click(dots()[0]);
+      expect(isOff()).toEqual([false, true]);
+    });
+
+    it('praises a good read, with the numbers that made it right and without those that speak against it', () => {
+      openCard(handOf(goodRead()));
+      expect(title()).toBe('Good readRiverGood read: bet bigger');
+      expect(dots()).toEqual([]);
+      const card = find('.rv-card-body');
+      expect(card.textContent).toContain('They fold 12%');
+      expect(card.textContent).toContain('Win chance 72%');
+      expect(card.textContent).toContain('+1.9 bb');
+      expect(all('.rv-plays')).toEqual([]);
+      expect(find('.rv-card [role=status]').textContent).toMatch(/^River: Good read\. /);
+    });
+  });
 });
 
 describe('ReviewSheet', () => {
@@ -352,6 +397,49 @@ describe('ReviewBody', () => {
     show(body(single(decision({ street: 0, spot: 'open', options: [option('fold', { freq: 1 }), option('raise', { to: 250 })], villains })), 0));
     expect(() => named('Theo')).toThrow();
   });
+
+  describe('against players with a style of their own', () => {
+    const rows = () => all('.rv-shifts li').map((row) => row.textContent);
+
+    it('says what changes, with every number beside the one of balanced play', () => {
+      show(body(handOf(missed()), 0));
+      const section = find('.rv-read').textContent;
+      expect(section).toMatch(/^Against OtisBet bigger\+1\.9 bbOtis calls far too much/);
+      expect(rows()).toEqual([
+        'They fold to 912%, in balanced play 45%',
+        'Win when called62%, in balanced play 45%',
+        'All-in−52, in balanced play −2',
+        'Bet 9+9.8, in balanced play +3',
+        'Bet 4You+7.9, in balanced play +5.6',
+        'Check+6.2, in balanced play +5',
+      ]);
+      expect(find('.rv-note').textContent).toContain('except those under “Against Otis”');
+      // The table above it keeps every number of balanced play.
+      expect(all('.rv-table tbody tr')).toHaveLength(4);
+    });
+
+    it('speaks of the bet it is about, and of everybody where several can fold', () => {
+      const several = missed(1, { best: 0, body: 'Otis and Gus fold to this bet 5% of the time, not 40%.' });
+      show(body(handOf({ ...several, facts: { ...several.facts, opponents: 2 } }), 0));
+      expect(rows()[0]).toBe('All fold to 45%, in balanced play 40%');
+    });
+
+    it('keeps the words of a review whose numbers are gone', () => {
+      const { reads, ...facts } = againstOtis(1);
+      show(body(handOf({ ...missed(), facts }), 0));
+      expect(reads).toBeDefined();
+      expect(find('.rv-read').textContent).toContain('Otis calls far too much');
+      expect(rows()).toEqual([]);
+    });
+
+    it('has no such section against anybody else', () => {
+      for (const reads of [null, undefined]) {
+        show(body(handOf({ ...missed(), reads }), 0));
+        expect(all('.rv-read')).toEqual([]);
+        expect(document.body.textContent).toContain('Otis has habits. These numbers assume balanced play.');
+      }
+    });
+  });
 });
 
 describe('HintCard', () => {
@@ -368,6 +456,24 @@ describe('HintCard', () => {
     click(named('Close'));
     expect(onClose).toHaveBeenCalledOnce();
   });
+
+  it('leads with what earns more against these very players, and names balanced play beside it', () => {
+    show(<HintCard facts={againstOtis(-1)} onClose={() => {}} />);
+    const { reads, text } = reviewDecision(againstOtis(-1), 'standard');
+    expect(title()).toBe(`Hint against OtisRiver${reads?.headline}+1.9 bb`);
+    const hint = find('.rv-hint-body').textContent;
+    expect(hint).toContain(reads?.body);
+    expect(hint).toContain('Win chance 72%');
+    expect(hint?.toLowerCase()).toContain(`balanced play: ${text.headline.toLowerCase().replace(': ', ', ')}.`);
+    expect(find('.rv-versus').textContent).toBe('BestBet 9+9.8 bbBalancedBet 4+7.9 bb');
+  });
+
+  it('stays with balanced play where these players change nothing', () => {
+    const { reads, ...facts } = againstOtis(-1);
+    show(<HintCard facts={{ ...facts, reads: reads && { ...reads, options: facts.options.map(({ freq, ev, noise, response }) => ({ freq, ev, noise, response })), equity: facts.equity } }} onClose={() => {}} />);
+    expect(title()).toMatch(/^HintRiver/);
+    expect(find('.rv-hint-body').textContent).not.toContain('Balanced');
+  });
 });
 
 describe('VerdictPill', () => {
@@ -380,12 +486,36 @@ describe('VerdictPill', () => {
     click(find('button'));
     expect(onClick).toHaveBeenCalledOnce();
   });
+
+  it('praises a good read', () => {
+    show(<VerdictPill decision={goodRead()} bb={config.bb} />);
+    expect(spoken('.rv-pill')).toBe('River: Good read');
+  });
 });
+
+const share = fc.double({ min: 0, max: 1, noNaN: true });
+/** What the options are worth against players with a style of their own, or nothing about it. */
+const anyReads = fc.option(fc.record({ players: fc.subarray([1, 2, 3], { minLength: 1 }), equity: share, numbers: fc.array(fc.tuple(share, share, share, share), { minLength: 6, maxLength: 6 }) }));
+const readsOf = ({ options, pot, villains }: DecisionFacts, reads: typeof anyReads extends fc.Arbitrary<infer T> ? T : never): Partial<DecisionFacts> =>
+  reads === null
+    ? {}
+    : {
+        offPolicy: true,
+        reads: {
+          players: villains.filter(({ seat }) => reads.players.includes(seat)).map(({ seat }, i) => ({ seat, style: (['nit', 'station', 'maniac'] as const)[i] })),
+          equity: reads.equity,
+          options: options.map(({ action, response }, i) => {
+            const [worth, fold, equityWhenCalled, noise] = reads.numbers[i];
+            return { freq: worth, ev: action.kind === 'fold' ? 0 : (2 * worth - 0.8) * pot, noise: 20 * noise, response: response && { ...response, fold, equityWhenCalled, raise: 0 } };
+          }),
+        },
+      };
 
 it('has words and numbers for every decision, at every level and in both units', async () => {
   const isClean = () => expect(document.body.textContent).not.toMatch(/NaN|undefined|null|Infinity|\[object|[−+]\$?0(?![.\d])/);
   await fc.assert(
-    fc.property(anyDecision, anyLevel, fc.constantFrom('bb' as const, 'money' as const), (facts, level, units) => {
+    fc.property(anyDecision, anyReads, anyLevel, fc.constantFrom('bb' as const, 'money' as const), (plain, reads, level, units) => {
+      const facts = { ...plain, ...readsOf(plain, reads) };
       act(() => changeSettings({ units, level }));
       const review = single(facts, level);
       show(<ReviewCard key="card" review={review} bb={facts.bb} onAll={() => {}} onRetry={() => {}} onClose={() => {}} />);

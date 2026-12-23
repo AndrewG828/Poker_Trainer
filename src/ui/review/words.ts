@@ -2,9 +2,11 @@
 import type { DecisionFacts, RangeClass, SpotKind } from '@/brain/types';
 import { inFront, trust } from '@/coach/facts';
 import { at, count, toTenths } from '@/coach/words';
+import type { ReadNote, ReviewedDecision, Verdict } from '@/coach/types';
 import { formatAmount, formatAmountWithUnit } from '@/poker/format';
 import type { AmountUnits, NumberStyle } from '@/poker/format';
 import type { Cents, Street } from '@/poker/types';
+import { GRADE_WORDS } from '@/ui/kit';
 
 export const STREET_NAMES: Readonly<Record<Street, string>> = { 0: 'Preflop', 1: 'Flop', 2: 'Turn', 3: 'River' };
 
@@ -75,8 +77,27 @@ export function solutionNote(facts: DecisionFacts): string {
   return `A good approximation: with ${count(facts.opponents + 1)} players there is no exact solution.`;
 }
 
-/** Said when a bot in the hand plays its own way, which the numbers leave out. */
-export function habitNote({ offPolicy, villains }: DecisionFacts): string | null {
+/** The word for a grade. What balanced play calls an error, but was right against these players, is praised for it. */
+export const gradeWord = ({ grade, read }: Pick<Verdict, 'grade' | 'read'>): string => (read ? 'Good read' : GRADE_WORDS[grade]);
+
+/** A headline for the middle of a sentence. Hands like "AK" keep their capitals. */
+export const inSentence = (headline: string): string => (/^[A-Z][a-z]/.test(headline) ? headline.charAt(0).toLowerCase() + headline.slice(1) : headline).replace(': ', ', ');
+
+type Advice = Pick<ReadNote, 'who' | 'headline'>;
+
+/** "Against Otis: leave out the bluff" */
+export const advice = ({ who, headline }: Advice): string => `Against ${who}: ${inSentence(headline)}`;
+
+/** Only the play, for where there is no room for the reason behind the colon: "Against Jules: call" */
+export const briefAdvice = ({ who, headline }: Advice): string => advice({ who, headline: headline.split(': ')[0] });
+
+/** The whole advice for screen readers, with what it brings. */
+export const spokenAdvice = (note: ReadNote, gain: Cents, units: AmountUnits): string =>
+  advice(note) + (gain > 0 ? `. Gains about ${formatAverageWithUnit(gain, units)}` : '');
+
+/** Said when a bot in the hand plays its own way, which the numbers leave out, except those about these very players. */
+export function habitNote({ facts: { offPolicy, villains }, reads }: Pick<ReviewedDecision, 'facts' | 'reads'>): string | null {
+  if (reads) return `The numbers assume balanced play, except those under “Against ${reads.who}”.`;
   if (!offPolicy) return null;
   const who = villains.length === 1 ? villains[0].name : 'At least one opponent';
   return `${who} has habits. These numbers assume balanced play.`;

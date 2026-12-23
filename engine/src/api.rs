@@ -49,15 +49,20 @@ fn wanted(kind: i32, to: i32) -> Option<Action> {
     (kind >= 0).then(|| Action::new(Kind::from_u8(kind as u8), to))
 }
 
-/// Starts from nothing. `review` asks for the coach's higher accuracy, `effort`
-/// is normally 1; less makes everything quicker and less accurate.
+/// Starts from nothing. `role` is 0 for the bots, 1 for the coach, who works more
+/// accurately, and 2 for a scout: adaptive players then know how everybody with
+/// a style plays, and `facts` says what is best against them. `effort` is
+/// normally 1; less makes everything quicker and less accurate.
 #[no_mangle]
-pub extern "C" fn init(review: u32, effort: f32) {
+pub extern "C" fn init(role: u32, effort: f32) {
     std::panic::set_hook(Box::new(|p| {
         FAULT.with(|f| *f.borrow_mut() = p.to_string());
     }));
-    let limits = if review != 0 { Limits::review() } else { Limits::play() };
-    with(|a| a.brain = Brain::new(limits.with_effort(effort)));
+    let limits = [Limits::play, Limits::review, Limits::scout][role.min(2) as usize]();
+    with(|a| {
+        a.brain = Brain::new(limits.with_effort(effort));
+        a.brain.open_book = role == 2;
+    });
 }
 
 /// Where to put `len` bytes of input for the next call.

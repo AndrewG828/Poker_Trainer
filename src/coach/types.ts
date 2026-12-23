@@ -104,7 +104,11 @@ export type PriceBar =
  * advice that goes beyond balanced play.
  */
 export interface ReadNote {
-  /** Index into `facts.options`: what earns most against these players. */
+  /**
+   * Index into `facts.options`: what earns most against these players. Where
+   * nothing earns clearly more, it is what the hero did (for a hint: what balanced
+   * play recommends), so `gainBb` is above 0 exactly where the two differ.
+   */
   readonly best: number;
   /**
    * How much more that is worth against them than what the hero did (for a hint:
@@ -125,7 +129,10 @@ export interface ReviewedDecision {
   readonly verdict: Verdict;
   readonly text: Explanation;
   readonly price: PriceBar | null;
-  /** Null when nobody in the hand has a style of their own. Missing in reviews of older versions. */
+  /**
+   * Null when nobody in the hand has a style of their own, and when there is
+   * nothing to say about them. Missing in reviews of older versions.
+   */
   readonly reads?: ReadNote | null;
 }
 
@@ -166,7 +173,10 @@ export interface DecisionSummary {
   /** Bet faced as a share of the pot, 0 when none. */
   readonly betFaced: number;
   readonly did: ActionClass;
-  /** How often balanced play does each with this exact hand. */
+  /**
+   * How often balanced play does each with this exact hand. Where only the read
+   * of these very players decides, it is what the hero did, which is no habit then.
+   */
   readonly gto: { readonly fold: number; readonly passive: number; readonly aggressive: number };
   readonly grade: Grade;
   readonly lossBb: number;

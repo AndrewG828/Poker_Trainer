@@ -16,8 +16,8 @@ const CALL_ANY: Queued = { kind: 'call-any' };
 const call = (price: number): Queued => ({ kind: 'call', price });
 
 describe('the price on screen', () => {
-  it('is what the rules ask for, in every spot of random hands', () => {
-    fc.assert(
+  it('is what the rules ask for, in every spot of random hands', async () => {
+    await fc.assert(
       fc.property(fc.integer(), (seed) => {
         for (const state of randomHand(seededRng(seed))) {
           if (state.toAct === 0) expect(priceOn(viewOf(state))).toBe(legal(state)!.toCall);
@@ -29,8 +29,8 @@ describe('the price on screen', () => {
 });
 
 describe('whether the player can still be asked', () => {
-  it('is never denied before a decision that really comes', () => {
-    fc.assert(
+  it('is never denied before a decision that really comes', async () => {
+    await fc.assert(
       fc.property(fc.integer(), (seed) => {
         const states = randomHand(seededRng(seed));
         const { config, events } = states.at(-1)!;

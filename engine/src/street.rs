@@ -104,6 +104,11 @@ pub enum Habit {
     Style(Style),
 }
 
+/// Whose style is known, one bit per player.
+fn known(habits: &[Habit]) -> u8 {
+    habits.iter().enumerate().fold(0, |all, (i, h)| all | (matches!(h, Habit::Style(_)) as u8) << i)
+}
+
 impl From<Shift> for Habit {
     fn from(shift: Shift) -> Habit {
         Habit::Shift(shift)
@@ -261,6 +266,7 @@ impl Street {
     pub fn set_habits(&mut self, habits: Vec<impl Into<Habit>>) {
         assert_eq!(habits.len(), self.solver.np);
         self.habits = habits.into_iter().map(Into::into).collect();
+        self.solver.watch(known(&self.habits));
     }
 
     /// Child indices of `path` in the current tree.
@@ -306,6 +312,13 @@ impl Street {
     /// Rough work per iteration.
     pub fn work(&self) -> f64 {
         self.work
+    }
+
+    /// The iteration at which work on the present problem began. With a crowd that
+    /// is the decision that is open now, and only once the actions before it have
+    /// been checked.
+    pub fn began_at(&self) -> u32 {
+        self.changed_at
     }
 
     pub fn is_decision(&self, upto: usize) -> bool {
@@ -540,6 +553,7 @@ impl Street {
         self.cfg.seed = self.cfg.seed.wrapping_mul(6364136223846793005).wrapping_add(self.solver.iterations as u64);
         let path = [&self.path[..], self.wanted.as_slice()].concat();
         let mut fresh = Solver::new(&self.root, &self.board, &self.ranges, &self.cfg, &path, &self.extra);
+        fresh.watch(known(&self.habits));
         fresh.warm_start(&self.solver);
         self.mass = masses(&self.ranges, &fresh);
         self.solver = fresh;
@@ -580,7 +594,8 @@ impl Street {
         let m = self.solver.num_hands();
         // Anything that has not come up so far starts out balanced anyway.
         let seen = self.solver.decisions().into_iter().filter(|&id| self.solver.has_seen(id));
-        self.balanced = seen.map(|id| Balanced { id, strategy: self.solver.free(id), values: None }).collect();
+        let strategy = |id: usize| if id == now { self.solver.plan(id) } else { self.solver.free(id) };
+        self.balanced = seen.map(|id| Balanced { id, strategy: strategy(id), values: None }).collect();
         let mut models = vec![];
         let weighs_all = habits.iter().any(|h| matches!(h, Habit::Style(_)));
         let (_, reach) = self.solver.reach_after(&self.steps);
@@ -620,7 +635,13 @@ impl Street {
                 }
             }
         }
-        if models.is_empty() {
+        // They keep their habits on the streets to come.
+        let bb = self.root.big_blind;
+        let goes_on = self.solver.expect_later(|who, t, actions, freq, ev| match habits[who] {
+            Habit::Style(style) => style.play(actions, freq, ev, Moment { street: t.street as usize, raises: 0, pot: t.pot, bb }),
+            Habit::Shift(_) => None,
+        });
+        if models.is_empty() && !goes_on {
             self.balanced.clear();
             return false;
         }
@@ -662,8 +683,15 @@ impl Street {
     /// combo (actions x 1326).
     pub fn values(&mut self, upto: usize) -> Vec<f32> {
         let m = self.solver.num_hands();
-        let ev = self.solver.estimates(&self.steps[..upto].to_vec()).ev;
+        let reach = self.held(upto);
+        let ev = self.solver.estimates_at(self.node(upto), &reach, None).ev;
         ev.chunks(m).flat_map(|v| self.spread(v)).collect()
+    }
+
+    /// What everybody holds before action `upto`, for the values of the options
+    /// there. With a crowd that is what the solver has worked with.
+    fn held(&mut self, upto: usize) -> Vec<Vec<f32>> {
+        if self.has_crowd() { self.reach_before(upto) } else { self.solver.reach_after(&self.steps[..upto]).1 }
     }
 
     /// The same while nobody answers habits. Those who have some do not know
@@ -700,7 +728,8 @@ impl Street {
     /// Who acts after `upto` actions, with which options, and how often every
     /// combo takes each of them (actions x 1326).
     pub fn play(&mut self, upto: usize) -> (usize, Vec<Action>, Vec<f32>) {
-        let p = self.solver.play(self.node(upto));
+        let id = self.node(upto);
+        let p = self.solver.with_habits(id, self.solver.plan(id));
         self.spread_strategy(upto, &p)
     }
 
@@ -708,7 +737,7 @@ impl Street {
     pub fn play_balanced(&mut self, upto: usize) -> (usize, Vec<Action>, Vec<f32>) {
         let id = self.node(upto);
         let kept = self.balanced.iter().find(|x| x.id == id).map(|x| x.strategy.clone());
-        self.spread_strategy(upto, &kept.unwrap_or_else(|| self.solver.free(id)))
+        self.spread_strategy(upto, &kept.unwrap_or_else(|| self.solver.plan(id)))
     }
 
     fn spread_strategy(&self, upto: usize, p: &[f32]) -> (usize, Vec<Action>, Vec<f32>) {
@@ -732,10 +761,9 @@ impl Street {
         let me = node.player as usize;
         let h = self.solver.hand_index(combo).expect("the coached hand is always kept");
         let m = self.solver.num_hands();
-        let steps = self.steps[..upto].to_vec();
-        let (_, reach) = self.solver.reach_after(&steps);
-        let est = self.solver.estimates(&steps);
-        let p = self.solver.free(id);
+        let reach = self.held(upto);
+        let est = self.solver.estimates_at(id, &reach, None);
+        let p = self.solver.plan_by(id, &est.ev, &est.noise);
         let actions = self.actions(id);
         let a = actions.len();
         let table = self.solver.tree.tables[node.data as usize];
@@ -1100,6 +1128,96 @@ mod tests {
         }
     }
 
+    /// The same spot with another seed and as many rounds as the coach has time for.
+    fn short_of_time(seed: u64) -> Street {
+        let mut s = crowd(0.0);
+        s.cfg.seed = seed;
+        s = Street::new(s.root.clone(), &s.board.clone(), s.ranges.clone(), s.cfg.clone(), &[], &[]);
+        s.run(300);
+        s
+    }
+
+    /// What the first player's options are worth after a long solve, and how often
+    /// every hand is there.
+    fn long_solve() -> (Vec<f32>, Vec<f32>) {
+        let mut s = crowd(f64::INFINITY);
+        s.run(700);
+        (s.values(0), s.ranges_after(0).swap_remove(0))
+    }
+
+    /// The average strategy still does what looked good in the first rounds. That
+    /// costs, and the values know better by the end. The others are not told: they
+    /// go on expecting the average.
+    #[test]
+    fn a_crowd_leaves_out_what_is_worse() {
+        let (ev, r) = long_solve();
+        let a = ev.len() / NUM_COMBOS;
+        let cost = |seed: u64| -> f32 {
+            let p = short_of_time(seed).play(0).2;
+            let of = |h: usize| {
+                let best = (0..a).map(|i| ev[i * NUM_COMBOS + h]).fold(f32::MIN, f32::max);
+                best - (0..a).map(|i| p[i * NUM_COMBOS + h] * ev[i * NUM_COMBOS + h]).sum::<f32>()
+            };
+            (0..NUM_COMBOS).map(|h| r[h] * of(h)).sum::<f32>() / r.iter().sum::<f32>()
+        };
+        let mean = (1..9).map(cost).sum::<f32>() / 8.0;
+        assert!(mean < 8.5, "a decision gives away {mean} chips of a pot of 2800");
+        let mut s = short_of_time(1);
+        s.push(Action::new(Bet, 2100), 20);
+        let (p, held) = (s.play(0).2, s.ranges_after(1).swap_remove(0));
+        assert!((0..NUM_COMBOS).any(|h| p[NUM_COMBOS + h] == 0.0 && held[h] > 0.05), "nobody bets with these hands any more");
+    }
+
+    /// The stated error is about as large as the real one, also while everybody
+    /// is still learning.
+    #[test]
+    fn a_crowd_knows_how_little_it_knows() {
+        let (ev, r) = long_solve();
+        let ratio = |seed: u64| -> f32 {
+            let mut s = short_of_time(seed);
+            let (mine, reach) = (s.values(0), s.held(0));
+            let noise = s.solver.estimates_at(0, &reach, None).noise[1];
+            // Two options: to check or to bet.
+            let gain = |v: &[f32], h: usize| v[NUM_COMBOS + h] - v[h];
+            let off = (0..NUM_COMBOS).map(|h| r[h] * (gain(&mine, h) - gain(&ev, h)).powi(2)).sum::<f32>() / r.iter().sum::<f32>();
+            off.sqrt() / noise
+        };
+        let mean = (1..9).map(ratio).sum::<f32>() / 8.0;
+        assert!((0.7..1.35).contains(&mean), "the real error is {mean} times the stated one");
+    }
+
+    /// Before anybody has thought about a bet the best hands stay and the worst
+    /// ones go, and nobody bets just because it is possible.
+    #[test]
+    fn a_crowd_starts_with_sensible_answers() {
+        let mut s = crowd(0.0);
+        let bets = s.play(0).2[NUM_COMBOS..].iter().sum::<f32>() / s.ranges_after(0)[0].iter().sum::<f32>();
+        assert!(bets < 0.1, "bets {bets} without a reason");
+        s.push(Action::new(Bet, 2100), 20);
+        let (_, acts, p) = s.play(1);
+        assert!(acts[0].kind == Fold && acts[1].kind == Call);
+        for (hand, stays) in [("6s 6c", 0.8..1.0), ("Kh Qc", 0.8..1.0), ("8s 7s", 0.0..0.2), ("5s 5c", 0.0..0.2)] {
+            let x = 1.0 - p[combo(hand)];
+            assert!(stays.contains(&x), "{hand} stays with {x}");
+        }
+    }
+
+    /// Everybody's hands are the ones that the solver has worked with, and those
+    /// that led to earlier decisions stay the same once habits are answered.
+    #[test]
+    fn a_crowd_holds_the_same_hands_for_everybody() {
+        let mut s = crowd(0.0);
+        s.run(300);
+        s.push(Action::new(Bet, 1230), 20);
+        s.run(200);
+        let held = s.ranges_after(1);
+        assert!(s.facts(1, combo("Kh Qc")).reach == held);
+        let folds = Shift { fold: 0.3, ..Shift::default() };
+        assert!(s.exploit(&[folds; 3], 0.8));
+        s.run(100);
+        assert!(s.ranges_after(1) == held);
+    }
+
     /// With more than two players every action moves the work on.
     #[test]
     fn a_crowd_is_followed_step_by_step() {
@@ -1194,6 +1312,30 @@ mod tests {
             let (loose, tight) = (held(-0.2, is_answered), held(0.2, is_answered));
             assert!(loose > 1.12 * usual && tight < 0.88 * usual, "{loose} and {tight} instead of {usual} hands, answered: {is_answered}");
         }
+    }
+
+    /// With the same hands, tight players fold more to a bet than balanced ones
+    /// and stations less. Whoever knows that bluffs the one, and bets good hands
+    /// into the other.
+    #[test]
+    fn known_styles_are_answered() {
+        let (bluff, flush) = (combo("7s 4s"), combo("9h 7h"));
+        let meet = |style: Option<Style>| -> [f32; 3] {
+            let mut s = turn_spot(&[bluff, flush], &[]);
+            let usual = Habit::from(Shift::default());
+            let habits = [usual, style.map_or(usual, Habit::Style)];
+            s.set_habits(habits.to_vec());
+            s.run(300);
+            assert_eq!(s.exploit(&habits, MODEL_WEIGHT), style.is_some());
+            s.run(300);
+            let [bad, good] = [bluff, flush].map(|h| s.facts(0, h));
+            let gain = |f: &Facts| (f.ev[1] - f.ev[0]) / 1200.0;
+            [bad.response[1].unwrap().fold, gain(&bad), gain(&good)]
+        };
+        let [usual, station, nit] = [None, Some(Style::Station), Some(Style::Nit)].map(meet);
+        assert!(station[0] < usual[0] - 0.1 && nit[0] > usual[0] + 0.05, "folds: {usual:?}, a station {station:?}, a nit {nit:?}");
+        assert!(station[1] < usual[1] - 0.03 && nit[1] > usual[1] + 0.03, "bluffs: {usual:?}, a station {station:?}, a nit {nit:?}");
+        assert!(station[2] > usual[2] + 0.03 && nit[2] < usual[2] - 0.03, "good hands: {usual:?}, a station {station:?}, a nit {nit:?}");
     }
 
     /// Somebody who is seen through does not know it. What they think their

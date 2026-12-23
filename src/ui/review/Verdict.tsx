@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { ReviewedDecision } from '@/coach/types';
 import type { AmountUnits } from '@/poker/format';
-import { GradeBadge } from '@/ui/kit';
+import { EyeIcon, GradeBadge } from '@/ui/kit';
 import { formatAverageWithUnit, STREET_NAMES } from './words';
 
 interface HeadProps {
@@ -35,6 +35,12 @@ export function VerdictHead({ decision, units }: VerdictProps) {
       eyebrow={
         <>
           <GradeBadge grade={verdict.grade} />
+          {verdict.read && (
+            <span className="rv-read-mark">
+              <EyeIcon size={18} />
+              <span className="sr-only"> read</span>
+            </span>
+          )}
           <span className="rv-street">{STREET_NAMES[facts.street]}</span>
         </>
       }

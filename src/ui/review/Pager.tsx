@@ -85,7 +85,7 @@ export function Pager({ pages, at, onAt }: PagerProps) {
   return (
     <div ref={track} className="rv-pager" style={{ height }} tabIndex={-1} onScroll={onScroll} onPointerDown={letGo} onWheel={letGo}>
       {pages.map(({ key, content }, i) => (
-        <div key={key} className="rv-page" aria-hidden={i !== at || undefined}>
+        <div key={key} className="rv-page" aria-hidden={i !== at || undefined} inert={i !== at}>
           {content}
         </div>
       ))}

@@ -49,7 +49,7 @@ describe('seats', () => {
 describe('Engine', () => {
   let engine: Engine;
   beforeAll(async () => {
-    engine = await testEngine(false);
+    engine = await testEngine('bots');
   });
 
   it('agrees with the rules of the app in every situation of random hands', () => {
@@ -165,7 +165,7 @@ describe('Engine', () => {
   });
 
   it('says so when it is told something impossible, and is broken from then on', async () => {
-    const victim = await testEngine(false);
+    const victim = await testEngine('bots');
     startHand(victim, asGto(playHand([1000, 1000], '')), 1);
     expect(victim.isBroken).toBe(false);
     expect(() => victim.deal(parseCards('Kh 7c 2d'))).toThrow(/crashed/);
@@ -173,7 +173,7 @@ describe('Engine', () => {
   });
 
   it('gives memory back between hands without forgetting anything', async () => {
-    const [usual, thrifty] = [await testEngine(false), await testEngine(false, 0.1, 0)];
+    const [usual, thrifty] = [await testEngine('bots'), await testEngine('bots', 0.1, 0)];
     const state = playHand([20_000, 20_000, 20_000], '500 c c | x x 700 f', { board: 'Kh 7c 2d' });
     const hand = publicPart(state, state.config.seats.map(({ id }, seat) => ({ id, style: seat === 0 ? 'human' : 'adaptive' })));
     const player = playerNumber(state.config.seats[0].id);

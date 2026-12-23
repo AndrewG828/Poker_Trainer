@@ -109,11 +109,11 @@ export const GLOSSARY: Readonly<Record<TermKey, Term>> = {
   },
   gto: {
     title: 'Balanced play (GTO)',
-    text: 'A way to play that no opponent can take advantage of. It is the yardstick here: every decision is compared with it.',
+    text: 'A way to play that no opponent can take advantage of. It is the foundation here: every decision is compared with it first, and only then with what earns most against the people at the table.',
   },
   exploit: {
     title: 'Exploit',
-    text: 'Leaving balanced play on purpose to punish a mistake. If somebody folds far too often, bluff more than the balanced share.',
+    text: 'Leaving balanced play on purpose because somebody keeps making the same mistake. Against a player who calls everything you stop bluffing and bet good hands bigger, and the coach calls that a good read.',
   },
   variance: {
     title: 'Variance',

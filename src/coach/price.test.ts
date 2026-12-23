@@ -1,6 +1,7 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import type { DecisionFacts } from '@/brain/types';
+import { between } from './arbitrary';
 import { foldMaths, needed, playsLike, priceBar } from './price';
 import { decision, option } from './testing';
 
@@ -211,15 +212,15 @@ describe('bets', () => {
   });
 
   it('never contradicts the values: enough folds exactly where the bet is better than not betting', async () => {
-    const share = fc.double({ min: 0, max: 0.99, noNaN: true });
+    const share = between(0, 0.99);
     await fc.assert(
       fc.property(
         fc.constantFrom(1 as const, 2 as const, 3 as const),
-        fc.double({ min: 0, max: 16, noNaN: true }),
-        fc.double({ min: 1, max: 30, noNaN: true }),
+        between(0, 16),
+        between(1, 30),
         share,
         share,
-        fc.double({ min: -30, max: 40, noNaN: true }),
+        between(-30, 40),
         (street, check, to, fold, equityWhenCalled, ev) => {
           const facts = canBet({ street, check, to, fold, equityWhenCalled, ev });
           const bar = priceBar(facts);

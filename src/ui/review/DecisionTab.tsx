@@ -8,6 +8,7 @@ import { Figures } from './Figures';
 import { playsOf } from './plays';
 import { Mix } from './PlayBars';
 import { PlayTable } from './PlayTable';
+import { ReadSection } from './ReadSection';
 import { VerdictHead } from './Verdict';
 import { habitNote, situation, solutionNote } from './words';
 
@@ -19,9 +20,9 @@ interface DecisionTabProps {
 
 /** One decision in full: verdict, reason, chances, every option with its price, and the numbers of the spot. */
 export function DecisionTab({ decision, units, onRetry }: DecisionTabProps) {
-  const { facts, text } = decision;
+  const { facts, text, reads } = decision;
   const plays = useMemo(() => playsOf(decision, units), [decision, units]);
-  const habits = habitNote(facts);
+  const habits = habitNote(decision);
   return (
     <div className="rv-tab rv-columns">
       <div className="rv-column">
@@ -33,7 +34,7 @@ export function DecisionTab({ decision, units, onRetry }: DecisionTabProps) {
           <p className="rv-body">{text.body}</p>
         </div>
         {shownPrice(decision) && (
-          <Section title="Your chances" padded>
+          <Section title={reads ? 'Your chances against balanced play' : 'Your chances'} padded>
             <Chances decision={decision} />
           </Section>
         )}
@@ -53,6 +54,7 @@ export function DecisionTab({ decision, units, onRetry }: DecisionTabProps) {
             <PlayTable plays={plays} units={units} />
           </Section>
         )}
+        <ReadSection decision={decision} plays={plays} units={units} />
       </div>
       <div className="rv-column">
         {(text.points.length > 0 || text.terms.length > 0) && (

@@ -3,31 +3,39 @@ import type { DecisionFacts, HandFacts } from '@/brain/types';
 import type { HandState } from '@/poker/types';
 import { explain } from './explain';
 import { verdict } from './grade';
-import { costliest, outcome } from './outcome';
+import { lessonOf, missedBy, outcome } from './outcome';
 import { priceBar } from './price';
+import { readNote } from './readNote';
 import type { HandReview, Level, ReviewedDecision } from './types';
 import type { Units } from './words';
 
 /** One decision with its verdict, its words and its price bar. */
 export function reviewDecision(facts: DecisionFacts, level: Level, units: Units = 'bb'): ReviewedDecision {
   const v = verdict(facts, level);
-  return { facts, verdict: v, text: explain(facts, v, level, units), price: priceBar(facts) };
+  return { facts, verdict: v, text: explain(facts, v, level, units), price: priceBar(facts), reads: readNote(facts, v, level, units) };
 }
 
-/** How much a fine decision has to teach: rare finds first, then close ones, then the big pots. */
-function interest({ facts, verdict: { best }, text }: ReviewedDecision): number {
+/**
+ * How much a fine decision has to teach: rare finds, good reads and what these
+ * players would have paid for first, then close ones, then the big pots.
+ */
+function interest(decision: ReviewedDecision): number {
+  const { facts, verdict, text } = decision;
+  const { best } = verdict;
+  const gain = Math.min(missedBy(decision), 5);
   const potBb = facts.pot / facts.bb;
   const top = facts.options[best]?.ev ?? 0;
   const runnerUp = Math.max(...facts.options.filter((_, i) => i !== best).map((o) => o.ev));
   const isClose = top - runnerUp <= 0.05 * facts.pot;
-  return (text.id === 'GREAT_FIND' ? 1000 : 0) + (isClose ? 200 : 0) + Math.min(potBb, 100) + 10 * facts.street;
+  const rare = text.id === 'GREAT_FIND' ? 1000 : verdict.read ? 800 : 0;
+  return rare + (gain > 0 ? 300 + 200 * gain : 0) + (isClose ? 200 : 0) + Math.min(potBb, 100) + 10 * facts.street;
 }
 
-/** The decision to open first: the most expensive one, otherwise the most instructive that was not obvious. */
+/** The decision to open first: the one that the hand is about, or in one without errors the most instructive that was not obvious. */
 function focusOf(decisions: readonly ReviewedDecision[]): number {
-  const error = costliest(decisions);
-  if (error) return decisions.indexOf(error);
-  const worthALook = decisions.filter((d) => !d.verdict.trivial);
+  const lesson = lessonOf(decisions);
+  if (lesson) return decisions.indexOf(lesson);
+  const worthALook = decisions.filter((d) => !d.verdict.trivial || missedBy(d) > 0);
   const interests = worthALook.map(interest);
   return decisions.indexOf(worthALook[interests.indexOf(Math.max(...interests))]);
 }

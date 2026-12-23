@@ -20,6 +20,7 @@ import { findKind, foldsAreKnown, highestEv, LIVE, ofClass } from '../facts';
 import {
   against,
   average,
+  betWord,
   byLevel,
   chips,
   doing,
@@ -31,10 +32,12 @@ import {
   hand,
   isVisible,
   lead,
+  opponent,
   rivalName,
   stakes,
   staysInShare,
   theBet,
+  topShare,
   verb,
   winsWhenCalled,
 } from '../phrases';
@@ -58,17 +61,15 @@ const opening = (s: Spot): string => (s.level === 'beginner' ? 'raise first' : '
 const playersBehind = (s: Spot): string =>
   s.facts.behind === 1 ? 'the big blind is' : `${counted(s.facts.behind, 'player')} are`;
 
-const raiseWord = (s: Spot): string => (facesRaise(s) ? 're-raise' : 'raise');
-
 /** "against Kit's raise from the button", or whoever else the win chance is measured against */
 const againstRaise = (s: Spot): string =>
-  s.duel && s.rival ? `against ${s.rival.name}'s raise ${fromThere(s, s.rival.position)}` : against(s);
+  s.duel && s.rival ? `against ${opponent(s)}'s raise ${fromThere(s, s.rival.position)}` : against(s);
 
 /** "kings or better and AK", or how many hands go in when the range is wider than that. */
 function allInRange(s: Spot): string {
   if (!s.duel || !s.rival) return against(s);
   const words = narrowRange(s.rival.grid);
-  return words ? `against ${words}` : `against the ${percent(s.rival.width)} of hands ${s.rival.name} goes in with`;
+  return words ? `against ${words}` : `against the ${percent(s.rival.width)} of hands ${opponent(s)} goes in with`;
 }
 
 /**
@@ -129,7 +130,7 @@ function raising(s: Spot): string {
 }
 
 /** "Kit to fold", "everyone to fold" */
-const folding = (s: Spot): string => `${s.solo ? rivalName(s) : 'everyone'} to fold`;
+const folding = (s: Spot): string => `${s.solo ? opponent(s) : 'everyone'} to fold`;
 
 /** An ace with a king is no bluff, whatever it blocks. */
 const isAceKing = (s: Spot): boolean => s.facts.hole.map(rankOf).sort((a, b) => a - b).join() === '11,12';
@@ -204,11 +205,11 @@ export const PREFLOP: readonly Template[] = [
     praises: true,
     when: (s) => s.facts.spot === 'open',
     headline: (s) =>
-      s.verdict.trivial ? 'Clear fold' : s.level === 'beginner' ? 'Too weak to play: fold' : 'Too weak to open: fold',
+      s.obvious ? 'Clear fold' : s.level === 'beginner' ? 'Too weak to play: fold' : 'Too weak to open: fold',
     body: (s) => {
       const is = verb(s, 'is', 'are');
       const tooWeak = `too weak to ${opening(s)} ${fromHere(s)}`;
-      if (s.verdict.trivial) {
+      if (s.obvious) {
         return [
           `${capital(hand(s))} ${is} far ${tooWeak}. Nothing to think about.`,
           `An easy fold: ${hand(s)} ${is} nowhere near the hands worth raising ${fromHere(s)}.`,
@@ -279,9 +280,9 @@ export const PREFLOP: readonly Template[] = [
     praises: true,
     when: (s) => s.facts.spot === 'open',
     headline: (s) =>
-      s.verdict.trivial ? (s.me.allIn ? 'Clear all-in' : 'Clear raise') : s.level === 'beginner' ? 'Good hand to raise' : 'Good hand to open',
+      s.obvious ? (s.me.allIn ? 'Clear all-in' : 'Clear raise') : s.level === 'beginner' ? 'Good hand to raise' : 'Good hand to open',
     body: (s) => {
-      const praise = s.verdict.trivial ? 'Easy one' : s.level === 'beginner' ? 'Good raise' : 'Good open';
+      const praise = s.obvious ? 'Easy one' : s.level === 'beginner' ? 'Good raise' : 'Good open';
       // Another way to play the hand may be worth just as much. Whether it is worth playing is measured against a fold.
       const gain = s.me.ev - (findKind(s.facts, 'fold')?.ev ?? 0);
       const isClear = isVisible(s, gain);
@@ -486,7 +487,7 @@ export const PREFLOP: readonly Template[] = [
       const card = suitedBlocker(s) ?? 'ace';
       const flush = card === 'ace' ? 'the best flush' : 'a big flush';
       return [
-        lead(s, 'Good bluff', `your ${card} makes it half as likely that ${s.rival?.name ?? 'an opponent'} holds ${card}s. ${capital(folds(s))} ${foldsGot(s)} of the time, and you can still make ${flush}.`),
+        lead(s, 'Good bluff', `your ${card} makes it half as likely that ${s.rival ? opponent(s) : 'an opponent'} holds ${card}s. ${capital(folds(s))} ${foldsGot(s)} of the time, and you can still make ${flush}.`),
         lead(s, 'Good bluff', `${folds(s)} ${foldsGot(s)} of the time, helped by the ${card} in your hand. When called, ${hand(s)} still wins ${winsWhenCalled(s)} and can make ${flush}.`),
       ];
     },
@@ -500,7 +501,7 @@ export const PREFLOP: readonly Template[] = [
     fixes: ['passive', 'fold'],
     praises: true,
     when: (s) => isPreflop(s) && equityWhenCalled(s) >= 0.55,
-    headline: (s) => `Strong hand: ${raiseWord(s)}`,
+    headline: (s) => `Strong hand: ${betWord(s)}`,
     body: (s) => {
       const wins = `about ${winsWhenCalled(s)}`;
       return s.mode === 'correct'
@@ -509,8 +510,8 @@ export const PREFLOP: readonly Template[] = [
             `You are the favourite even against the hands that keep going: ${hand(s)} ${verb(s, 'wins', 'win')} ${wins}.${stakes(s)}`,
           ]
         : [
-            lead(s, `Good ${raiseWord(s)}`, `${hand(s)} ${verb(s, 'wins', 'win')} ${wins} even against the hands that keep going.${stakes(s)}`),
-            lead(s, `Good ${raiseWord(s)}`, `you are the favourite even against the hands that keep going, ${wins}. More money in now is good for you.`),
+            lead(s, `Good ${betWord(s)}`, `${hand(s)} ${verb(s, 'wins', 'win')} ${wins} even against the hands that keep going.${stakes(s)}`),
+            lead(s, `Good ${betWord(s)}`, `you are the favourite even against the hands that keep going, ${wins}. More money in now is good for you.`),
           ];
     },
     terms: ['three-bet', 'value-bet'],
@@ -589,9 +590,9 @@ export const PREFLOP: readonly Template[] = [
     praises: true,
     when: (s) => isPreflop(s) && (getsEnoughFolds(s) || (getsJustEnoughFolds(s) && s.mode !== 'correct')) && getsSomeFolds(s),
     headline: (s) =>
-      getsJustEnoughFolds(s) ? `Just enough folds: ${raiseWord(s)}` : getsManyFolds(s) ? `Enough folds: ${raiseWord(s)}` : `Good enough to ${raiseWord(s)}`,
+      getsJustEnoughFolds(s) ? `Just enough folds: ${betWord(s)}` : getsManyFolds(s) ? `Enough folds: ${betWord(s)}` : `Good enough to ${betWord(s)}`,
     body: (s) => {
-      const praise = `Good ${raiseWord(s)}`;
+      const praise = `Good ${betWord(s)}`;
       const share = `${folds(s)} ${foldsGot(s)} of the time`;
       const wins = `${hand(s)} still ${verb(s, 'wins', 'win')} ${winsWhenCalled(s)} when called`;
       if (getsJustEnoughFolds(s)) {
@@ -650,7 +651,7 @@ export const PREFLOP: readonly Template[] = [
     body: (s) => {
       const limit = s.rival ? anyTwoFolds(s.facts, s.rival) : 1;
       const most = percent(limit);
-      const top = percent(s.facts.rank);
+      const top = topShare(s.facts.rank);
       return byLevel(s, {
         standard: [
           `If you fold more than ${most} here, ${rivalName(s)} profits with any two cards. ${capital(hand(s))} ${verb(s, 'is', 'are')} in your top ${top}, well inside the part to keep.`,

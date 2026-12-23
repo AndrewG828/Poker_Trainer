@@ -12,7 +12,7 @@ No-limit hold'em against bots that play close to perfect poker, and a coach who 
 
 **Opponents worth playing.** Balanced bots play a solution that they work out while the hand is running. Adaptive bots do the same and lean on the habits you show them. If you want to practise against people, sit down with a calling station, a nit, a maniac or two kinds of solid regulars.
 
-**A coach after every hand.** For each of your decisions you see how often you were winning, what the price was, what every option was worth, what the best play was and why. Luck is counted apart from skill. If a decision hurt, play it again from there.
+**A coach after every hand.** For each of your decisions you see how often you were winning, what the price was, what every option was worth, what the best play was and why. Against a calling station, a maniac or any other bot with a style, it also says what works best against that very player. Luck is counted apart from skill. If a decision hurt, play it again from there.
 
 **A way to improve.** Hints while you play, a history with a replayer, what your mistakes cost per 100 hands, the leaks that keep coming back, and the complete preflop charts with a drill.
 

@@ -27,8 +27,8 @@ describe('record', () => {
     expect(log.count).toBe(400);
   });
 
-  it('stays consistent whatever is answered', () => {
-    fc.assert(
+  it('stays consistent whatever is answered', async () => {
+    await fc.assert(
       fc.property(fc.array(fc.record({ hand: fc.nat({ max: 3 }), ok: fc.boolean() }), { maxLength: 80 }), (list) => {
         const log = list.reduce((now, { hand, ok }) => record(now, spot('ffr', hand), ok), NEW_LOG);
         expect(log.streak).toBeLessThanOrEqual(log.record);

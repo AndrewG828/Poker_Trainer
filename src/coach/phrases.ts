@@ -25,6 +25,9 @@ export const chips = (s: Spot, cents: number): string => amount(cents, s.facts.b
 /** What something is worth on average. "About" belongs in front of it. */
 export const average = (s: Spot, cents: number): string => averageAmount(cents, s.facts.bb, s.units);
 
+/** For "in the top 8%". The best hand of all is in the top 1%, not in the top 0%. */
+export const topShare = (rank: number): string => percent(Math.max(0.01, rank));
+
 /** False for amounts that would print as "0 bb". */
 export const isVisible = (s: Spot, cents: number): boolean => cents >= 0.05 * s.facts.bb;
 
@@ -33,15 +36,27 @@ export const isVisible = (s: Spot, cents: number): boolean => cents >= 0.05 * s.
 /* ------------------------------------------------------------------ */
 
 export const rivalName = (s: Spot): string => s.rival?.name ?? 'your opponents';
+
+/**
+ * The same for a sentence about how they play. Every number here is one of
+ * balanced play. Whoever is known to play differently must not get it pinned on
+ * them, least of all next to their real one.
+ */
+export const opponent = (s: Spot): string =>
+  s.facts.reads?.players.some(({ seat }) => seat === s.rival?.seat) ? 'a balanced opponent' : rivalName(s);
+
 /** "Kit's hands", "their hands" */
-export const theirHands = (s: Spot): string => (s.solo ? `${rivalName(s)}'s hands` : 'their hands');
+export const theirHands = (s: Spot): string => (s.solo ? `${opponent(s)}'s hands` : 'their hands');
 /** "Kit folds", "everyone folds" */
-export const folds = (s: Spot): string => (s.solo ? `${rivalName(s)} folds` : 'everyone folds');
+export const folds = (s: Spot): string => {
+  if (s.solo) return `${opponent(s)} folds`;
+  return s.facts.reads ? 'in balanced play everyone folds' : 'everyone folds';
+};
 
 /** "Kit calls", or "Kit calls or raises" where raises are a real part of it. */
 export function staysIn(s: Spot): string {
   const verb = (s.bet?.response?.raise ?? 0) >= 0.03 ? 'calls or raises' : 'calls';
-  return `${s.solo ? rivalName(s) : 'someone'} ${verb}`;
+  return `${s.solo ? opponent(s) : 'someone'} ${verb}`;
 }
 
 const BETS: Partial<Record<SpotKind, string>> = {
@@ -61,8 +76,8 @@ export const move = (s: Spot): string => BETS[s.facts.spot] ?? 'plays';
 export function against(s: Spot): string {
   // Whoever has not acted yet can still hold anything.
   if (s.facts.spot === 'open') return s.solo ? 'against a random hand' : `against ${counted(s.facts.opponents, 'random hand')}`;
-  if (s.duel) return `against the hands ${rivalName(s)} ${move(s)} here`;
-  if (s.facts.street > 0) return `against ${counted(s.facts.opponents, 'opponent')}`;
+  if (s.duel) return `against the hands ${opponent(s)} ${move(s)} here`;
+  if (s.facts.street > 0) return `against ${counted(s.facts.opponents, s.facts.reads ? 'balanced opponent' : 'opponent')}`;
   const isOne = s.facts.spot === 'vs-limp' && s.facts.opponents - s.facts.behind === 1;
   return isOne ? 'against the player already in' : 'against the players already in';
 }
@@ -132,6 +147,12 @@ export function playing(s: Spot, kind: ActionClass): string {
   return s.facing || s.facts.street === 0 ? 'raising' : 'betting';
 }
 
+/** What putting in more than the others is called here: "bet", "raise", or "re-raise" where somebody has raised. */
+export function betWord({ facing, facts: { street, spot } }: Spot): string {
+  if (!facing && street > 0) return 'bet';
+  return facing && spot !== 'open' && spot !== 'vs-limp' && spot !== 'vs-bet' ? 're-raise' : 'raise';
+}
+
 /** "a half-pot bet", "a raise to 18 bb", "an all-in" */
 export function theBet(s: Spot, o: OptionFacts | null): string {
   if (!o) return 'a bet';
@@ -183,15 +204,30 @@ export function hadText(s: Spot, had = percent(s.had)): string {
 /* Putting sentences together                                          */
 /* ------------------------------------------------------------------ */
 
+/** The sentence for the middle of another one. Names and hands like "AK" keep their capitals. */
+function within(s: Spot, sentence: string): string {
+  const startsWithName = (s.rival !== null && sentence.startsWith(s.rival.name)) || /^[A-Z]{2}/.test(sentence);
+  return startsWithName ? sentence : sentence.charAt(0).toLowerCase() + sentence.slice(1);
+}
+
 /**
  * The first sentence of a text. Praise comes in front of a fine decision
  * ("Good fold: you needed ..."), nothing in front of a correction or a hint.
  */
 export function lead(s: Spot, praise: string, sentence: string): string {
   if (s.mode !== 'praise') return capital(sentence);
-  const startsWithName = (s.rival !== null && sentence.startsWith(s.rival.name)) || /^[A-Z]{2}/.test(sentence);
-  return `${praise}: ${startsWithName ? sentence : sentence.charAt(0).toLowerCase() + sentence.slice(1)}`;
+  return `${needsScope(s, sentence) ? `${praise === 'Well played' ? 'Right' : praise} in balanced play` : praise}: ${within(s, sentence)}`;
 }
+
+/**
+ * Another play earns more against the players who are really there. Then a text
+ * that has nothing but praise for this one has to say where that holds.
+ */
+const needsScope = ({ outdone }: Spot, text: string): boolean => outdone && !/\bbalanced (?:play|opponent)/i.test(text);
+
+/** The same for a text without praise. */
+export const inBalancedPlay = (s: Spot, text: string): string =>
+  s.mode === 'praise' && needsScope(s, text) ? `In balanced play ${within(s, text)}` : text;
 
 /**
  * What was at stake, as a closing sentence with a space in front: the cost of

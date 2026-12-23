@@ -1,12 +1,14 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import type { DecisionFacts, SpotKind } from '@/brain/types';
-import { anyDecision, anyLevel } from './arbitrary';
+import { anyDecision, anyLevel, anyReadDecision } from './arbitrary';
 import { applies, wordings } from './explain';
 import { LIVE } from './facts';
 import { BAD_BEAT, fixture, FIXTURES, MISSED_VALUE } from './fixtures';
 import { GLOSSARY } from './glossary';
 import { verdict } from './grade';
+import { faults, isPraise } from './language';
+import { READ_CASES } from './readCases';
 import { reviewDecision } from './review';
 import { readSpot } from './spot';
 import { TEMPLATES } from './templates';
@@ -47,46 +49,6 @@ describe('reasons', () => {
 /* ------------------------------------------------------------------ */
 /* How the texts read                                                  */
 /* ------------------------------------------------------------------ */
-
-const words = (text: string): number => text.split(/[ \u00a0]+/).filter(Boolean).length;
-const sentences = (text: string): number => text.split(/(?<=[.!?])\s+/).length;
-
-const EXPERT_WORDS = /\b(equity|spr|mdf|ev|fold equity)\b/i;
-const JARGON =
-  /\b(equity|spr|mdf|ev|ranges?|solver|[345]-bet\w*|c-bet\w*|semi-bluff|bluff-catcher|implied|pot odds|block\w*|overbet|nuts|combos|realis\w+|polar\w*|merged|thin|open(?:s|ing)?|limp\w*|squeez\w*|defen[cd]\w*|dominat\w*|kickers?|a set|trips|overpair|gutshot|checked down|out of position|lojack|hijack|cutoff|under the gun)\b/i;
-const BLAME = /\b(unlucky|terrible|awful|horrible|stupid|obviously|you should have|your mistake)\b/i;
-
-/** What is wrong with the language of an explanation. */
-function faults({ headline, body, points }: Pick<Explanation, 'headline' | 'body' | 'points'>, level: Level): readonly string[] {
-  const all = [headline, body, ...points];
-  const fault = (name: string, texts: readonly string[], isWrong: (text: string) => boolean): string[] =>
-    texts.filter(isWrong).map((text) => `${name}: ${text}`);
-  /** The first words behind "Good call: " or "Bluff-catcher: ", without the reason in front. */
-  const start = (text: string): string => text.replace(/^(?:Good|Well|Easy) [a-z-]+: /, '').toLowerCase().split(/[ ,:]+/).slice(0, 3).join(' ');
-  return [
-    ...fault('more than six words', [headline], (text) => words(text) > 6),
-    ...fault('more than 40 words', [body], (text) => words(text) > 40),
-    ...fault('more than two sentences', [body], (text) => sentences(text) > 2),
-    ...fault('more than one sentence', points, (text) => sentences(text) > 1),
-    ...fault('no full stop', [body, ...points], (text) => !text.endsWith('.')),
-    ...fault('no capital', all, (text) => !/^[A-Z\d]/.test(text)),
-    ...fault('small letter after a full stop', all, (text) => /[.?] [a-z]/.test(text)),
-    ...fault('broken', all, (text) => /undefined|NaN|Infinity|null|[ ]{2}| [.,:;]|\.\.|[^\x20-\x7e\u00a0]|!|-\d|\b0\u00a0bb/.test(text)),
-    ...fault('wrong article', all, (text) => /\ba (?:[aei]|o(?!ne)|8|11%|18%)|\ban (?!8|11|18|SPR)[^aeiou]/i.test(text)),
-    ...fault('said twice', all, (text) => /\b(?:about|only|just) (?:(?:under|over) \d|0%)|\b(\w+) \1\b/i.test(text)),
-    ...fault('two colons in a sentence', all, (text) => text.split(/(?<=[.!?])\s+/).some((sentence) => sentence.split(':').length > 2)),
-    // A price is exact ("it costs 2 bb to win 6 bb"), a result is not.
-    ...fault('exact average', all, (text) => /\b(?:worth|gives? up|gave up|saves?|loses?|earns?|better by|costs|threw away) \d[\d.]*\u00a0bb(?! to win)/.test(text)),
-    ...fault('blames', all, (text) => BLAME.test(text)),
-    ...fault('says the headline again', [body], (text) => start(text) === start(headline)),
-    ...(level === 'beginner' ? fault('jargon', all, (text) => JARGON.test(text)) : []),
-    ...(level === 'standard' ? fault('expert word', all, (text) => EXPERT_WORDS.test(text)) : []),
-    ...(points.length > 4 ? ['more than four points'] : []),
-    ...(new Set(points).size < points.length ? ['the same point twice'] : []),
-  ];
-}
-
-const isPraise = (body: string): boolean => /^(Good|Well|Easy) [a-z-]+: /.test(body);
 
 describe('the language', () => {
   it.each(LEVELS)('is right in the solved examples and in the cases of the tests (%s)', (level) => {
@@ -314,6 +276,60 @@ describe('a great find', () => {
     ['it was not played', raise(140, { chosen: 0 })],
   ])('is nothing of the kind when %s', (_, facts) => {
     expect(explained(facts).id).not.toBe('GREAT_FIND');
+  });
+});
+
+describe('next to players with a style of their own', () => {
+  it('praises what only they make right as a good read, with the word for it', () => {
+    for (const { facts, praise } of READ_CASES) {
+      for (const level of LEVELS) {
+        const { id, headline, body, terms } = explained(facts, level);
+        expect(id === 'GOOD_READ').toBe(praise !== undefined);
+        if (!praise) continue;
+        expect(headline).toMatch(/^Good read: /);
+        expect(body).toMatch(/^Balanced play \w+/);
+        expect(terms).toEqual(expect.arrayContaining(['exploit', 'gto']));
+        expect(terms.filter((term) => !GLOSSARY[term])).toEqual([]);
+      }
+    }
+  });
+
+  it('praises a play without limits only where they pay for no other one', async () => {
+    let outdone = 0;
+    await fc.assert(
+      fc.property(anyReadDecision, anyLevel, (facts, level) => {
+        const { verdict: v, text, reads } = reviewDecision(facts, level);
+        if (facts.chosen < 0 || !v.free || !reads || reads.gainBb === 0) return;
+        outdone += 1;
+        expect(text.body).toMatch(/\bbalanced (?:play|opponent)/i);
+        expect(text.headline).not.toMatch(/^Easy\b/);
+        expect(text.id).not.toBe('GREAT_FIND');
+      }),
+      { numRuns: 3000 },
+    );
+    expect(outdone).toBeGreaterThan(300);
+  });
+
+  it('says about them what they did, and leaves what balanced play would do in their place to a balanced opponent', async () => {
+    /** The size of their bet, who acts first, and what is true of anybody. */
+    const FACTS = /(?:^|: )NAME bets? [^,]* pot, so you need|^You act (?:last|first) on every later street|\b(?:when|If) NAME folds\b|\bNAME (?:profits|can re-raise) with any/;
+    let named = 0;
+    const check = (facts: DecisionFacts, level: Level): void => {
+      const { verdict: v, text } = reviewDecision(facts, level);
+      if (v.read) return;
+      const people = facts.villains.filter(({ seat }) => facts.reads?.players.some((p) => p.seat === seat)).map(({ name }) => name);
+      const about = people.reduce((all, name) => all.replaceAll(name, 'NAME'), [text.headline, text.body, ...text.points].join('\n')).split(/\n|(?<=[.!?])\s+/);
+      for (const sentence of about.filter((line) => line.includes('NAME'))) {
+        named += 1;
+        expect(sentence).toMatch(FACTS);
+      }
+    };
+    for (const facts of EVERYTHING) {
+      const players = facts.villains.map(({ seat }) => ({ seat, style: 'nit' as const }));
+      for (const level of LEVELS) check({ ...facts, reads: { players, equity: facts.equity, options: facts.options } }, level);
+    }
+    await fc.assert(fc.property(anyReadDecision, anyLevel, check), { numRuns: 3000 });
+    expect(named).toBeGreaterThan(100);
   });
 });
 

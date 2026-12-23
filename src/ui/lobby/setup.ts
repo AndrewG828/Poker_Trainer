@@ -68,7 +68,7 @@ export const chipsInPot = (table: SavedSession): Cents => (table.script ? replay
 export const moneyFor = (worth: Cents, table: SavedSession | null): Cents => worth - (table ? chipsInPot(table) : 0);
 
 /** Won or lost at a table so far. */
-export const resultAt = (table: SavedSession): Cents => stake(table) - table.boughtIn;
+export const resultAt = (table: SavedSession): Cents => table.totals?.net ?? stake(table) - table.boughtIn;
 
 /* ---- the last choice ---- */
 

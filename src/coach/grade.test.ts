@@ -3,8 +3,12 @@ import { describe, expect, it } from 'vitest';
 import type { DecisionFacts, OptionFacts, Tier } from '@/brain/types';
 import { classFromName, parseCards } from '@/poker/cards';
 import type { ActionKind, Hole } from '@/poker/types';
-import { isInRange, withSoundCalls } from './facts';
-import { tolerance, verdict } from './grade';
+import { anyLevel, anyReadDecision, between } from './arbitrary';
+import { isInRange, played, withSoundCalls } from './facts';
+import { betterAgainstThem, gapTolerance, tolerance, verdict } from './grade';
+import { against } from './readCases';
+import { asTheyPlay } from './reads';
+import { facing, open } from './testCases';
 import { decision, option } from './testing';
 import type { Grade, Level } from './types';
 
@@ -112,17 +116,17 @@ describe('tolerance', () => {
   });
 });
 
-const amount = (max: number) => fc.double({ min: 0, max, noNaN: true });
+const amount = (max: number) => between(0, max);
 const tier = fc.constantFrom<Tier>('solver', 'multiway', 'estimate');
 const level = fc.constantFrom<Level>('beginner', 'standard', 'expert');
 
 /** Three to five options of all kinds with frequencies that add up to 1. */
 const anyDecision = fc
   .record({
-    weights: fc.array(fc.oneof(fc.constant(0), fc.double({ min: 0, max: 1, noNaN: true })), { minLength: 5, maxLength: 5 }),
-    evs: fc.array(fc.double({ min: -20, max: 40, noNaN: true }), { minLength: 5, maxLength: 5 }),
+    weights: fc.array(fc.oneof(fc.constant(0), amount(1)), { minLength: 5, maxLength: 5 }),
+    evs: fc.array(between(-20, 40), { minLength: 5, maxLength: 5 }),
     noises: fc.array(amount(0.3), { minLength: 5, maxLength: 5 }),
-    pot: fc.double({ min: 1.5, max: 400, noNaN: true }),
+    pot: between(1.5, 400),
     facing: fc.boolean(),
     chosen: fc.nat(4),
     /** How often balanced play brings the hand here. */
@@ -464,5 +468,110 @@ describe('a live hint', () => {
   it('has no grade to give but names the best option', () => {
     const facts = { ...choice(0.2, 0.3, 10), chosen: -1 };
     expect(verdict(facts, 'standard')).toMatchObject({ best: 0, free: true, loss: 0 });
+  });
+});
+
+describe('against players with a style of their own', () => {
+  /** A half-pot bet on the river: 25% needed. */
+  const river = (had: number, did: 'fold' | 'quiet'): DecisionFacts => facing({ street: 3, pot: 1800, toCall: 600, had, did });
+  const without = (facts: DecisionFacts): DecisionFacts => ({ ...facts, reads: null });
+
+  it('excuses an error that is right against them', () => {
+    const fold = river(0.38, 'fold');
+    expect(verdict(fold, 'standard')).toMatchObject({ grade: 'blunder', free: false });
+    expect(verdict(against('nit', fold, { had: 0.14 }), 'standard')).toEqual({ grade: 'good', loss: 0, lossBb: 0, free: true, edge: false, sizeOnly: false, best: 1, trivial: false, read: true });
+    // It does not have to be the very best play. Just as good is good enough.
+    expect(verdict(against('nit', fold, { had: 0.252 }), 'standard').read).toBe(true);
+  });
+
+  it('excuses nothing that is wrong against them as well', () => {
+    const fold = against('maniac', river(0.38, 'fold'), { had: 0.52 });
+    expect(verdict(fold, 'standard')).toEqual(verdict(without(fold), 'standard'));
+    // Less wrong is still wrong.
+    expect(verdict(against('nit', river(0.38, 'fold'), { had: 0.29 }), 'standard')).toEqual(verdict(river(0.38, 'fold'), 'standard'));
+  });
+
+  it('leaves the grade of a sound play alone, however much better another one would be', () => {
+    const call = against('nit', river(0.35, 'quiet'), { had: 0.11 });
+    expect(betterAgainstThem(call, call.chosen)?.action.kind).toBe('fold');
+    expect(verdict(call, 'standard')).toEqual(verdict(without(call), 'standard'));
+    expect(verdict(call, 'standard').grade).toBe('best');
+  });
+
+  it('advises what balanced play recommends, or else what risks the least, as long as nothing is clearly better', () => {
+    /** A check worth 5 bb, and two bets: balanced play takes the one with the index `usual`, and these players make this of them. */
+    const advice = (usual: number, small: number, large: number): number | undefined => {
+      const bet = (to: number, i: number): OptionFacts => option('bet', { to, freq: i === usual ? 1 : 0, ev: i === usual ? 700 : 400 });
+      const facts = decision({ street: 3, pot: 2000, options: [option('check', { freq: usual === 0 ? 1 : 0, ev: 500 }), bet(700, 1), bet(2000, 2)], chosen: 0 });
+      return betterAgainstThem(against('station', facts, { quiet: 0.25, answers: [{ fold: 0.1, called: 0.8, ev: small }, { fold: 0.2, called: 0.8, ev: large }] }), 0)?.action.to;
+    };
+    // 0.1 bb is within what these numbers can tell apart in a pot of 20 bb.
+    expect([advice(1, 900, 910), advice(2, 900, 890)]).toEqual([700, 2000]);
+    expect([advice(0, 900, 910), advice(0, 910, 900)]).toEqual([700, 700]);
+    // 1 bb is not.
+    expect([advice(1, 900, 1000), advice(2, 1000, 900), advice(0, 900, 1000)]).toEqual([2000, 700, 2000]);
+    expect(advice(0, 505, 400)).toBeUndefined();
+  });
+
+  it('never makes it right to fold where checking is free', () => {
+    const facts = open({ pot: 1000, had: 0.4, quiet: 0.4, did: 'quiet', bet: { to: 500, fold: 0.2, called: 0.2 } });
+    const given = against('maniac', { ...facts, options: [option('fold'), ...facts.options], chosen: 0 }, { quiet: 0, answers: [{ fold: 0, called: 0 }] });
+    expect(given.reads?.options.map((o) => o.ev)).toEqual([0, 0, -500]);
+    expect(verdict(given, 'standard')).toEqual(verdict(without(given), 'standard'));
+    expect(verdict(given, 'standard').grade).toBe('blunder');
+  });
+
+  it('does not take rough numbers for a reason', () => {
+    // Nothing has changed except that nobody knows it exactly.
+    const rough = against('nit', river(0.27, 'fold'), { had: 0.27, noise: 400 });
+    expect(verdict(rough, 'standard').lossBb).toBeGreaterThan(0.4);
+    expect(verdict(rough, 'standard').read).toBeUndefined();
+    const call = against('nit', river(0.27, 'quiet'), { had: 0.2, noise: 400 });
+    expect(betterAgainstThem(call, call.chosen)).toBeUndefined();
+  });
+
+  it('finds nothing better where nobody has a style, or where it is not known what that means', () => {
+    const { reads, ...old } = against('nit', river(0.35, 'quiet'), { had: 0.11 });
+    for (const facts of [old, { ...old, reads: null }, { ...old, tier: 'none' as const, reads }, { ...old, reads: { ...reads!, options: [] } }]) {
+      expect(asTheyPlay(facts)).toBeNull();
+      expect(betterAgainstThem(facts, facts.chosen)).toBeUndefined();
+      expect(verdict(facts, 'standard').read).toBeUndefined();
+    }
+  });
+
+  it('changes nothing about any verdict but to excuse an error', async () => {
+    let excused = 0;
+    await fc.assert(
+      fc.property(anyReadDecision, anyLevel, (facts, lvl) => {
+        const [before, after] = [verdict(without(facts), lvl), verdict(facts, lvl)];
+        if (after.read === undefined) {
+          expect(after).toEqual(before);
+          return;
+        }
+        excused += 1;
+        expect(before.free).toBe(false);
+        expect(facts.toCall > 0 || facts.options[facts.chosen].action.kind !== 'fold').toBe(true);
+        expect(after).toEqual({ ...before, grade: 'good', loss: 0, lossBb: 0, free: true, sizeOnly: false, edge: false, read: true });
+      }),
+      { numRuns: 6000 },
+    );
+    expect(excused).toBeGreaterThan(200);
+  });
+
+  it('excuses what earns the most against them, and nothing that is clearly behind', async () => {
+    await fc.assert(
+      fc.property(anyReadDecision, anyLevel, (facts, lvl) => {
+        const { lossBb, free } = verdict(without(facts), lvl);
+        const real = asTheyPlay(facts);
+        const me = real?.options[facts.chosen];
+        if (free || !real || !me || (me.action.kind === 'fold' && facts.toCall === 0)) return;
+        const top = played(real.options).reduce((best, o) => (o.ev > best.ev ? o : best));
+        const behind = (top.ev - me.ev) / facts.bb;
+        const { read = false } = verdict(facts, lvl);
+        if (behind <= 0) expect(read).toBe(true);
+        if (behind > gapTolerance(real, top, me) + 0.05 || behind >= lossBb) expect(read).toBe(false);
+      }),
+      { numRuns: 6000 },
+    );
   });
 });

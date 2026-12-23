@@ -23,7 +23,7 @@ The complete betting game before the flop is solved with CFR+ (counterfactual re
 
 The app ships twelve charts: stacks of 12, 20, 35, 60, 100 and 200 big blinds, each for heads-up and for a table of eight. A table with six players is one with eight at which the first two have folded, so the second set covers three to eight players. Between two depths the strategies are blended.
 
-Whatever the charts do not contain (limps, odd raise sizes, uneven stacks) is solved on the spot, starting from the ranges at that moment.
+Whatever the charts do not contain (limps, odd raise sizes, uneven stacks) is solved on the spot, starting from the ranges at that moment. A call that ends the betting needs no solve: its value is plain arithmetic with the chances of winning.
 
 ## After the flop
 
@@ -38,7 +38,7 @@ The work per decision is fixed, not the time, so a slow phone plays exactly as w
 
 ## Three or more players
 
-With three or more players there is no guarantee that play of this kind is unbeatable; nobody has one. The method is the one that top multiplayer programs use. To make good use of the time, the solver looks only at what can still happen from the current decision on, starts again after every action, and follows one randomly chosen reply per opponent where following all of them would take too long. The coach shows such results as approximate and allows twice the usual tolerance.
+With three or more players there is no guarantee that play of this kind is unbeatable; nobody has one. The method is the one that top multiplayer programs use. To make good use of the time, the solver looks only at what can still happen from the current decision on, starts again after every action, and follows one randomly chosen reply per opponent where following all of them would take too long. Decisions that it has not reached yet begin with a sensible guess, in which strong hands go on and weak ones give up. And if the values say at the end that a play is clearly worse than another one, it is left out, even if it looked good in the first rounds. The coach shows such results as approximate and allows twice the usual tolerance.
 
 ## Habits and how they are answered
 
@@ -69,13 +69,17 @@ The five styles with habits are the same balanced play, bent by bonuses in `engi
 
 ## The coach
 
-The coach follows the hand from the player's seat, always against balanced opponents, and starts while the hand is still being played. For every decision it knows:
+The coach follows the hand from the player's seat, first of all against balanced opponents, and starts while the hand is still being played. For every decision it knows:
 
 - the chance of winning against everything the others can hold at that point (not against the cards that turn up later),
 - the price of a call, and what the hand *plays like* once later betting is taken into account,
 - what every option is worth on average, and how often balanced play takes it.
 
 The grade depends on what the decision cost compared with the best option, measured against the size of the pot (`src/coach/grade.ts`). A difference that is smaller than the error of the solution costs nothing. Neither does an action that balanced play takes at least 10% of the time, unless it lags further behind than the solver can be wrong. The reasons in the text are picked from what can be checked in the numbers: each one has its conditions, and it is only used where they hold.
+
+**Against the people at the table.** While somebody with one of the five styles is in the hand, the coach asks for a second opinion: what would every option be worth against *them*? A second engine (`src/brain/scout.ts`) is told the style, reads their hands accordingly and looks for the best answer, with the same options, so that both opinions can be compared. Before the flop it knows how these players answer every further raise, because they and it go by the same charts, and how much more than usual a flop is worth against them (`engine/examples/edge.rs`). After the flop they keep their habits until the river.
+
+Such numbers are rougher than balanced ones, because everything depends on which hands the others have got here with. Two calculations that started differently agreed on the better of two plays in nine out of ten cases if the first saw a gap of at least 5% of the pot, and in about half of the cases below that. So advice that departs from balanced play needs a gap of that size. The grade stays that of balanced play, with one exception: if a play is an error in theory but right against these very players, it counts as a good read.
 
 Luck is kept apart from skill: all-in pots are also counted with their average result, and the review shows how the chances moved from street to street.
 
@@ -104,23 +108,23 @@ After the flop the price of grouping hands on later streets was measured by play
 
 **Answering habits.** Against a player who folds rivers 15 points too often, or too rarely, the plan made for the habit earns about 1% of the pot more per river than balanced play does.
 
-**The styles** as they come out in 300 deals at a table with six players, 100 big blinds deep:
+**The styles** as they come out at a table with all six of them, 100 big blinds deep, in 300 deals that everybody played from every seat:
 
 | | VPIP | PFR | 3-bet | Aggression | To showdown | Folds to a flop bet |
 |---|---|---|---|---|---|---|
-| Balanced | 25 | 18 | 10 | 2.4 | 24 | 37 |
-| Tight-aggressive | 23 | 18 | 7 | | | |
-| Loose-aggressive | 27 | 21 | 11 | 2.8 | 31 | 38 |
-| Tight | 15 | 12 | 5 | 2.2 | 25 | 52 |
-| Calling station | 48 | 7 | 2 | 0.9 | 35 | 30 |
-| Maniac | 52 | 41 | 21 | 3.6 | 20 | 31 |
+| Balanced | 28 | 18 | 12 | 2.4 | 22 | 42 |
+| Tight-aggressive | 20 | 15 | 9 | 2.9 | 22 | 59 |
+| Loose-aggressive | 27 | 19 | 8 | 2.1 | 25 | 33 |
+| Tight | 13 | 10 | 3 | 2.0 | 18 | 53 |
+| Calling station | 48 | 8 | 2 | 0.9 | 29 | 37 |
+| Maniac | 62 | 46 | 17 | 4.1 | 25 | 46 |
 
 ## What it cannot do
 
 - Before the flop, the value of later streets is a measured average, not solved hand by hand.
 - With three or more players the strategy is strong, but there is no proof how strong.
 - There is no rake, and there are no tournament prizes: every chip is worth the same.
-- The coach judges against balanced opponents. Against a calling station a bluff that is fine in theory still loses money.
+- Advice against particular opponents exists for the five styles, whose habits are known exactly. Adaptive bots count as balanced players, and nobody can tell the coach about people from another table.
 
 ## Tools
 

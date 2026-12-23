@@ -125,9 +125,15 @@ export interface RawChart {
 
 const kindCode = (action: Action): number => KINDS.indexOf(action.kind);
 
+/**
+ * What an engine works for (in the order of `init` in engine/src/api.rs). The coach takes more time than the bots.
+ * The scout knows how everybody with a style plays, and finds out what is best against them.
+ */
+const ROLES = ['bots', 'coach', 'scout'] as const;
+export type Role = (typeof ROLES)[number];
+
 interface Setup {
-  /** Asks for the coach's accuracy instead of the bots' speed. */
-  readonly isReview: boolean;
+  readonly role: Role;
   /** Share of the usual work. Tests lower it to be done sooner. */
   readonly effort: number;
   readonly mostKept: number;
@@ -148,8 +154,8 @@ export class Engine {
     this.x = this.open(instance);
   }
 
-  static async create(module: WebAssembly.Module, isReview: boolean, { effort = 1, mostKept = MOST_KEPT }: Partial<Setup> = {}): Promise<Engine> {
-    return new Engine(module, await WebAssembly.instantiate(module, {}), { isReview, effort, mostKept });
+  static async create(module: WebAssembly.Module, role: Role, { effort = 1, mostKept = MOST_KEPT }: Partial<Setup> = {}): Promise<Engine> {
+    return new Engine(module, await WebAssembly.instantiate(module, {}), { role, effort, mostKept });
   }
 
   private open(instance: WebAssembly.Instance): Exports {
@@ -168,7 +174,7 @@ export class Engine {
     const x = Object.fromEntries(
       Object.entries(instance.exports).map(([name, it]) => [name, typeof it === 'function' ? guard(it as () => number) : it]),
     ) as unknown as Exports;
-    x.init(this.setup.isReview ? 1 : 0, this.setup.effort);
+    x.init(ROLES.indexOf(this.setup.role), this.setup.effort);
     return x;
   }
 

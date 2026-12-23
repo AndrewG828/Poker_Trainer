@@ -1,13 +1,13 @@
 import type { KeyboardEvent } from 'react';
 import type { ReviewedDecision } from '@/coach/types';
 import type { AmountUnits } from '@/poker/format';
-import { GRADE_WORDS, GradeGlyph } from '@/ui/kit';
-import { formatAverageWithUnit, STREET_NAMES } from './words';
+import { GradeGlyph } from '@/ui/kit';
+import { formatAverageWithUnit, gradeWord, STREET_NAMES } from './words';
 
 /** "River: Blunder, costs about 4 bb" */
 export function describe({ facts, verdict }: ReviewedDecision, units: AmountUnits): string {
   const cost = verdict.loss > 0 ? `, costs about ${formatAverageWithUnit(verdict.loss, units)}` : '';
-  return `${STREET_NAMES[facts.street]}: ${GRADE_WORDS[verdict.grade]}${cost}`;
+  return `${STREET_NAMES[facts.street]}: ${gradeWord(verdict)}${cost}`;
 }
 
 interface DotProps {

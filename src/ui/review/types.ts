@@ -35,7 +35,7 @@ export interface ReviewBodyProps {
   readonly onRetry?: (decision: number) => void;
 }
 
-/** `HintCard` (src/ui/review/HintCard.tsx): what balanced play thinks about the decision the player has to make now. */
+/** `HintCard` (src/ui/review/HintCard.tsx): what balanced play thinks about the decision the player has to make now, or what earns more against these very players. */
 export interface HintCardProps {
   /** Null while the solver is still working. */
   readonly facts: DecisionFacts | null;

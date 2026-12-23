@@ -6,6 +6,7 @@ import type { DecisionFacts, OptionFacts, Tier } from '@/brain/types';
 import { classOf } from '@/poker/cards';
 import { handShares, highestEv, isInRange, LIVE, ofClass, optionClass, played, withSoundCalls, trust } from './facts';
 import { quietEv } from './price';
+import { asTheyPlay } from './reads';
 import type { ActionClass, Grade, Level, Verdict } from './types';
 
 /** From here on an action is a regular part of the mix. It costs nothing, unless the gap is too large to be solver error. */
@@ -21,6 +22,8 @@ const NOISE_FACTOR = 2.33;
 const MOST_NOISE = 0.08;
 /** Share of an option that counts as "always". */
 const PURE = 0.97;
+/** In big blinds: the smallest amount a text can print. Advice has to be worth that much. */
+const LEAST_GAIN = 0.1;
 
 /** Loss as a share of the pot up to which a decision is an inaccuracy, then a mistake. */
 const LIMITS: Readonly<Record<Level, { readonly inaccuracy: number; readonly mistake: number }>> = {
@@ -42,6 +45,20 @@ export function tolerance(potBb: number, gapNoiseBb: number, tier: Tier): number
 /** The tolerance between two options of one decision, in big blinds. */
 export function gapTolerance(facts: DecisionFacts, a: OptionFacts, b: OptionFacts): number {
   return tolerance(facts.pot / facts.bb, Math.hypot(a.noise, b.noise) / facts.bb, trust(facts));
+}
+
+/**
+ * The gap between two options is no error of the numbers, however large that is.
+ * The tolerance has an upper limit, so that rough numbers do not hide a real
+ * mistake. Advice that goes beyond balanced play must not rest on them.
+ */
+export const isBeyondNoise = (a: OptionFacts, b: OptionFacts): boolean =>
+  Math.abs(a.ev - b.ev) > NOISE_FACTOR * Math.hypot(a.noise, b.noise);
+
+/** The first play earns enough more than the second to advise it. */
+export function isClearlyBetter(facts: DecisionFacts, a: OptionFacts, b: OptionFacts): boolean {
+  const gain = (a.ev - b.ev) / facts.bb;
+  return gain >= LEAST_GAIN && gain > gapTolerance(facts, a, b) && isBeyondNoise(a, b);
 }
 
 /** A cell of the 13x13 chart together with the cells that touch it. */
@@ -119,7 +136,8 @@ function recommended({ options, bb }: DecisionFacts): OptionFacts | undefined {
 const isTop = (share: number, others: readonly number[]): boolean =>
   share >= TOP || share >= Math.max(...others) - TOP_MARGIN;
 
-export function verdict(raw: DecisionFacts, level: Level): Verdict {
+/** The decision by the rules of balanced play. */
+function balancedVerdict(raw: DecisionFacts, level: Level): Verdict {
   const facts = withSoundCalls(raw);
   const { options, bb } = facts;
   const potBb = facts.pot / bb;
@@ -212,4 +230,50 @@ export function verdict(raw: DecisionFacts, level: Level): Verdict {
     // An obvious spot that was played wrong is an error like any other.
     trivial: obvious && free,
   };
+}
+
+/** In big blinds. A loss that has shrunk by less than this is still the same. */
+const LEAST_CHANGE = 0.05;
+
+/**
+ * What balanced play calls an error gives nothing away against the players who
+ * are really there. That their numbers are rough is no proof of it: the loss has
+ * to be gone by the standards of balanced play as well, or at least half of it.
+ */
+function isGoodRead(raw: DecisionFacts, { lossBb }: Verdict): boolean {
+  const real = asTheyPlay(raw);
+  const top = real && recommended(real);
+  const me = real?.options[real.chosen];
+  // Nobody's habits make it right to give up for nothing.
+  if (!top || !me || (me.action.kind === 'fold' && raw.toCall === 0)) return false;
+  const behind = (top.ev - me.ev) / raw.bb;
+  const usual = gapTolerance(raw, raw.options[real.options.indexOf(top)], raw.options[raw.chosen]);
+  return behind <= gapTolerance(real, top, me) && behind <= Math.max(usual, lossBb / 2) && lossBb - behind >= LEAST_CHANGE;
+}
+
+/** A lead of up to this share of the pot is not worth leaving balanced play for, or risking more, if it may be none at all. */
+const SLIGHT = 0.05;
+
+/**
+ * The play to advise against the players who are really there, if one earns
+ * clearly more than option number `play`. Of several that are about as good it is
+ * the one that balanced play recommends, or else the one that risks the least.
+ */
+export function betterAgainstThem(facts: DecisionFacts, play: number): OptionFacts | undefined {
+  const real = asTheyPlay(facts);
+  const top = real && recommended(real);
+  const me = real?.options[play];
+  if (!top || !me || !isClearlyBetter(real, top, me)) return undefined;
+  const isAsGood = (o: OptionFacts): boolean =>
+    top.ev - o.ev <= Math.min(gapTolerance(real, top, o) * real.bb, SLIGHT * real.pot) && isClearlyBetter(real, o, me);
+  const all = facts.options.filter((_, i) => real.options[i] === top || isAsGood(real.options[i]));
+  const usual = recommended(withSoundCalls(facts));
+  return all.find(({ action }) => action === usual?.action) ?? all.reduce((least, o) => (o.action.to < least.action.to ? o : least));
+}
+
+/** Balanced play sets the grade. What is right against these very players is excused, and nothing gets worse by it. */
+export function verdict(facts: DecisionFacts, level: Level): Verdict {
+  const balanced = balancedVerdict(facts, level);
+  if (balanced.free || !isGoodRead(facts, balanced)) return balanced;
+  return { ...balanced, grade: 'good', loss: 0, lossBb: 0, free: true, sizeOnly: false, read: true };
 }

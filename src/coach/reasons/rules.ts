@@ -3,7 +3,7 @@ import type { OptionFacts } from '@/brain/types';
 import { CLEAR, equityWhenCalled, getsEnoughFolds, getsSomeFolds, isBlurred, isPreflop, isRiver, playsOn, priceIsGood, worth } from '../conditions';
 import { findKind, highestEv, LIVE, ofClass, optionClass, played } from '../facts';
 import { gapTolerance, IN_MIX } from '../grade';
-import { against, average, byLevel, doing, folds, foldsGot, hand, here, isVisible, playing, rivalName, sizeOf, winsWhenCalled } from '../phrases';
+import { against, average, byLevel, doing, folds, foldsGot, hand, here, isVisible, opponent, playing, sizeOf, winsWhenCalled } from '../phrases';
 import { isPlausible } from '../price';
 import type { Spot } from '../spot';
 import type { ActionClass } from '../types';
@@ -30,6 +30,8 @@ function mixedHalves(s: Spot): Halves | null {
   if (s.mode === 'correct') return null;
   const { options } = s.facts;
   const isEqual = (o: OptionFacts): boolean => Math.abs(o.ev - s.me.ev) <= gapTolerance(s.facts, s.me, o) * s.facts.bb;
+  /** Whoever hears that a kind of play is fine takes its usual size, so that one has to be. */
+  const isFine = (kind: ActionClass): boolean => ofClass(options, kind).every((o) => o.freq < HALF || isEqual(o));
   const halves = (mine: string, myShare: number, its: string, itsShare: number, other: OptionFacts, isSize: boolean): Halves => ({
     mine,
     its,
@@ -40,7 +42,7 @@ function mixedHalves(s: Spot): Halves | null {
 
   for (const kind of CLASSES) {
     const top = kind !== s.did && s.hand[kind] >= HALF && s.hand[s.did] >= HALF ? highestEv(played(ofClass(options, kind))) : undefined;
-    if (top && isEqual(top)) return halves(playing(s, s.did), s.hand[s.did], playing(s, kind), s.hand[kind], top, false);
+    if (top && isEqual(top) && isFine(kind) && isFine(s.did)) return halves(playing(s, s.did), s.hand[s.did], playing(s, kind), s.hand[kind], top, false);
   }
 
   const size = ofClass(options, s.did).find((o) => o !== s.me && o.freq >= HALF && s.me.freq >= HALF && isEqual(o));
@@ -135,7 +137,7 @@ export const RULES: readonly Template[] = [
       const isSure = s.had > 1 - 1e-6;
       const cost = `folding gave up about ${average(s, s.verdict.loss)}`;
       return [
-        `${isSure ? 'Nothing' : 'Hardly anything'} ${s.solo ? rivalName(s) : 'anyone'} can have here beats you. ${capital(cost)}.`,
+        `${isSure ? 'Nothing' : 'Hardly anything'} ${s.solo ? opponent(s) : 'anyone'} can have here beats you. ${capital(cost)}.`,
         `${isSure ? 'You held the winning hand every time in this spot' : `You win ${percent(s.had)} of the time here`}. Any call or raise makes money; ${cost}.`,
       ];
     },
@@ -161,7 +163,10 @@ export const RULES: readonly Template[] = [
       }
       return [
         `Folding was the mistake: you had ${had} when ${need} was enough, and gave up about ${loss}. ${capital(better)} is best: ${whyRaise(s)}.`,
-        `You needed only ${need} and had ${had}, so folding gave up about ${loss}. Calling was already right, and ${better} is even better: ${whyRaise(s)}.`,
+        // What the hand wins later can make it a call that is only just worth its price today.
+        ...(percent(s.had) === need
+          ? []
+          : [`You needed only ${need} and had ${had}, so folding gave up about ${loss}. Calling was already right, and ${better} is even better: ${whyRaise(s)}.`]),
       ];
     },
     terms: ['pot-odds', 'equity'],
@@ -184,7 +189,7 @@ export const RULES: readonly Template[] = [
       if (isBlurred(s, mix.gap)) {
         return byLevel(s, {
           beginner: [`${capital(both)} are both fine with this hand. The two are too close to matter.`],
-          standard: [`The solver mixes here, ${mix.shares}. The two are too close to matter.`],
+          standard: [`Balanced play mixes here, ${mix.shares}. The two are too close to matter.`],
         });
       }
       return byLevel(s, {
@@ -194,9 +199,9 @@ export const RULES: readonly Template[] = [
         ],
         standard: [
           isCallOrFold
-            ? `${line} The solver mixes: ${mix.shares}.`
-            : `The solver mixes here, ${mix.shares}, and both are worth the same.`,
-          `Too close to matter: the solver is ${mix.shares}. Neither gives anything away.`,
+            ? `${line} Balanced play mixes: ${mix.shares}.`
+            : `Balanced play mixes here, ${mix.shares}, and both are worth the same.`,
+          `Too close to matter: balanced play is ${mix.shares}. Neither gives anything away.`,
         ],
       });
     },
@@ -225,8 +230,8 @@ export const RULES: readonly Template[] = [
           `Not a mistake, but ${more} on average.`,
         ],
         standard: [
-          `The solver does this ${percent(s.me.freq)} of the time with this hand, so it is no mistake. ${capital(more)}.`,
-          `Part of the mix: the solver is ${doing(s, s.me)} ${percent(s.me.freq)} of the time. ${capital(more)}, so lean towards that.`,
+          `Balanced play does this ${percent(s.me.freq)} of the time with this hand, so it is no mistake. ${capital(more)}.`,
+          `Part of the mix: balanced play is ${doing(s, s.me)} ${percent(s.me.freq)} of the time. ${capital(more)}, so lean towards that.`,
         ],
       });
     },
@@ -248,8 +253,8 @@ export const RULES: readonly Template[] = [
           `This hand sits on the border. ${capital(itsChoice(s))} is the normal play, but ${whyUnusualIsFine(s)}.`,
         ],
         standard: [
-          `The solver prefers ${itsChoice(s)} with ${seat}, but ${whyUnusualIsFine(s)}.`,
-          `This hand sits on the border of the range. The solver leans towards ${itsChoice(s)}, but ${whyUnusualIsFine(s)}.`,
+          `Balanced play prefers ${itsChoice(s)} with ${seat}, but ${whyUnusualIsFine(s)}.`,
+          `This hand sits on the border of the range. Balanced play leans towards ${itsChoice(s)}, but ${whyUnusualIsFine(s)}.`,
         ],
       });
     },
@@ -270,8 +275,8 @@ export const RULES: readonly Template[] = [
           `Most of the time ${itsChoice(s)} is the choice here. This time ${whyUnusualIsFine(s)}.`,
         ],
         standard: [
-          `The solver almost never does this: its choice is ${itsChoice(s)}. Still, ${whyUnusualIsFine(s)}.`,
-          `The solver prefers ${itsChoice(s)} with this hand, but ${whyUnusualIsFine(s)}.`,
+          `Balanced play almost never does this: its choice is ${itsChoice(s)}. Still, ${whyUnusualIsFine(s)}.`,
+          `Balanced play prefers ${itsChoice(s)} with this hand, but ${whyUnusualIsFine(s)}.`,
         ],
       }),
     terms: ['ev'],
@@ -310,7 +315,7 @@ export const RULES: readonly Template[] = [
       if (!isLevel(s)) {
         return byLevel(s, {
           beginner: [`${capital(usual)} is the more common play here, but now and then this one is fine too.`],
-          standard: [`This is part of the mix: the solver does it ${share} of the time with this hand and prefers ${usual}.`],
+          standard: [`This is part of the mix: balanced play does it ${share} of the time with this hand and prefers ${usual}.`],
         });
       }
       return byLevel(s, {
@@ -319,8 +324,8 @@ export const RULES: readonly Template[] = [
           `${capital(usual)} is the more common choice here. Doing this now and then costs nothing.`,
         ],
         standard: [
-          `The solver does this ${share} of the time with this hand, and it costs nothing.`,
-          `The solver usually prefers ${usual} and does this ${share} of the time. Both are worth about the same.`,
+          `Balanced play does this ${share} of the time with this hand, and it costs nothing.`,
+          `Balanced play usually prefers ${usual} and does this ${share} of the time. Both are worth about the same.`,
         ],
       });
     },

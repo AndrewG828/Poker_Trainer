@@ -44,7 +44,7 @@ describe('loadAssets', () => {
     const asked = serveFiles();
     const { engine: module, charts, rest } = await loadAssets(() => {}, { players: 2, depth: 100 });
     expect(asked.sort()).toEqual([...SMALL, 'engine.wasm']);
-    const engine = await Engine.create(module, false);
+    const engine = await Engine.create(module, 'bots');
     for (const chart of [...charts, ...(await rest!())]) engine.addChart(chart);
     expect(engine.charts()).toHaveLength(12);
   });

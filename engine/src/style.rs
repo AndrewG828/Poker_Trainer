@@ -67,7 +67,7 @@ pub fn habits(style: Style) -> Option<Habits> {
         Style::Tag => Habits {
             open: [0.10, 0.0, 0.0, 0.0, 0.0],
             versus: [0.20, 0.0, 0.0, 0.0, -0.14],
-            deep: [0.14, 0.0, 0.0, 0.0, -0.08],
+            deep: [0.14, 0.0, 0.0, 0.0, -0.60],
             limp: None,
             post: [z, [0.03, 0.0, 0.0, 0.03, 0.01], [0.03, 0.0, 0.0, 0.0, -0.01], [0.03, 0.0, 0.0, -0.02, -0.03]],
             big: 0.03,
@@ -75,7 +75,7 @@ pub fn habits(style: Style) -> Option<Habits> {
         Style::Lag => Habits {
             open: [-0.22, 0.0, 0.0, 0.0, 0.10],
             versus: [-0.15, 0.0, 0.05, 0.0, 0.05],
-            deep: [-0.15, 0.0, 0.0, 0.0, 0.08],
+            deep: [-0.15, 0.0, 0.10, 0.0, -0.45],
             limp: None,
             post: [z, [-0.01, 0.0, 0.0, 0.04, 0.03], [-0.02, 0.0, 0.0, 0.04, 0.03], [-0.02, 0.0, 0.0, 0.04, 0.02]],
             big: 0.03,
@@ -99,12 +99,30 @@ pub fn habits(style: Style) -> Option<Habits> {
         Style::Maniac => Habits {
             open: [-0.55, 0.0, 0.0, 0.0, 0.20],
             versus: [-0.60, 0.0, 0.15, 0.0, 0.10],
-            deep: [-0.60, 0.0, 0.0, 0.0, 0.30],
+            deep: [-0.80, 0.0, 0.40, 0.0, -0.10],
             limp: Some(-0.20),
             post: [z, [-0.07, -0.02, 0.03, 0.08, 0.07], [-0.08, -0.02, 0.03, 0.08, 0.07], [-0.08, -0.02, 0.03, 0.08, 0.06]],
             big: 0.06,
         },
     })
+}
+
+/// Chances to win at showdown that `edges` is about.
+const STRENGTHS: [f32; 5] = [0.3, 0.45, 0.6, 0.72, 0.85];
+
+/// What hands of these strengths win more after the flop from somebody whose
+/// style is known than from a good player with the same range: in pots, with 20
+/// times the pot behind. Only maniacs give away a lot. The others lose most of
+/// what they lose with the hands that they get there with.
+fn edges(style: Style) -> [f32; 5] {
+    match style {
+        Style::Gto | Style::Adaptive => [0.0; 5],
+        Style::Tag => [0.015, 0.01, 0.015, 0.01, 0.0],
+        Style::Lag => [0.01, 0.01, 0.02, 0.03, 0.06],
+        Style::Nit => [0.03, 0.035, 0.0, -0.05, -0.12],
+        Style::Station => [-0.01, 0.01, 0.03, 0.03, 0.0],
+        Style::Maniac => [0.015, 0.02, 0.075, 0.15, 0.26],
+    }
 }
 
 /// Value of limping for hands balanced play would raise or fold, in big blinds:
@@ -137,6 +155,16 @@ pub struct Plan {
 }
 
 impl Style {
+    /// Share of the pot that a hand with this chance to win gets on top after the
+    /// flop, for whoever knows the style (measured with `examples/edge.rs`).
+    /// `behind` is the rest of the stacks, in pots.
+    pub fn edge(self, equity: f32, behind: f32) -> f32 {
+        let (x, y) = (STRENGTHS, edges(self));
+        let i = (1..x.len() - 1).find(|&i| equity < x[i]).unwrap_or(x.len() - 1);
+        let t = ((equity - x[i - 1]) / (x[i] - x[i - 1])).clamp(0.0, 1.0);
+        (y[i - 1] + t * (y[i] - y[i - 1])) * (behind / 20.0).sqrt().min(1.5)
+    }
+
     /// What becomes of a decision in the hands of a player with this style.
     /// `limp_to` is what they have in front after calling the big blind, and
     /// `class_of` says which of the 169 kinds of hand each one in the list is.
@@ -161,7 +189,8 @@ impl Style {
         let (unit, lean, tau) = match (at.street, at.raises) {
             (0, 0) => (at.bb as f32, h.open, 0.15),
             (0, 1) => (at.bb as f32, h.versus, 0.15),
-            (0, _) => (at.bb as f32, h.deep, 0.15),
+            // In the pots after a third and a fourth raise a big blind is nothing.
+            (0, n) => (at.bb as f32 * [1.0, 3.0, 25.0][n.min(4) - 2], h.deep, 0.15),
             _ => (at.pot as f32, h.post[at.street], 0.05),
         };
         let bonus: Vec<f32> = actions

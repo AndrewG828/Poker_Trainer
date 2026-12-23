@@ -4,7 +4,7 @@ import { act, createHand, legal } from '@/poker/rules';
 import { deal, play, playHand, randomAction, randomConfig, type DealOptions } from '@/poker/testing';
 import type { Action, HandState } from '@/poker/types';
 import { createMockBrain } from './mock';
-import type { BotDecision, BotStyle, Brain, DecisionFacts, HandFacts, SeatProfile } from './types';
+import type { BotDecision, BotStyle, Brain, DecisionFacts, HandFacts, ReadFacts, SeatProfile } from './types';
 
 const STYLES: readonly BotStyle[] = ['gto', 'adaptive', 'tag', 'lag', 'nit', 'station', 'maniac'];
 
@@ -82,6 +82,7 @@ function expectFacts(facts: DecisionFacts, state: HandState): void {
   const hero = classOf(...facts.hole);
   expect(total(facts.strategyGrid.map((grid) => grid[hero]))).toBeCloseTo(1, 4);
 
+  expectReads(facts, state);
   expect(facts.villains.map((v) => v.seat)).toEqual(players.flatMap((p, seat) => (seat === 0 || p.folded ? [] : [seat])));
   expect(facts.opponents).toBe(facts.villains.length);
   for (const { grid, combos, width, beaten, classes } of facts.villains) {
@@ -94,6 +95,30 @@ function expectFacts(facts: DecisionFacts, state: HandState): void {
       expect(total(classes.map((c) => c.share * c.beaten))).toBeCloseTo(beaten, 6);
     }
   }
+}
+
+/** The same decision against people with a style of their own: only where there are some, and option by option. */
+function expectReads({ reads, options, villains, offPolicy, effective, toCall }: DecisionFacts, state: HandState): void {
+  expect(Boolean(reads)).toBe(offPolicy);
+  if (!reads) return;
+  expect(reads.players.length).toBeGreaterThan(0);
+  for (const { seat, style } of reads.players) {
+    expect(villains.map((v) => v.seat)).toContain(seat);
+    expect(['gto', 'adaptive']).not.toContain(style);
+  }
+  expectShares([reads.equity, ...reads.options.map((o) => o.freq)]);
+  expect(total(reads.options.map((o) => o.freq))).toBeCloseTo(1, 5);
+  expect(reads.options).toHaveLength(options.length);
+  reads.options.forEach(({ freq, ev, noise, response }, i) => {
+    const usual = options[i];
+    expect(noise).toBe(usual.noise);
+    expect(ev).toBeGreaterThanOrEqual(-effective - 0.01);
+    expect(ev).toBeLessThanOrEqual(mostToWin(state) + 0.01);
+    if (usual.action.kind === 'fold') expect({ ev, free: toCall === 0 && freq > 0 }).toEqual({ ev: 0, free: false });
+    expect(response !== null).toBe(usual.response !== null);
+    if (response) expectShares(Object.values(response));
+    if (response) expect(response.raise + response.fold).toBeLessThanOrEqual(1 + 1e-6);
+  });
 }
 
 function expectDecision({ action, mix, source, lean }: BotDecision, state: HandState, style: SeatProfile['style']): void {
@@ -624,8 +649,73 @@ describe('styles', () => {
     for (const style of STYLES) {
       const brain = createMockBrain();
       brain.sync(spot, seated(spot, style));
-      expect((await brain.hint(spot)).offPolicy).toBe(style !== 'gto' && style !== 'adaptive');
+      const { offPolicy, reads } = await brain.hint(spot);
+      expect(offPolicy).toBe(style !== 'gto' && style !== 'adaptive');
+      expect(reads?.players ?? []).toEqual(offPolicy ? [{ seat: 1, style }] : []);
     }
+  });
+
+  /** The balanced decision of the hero and the same one against people of this style. */
+  async function readAgainst(spot: HandState, style: BotStyle): Promise<{ readonly facts: DecisionFacts; readonly reads: ReadFacts }> {
+    const brain = createMockBrain();
+    brain.sync(spot, seated(spot, style));
+    const facts = await brain.hint(spot);
+    return { facts, reads: facts.reads! };
+  }
+
+  it('show in how people answer a bet', async () => {
+    const top = { holes: ['Kd 8h'], board: 'Kh 9c 4s 2d 6s' };
+    const turn = playHand([20000, 20000], '500 c | x 330 c | x', top);
+    const river = playHand([20000, 20000], '500 c | x 330 c | x x | x', top);
+    const button = playHand([20000, 20000, 20000], '', { button: 0, ...top });
+    for (const [spot, givesUp, stays] of [[river, 'nit', 'station'], [turn, 'nit', 'maniac'], [button, 'nit', 'maniac']] as const) {
+      for (const [style, direction] of [[givesUp, 1], [stays, -1]] as const) {
+        const { facts, reads } = await readAgainst(spot, style);
+        const bets = facts.options.flatMap(({ response }, i) => (response ? [{ usual: response, real: reads.options[i].response! }] : []));
+        expect(bets.length).toBeGreaterThan(0);
+        for (const { usual, real } of bets) {
+          expect(Math.sign(real.fold - usual.fold)).toBe(direction);
+          if (style === 'nit') expect(real.equityWhenCalled).toBeLessThan(usual.equityWhenCalled);
+        }
+      }
+    }
+  });
+
+  it('never make anybody fold the best hand', async () => {
+    // Somebody who has bet three times and loves to fold, and the hero raises all-in.
+    const spot = playHand([20000, 20000], '500 c | x 330 c | x 1200 c | x 2700', { button: 1, holes: ['9d 8d'], board: 'Kh 9c 4s 2d 6s' });
+    const { facts, reads } = await readAgainst(spot, 'nit');
+    const jam = facts.options.findIndex((o) => o.allIn && isAggressive(o.action));
+    expect(reads.options[jam].response!.fold).toBeGreaterThan(facts.options[jam].response!.fold);
+    expect(reads.options[jam].response!.fold).toBeLessThan(0.95);
+  });
+
+  it('show in what a bet means', async () => {
+    const bluffCatcher = playHand([20000, 20000], '500 c | x 330 c | x 1200 c | x 2700', { button: 1, holes: ['9d 8d'], board: 'Kh 9c 4s 2d 6s' });
+    const [tight, loose] = [await readAgainst(bluffCatcher, 'nit'), await readAgainst(bluffCatcher, 'maniac')];
+    expect(tight.reads.equity).toBeLessThan(tight.facts.equity - 0.05);
+    expect(loose.reads.equity).toBeGreaterThan(loose.facts.equity + 0.05);
+    const call = tight.facts.options.findIndex((o) => o.action.kind === 'call');
+    expect([tight, loose].map(({ reads }) => reads.options[call].freq)).toEqual([0, 1]);
+    // Only the showdown can follow, so the win chance and the price settle what a call is worth.
+    for (const { facts: { pot, toCall }, reads } of [tight, loose])
+      expect(reads.options[call].ev).toBeCloseTo(reads.equity * (pot + toCall) - toCall, 0);
+  });
+
+  it('do not show in those who play balanced', async () => {
+    const spot = playHand([20000, 20000, 20000], '500 c c | x x', { button: 0, holes: ['Ks Jd'], board: 'Kh 9c 4s' });
+    const at = (styles: readonly BotStyle[]): Promise<DecisionFacts> => {
+      const brain = createMockBrain();
+      brain.sync(spot, seated(spot).map((seat, i) => (i === 0 ? seat : { ...seat, style: styles[i - 1] })));
+      return brain.hint(spot);
+    };
+    const [balanced, mixed] = [await at(['gto', 'adaptive']), await at(['gto', 'station'])];
+    expect(balanced.reads).toBeUndefined();
+    expect(mixed.reads?.players).toEqual([{ seat: 2, style: 'station' }]);
+    // The balanced view of the decision does not change with the people.
+    const { reads, offPolicy, villains, ...rest } = mixed;
+    expect(rest).toEqual(Object.fromEntries(Object.entries(balanced).filter(([key]) => key in rest)));
+    expect([reads !== undefined, offPolicy, villains.length]).toEqual([true, true, 2]);
   });
 });
 

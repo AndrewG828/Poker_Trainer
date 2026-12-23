@@ -1,7 +1,6 @@
 import type { AmountUnits } from '@/poker/format';
 import { ACTION_COLORS, StrategyBar } from '@/ui/charts';
-import { compare } from './plays';
-import type { Play } from './plays';
+import type { Play, Side } from './plays';
 import { formatAverageWithUnit } from './words';
 
 /** The colour of a play, for lists. */
@@ -14,18 +13,17 @@ export function Mix({ plays }: { readonly plays: readonly Play[] }) {
   return <StrategyBar mix={plays} chosen={plays.findIndex((p) => p.mine)} legend={false} />;
 }
 
-/** The two plays that matter, side by side: the player's own and the best one, or the best two. */
-export function Versus({ plays, units }: { readonly plays: readonly Play[]; readonly units: AmountUnits }) {
-  const sides = compare(plays);
+/** The two plays that matter, side by side. */
+export function Versus({ sides, units }: { readonly sides: readonly Side[]; readonly units: AmountUnits }) {
   return (
-    <dl className="rv-versus" data-even={sides[1]?.word === 'As good' || undefined}>
-      {sides.map(({ word, play }) => (
+    <dl className="rv-versus" data-stacked={sides.some(({ word }) => word.length > 5) || undefined}>
+      {sides.map(({ word, play, ev }) => (
         <div key={word}>
           <dt>{word}</dt>
           <dd>
             <Swatch color={play.color} />
             <b>{play.short}</b>
-            <span className="num">{formatAverageWithUnit(play.ev, units, { sign: true })}</span>
+            <span className="num">{formatAverageWithUnit(ev, units, { sign: true })}</span>
           </dd>
         </div>
       ))}

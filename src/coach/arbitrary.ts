@@ -1,15 +1,19 @@
 /** Legal decisions with arbitrary numbers in them, for property tests. */
 import * as fc from 'fast-check';
-import type { DecisionFacts, OptionFacts, RangeClass, SpotKind, Tier, VillainFacts } from '@/brain/types';
+import type { BotStyle, DecisionFacts, OptionFacts, RangeClass, ReadOption, SpotKind, Tier, VillainFacts } from '@/brain/types';
 import { classFromName, newDeck } from '@/poker/cards';
 import type { Position, Street } from '@/poker/types';
-import { withSoundCalls } from './facts';
+import { clamp01, withSoundCalls } from './facts';
 import { option } from './testing';
 import type { Level } from './types';
 
 const BB = 100;
 
-const share = fc.double({ min: 0, max: 1, noNaN: true });
+const STEPS = 2 ** 20;
+/** Evenly spread numbers. `fc.double` picks one of all the numbers a computer can write, and nearly all of those below 1 are next to nothing. */
+export const between = (min: number, max: number): fc.Arbitrary<number> => fc.integer({ min: 0, max: STEPS }).map((step) => min + (step / STEPS) * (max - min));
+
+const share = between(0, 1);
 /** Zero is common in real strategies and the place where texts go wrong. */
 const frequency = fc.oneof({ weight: 1, arbitrary: fc.constant(0) }, { weight: 2, arbitrary: share });
 const several = <T>(arbitrary: fc.Arbitrary<T>, length: number): fc.Arbitrary<T[]> =>
@@ -47,7 +51,7 @@ const OPPONENTS: readonly { readonly name: string; readonly position: Position }
 const anyClasses: fc.Arbitrary<VillainFacts['classes']> = fc
   .record({
     keys: fc.subarray([...CLASSES], { minLength: 1 }),
-    weights: several(fc.double({ min: 0.01, max: 1, noNaN: true }), CLASSES.length),
+    weights: several(between(0.01, 1), CLASSES.length),
     beaten: several(fc.oneof(fc.constant(0), fc.constant(1), share), CLASSES.length),
   })
   .map(({ keys, weights, beaten }) => {
@@ -69,7 +73,7 @@ export const anyDecision: fc.Arbitrary<DecisionFacts> = fc
     opponents: fc.constantFrom(1, 1, 1, 2, 3, 5),
     behind: fc.nat(5),
     pot: fc.integer({ min: 150, max: 40_000 }),
-    price: fc.oneof(fc.constant(0), fc.double({ min: 0.02, max: 0.5, noNaN: true })),
+    price: fc.oneof(fc.constant(0), between(0.02, 0.5)),
     inFront: fc.constantFrom(0, 0, 250),
     stack: fc.integer({ min: 100, max: 60_000 }),
     covered: share,
@@ -79,7 +83,7 @@ export const anyDecision: fc.Arbitrary<DecisionFacts> = fc
     canFoldForFree: fc.boolean(),
     frequencies: several(frequency, 6),
     values: several(share, 6),
-    noises: several(fc.double({ min: 0, max: 0.2, noNaN: true }), 6),
+    noises: several(between(0, 0.2), 6),
     folds: several(share, 6),
     chances: several(share, 24),
     outs: fc.nat(21),
@@ -183,3 +187,58 @@ export const anyDecision: fc.Arbitrary<DecisionFacts> = fc
   });
 
 export const anyLevel = fc.constantFrom<Level>('beginner', 'standard', 'expert');
+
+/* ------------------------------------------------------------------ */
+/* Against players with a style of their own                           */
+/* ------------------------------------------------------------------ */
+
+const STYLES: readonly BotStyle[] = ['tag', 'lag', 'nit', 'station', 'maniac'];
+
+/** Close to the balanced number, or anywhere. */
+const moved: fc.Arbitrary<(balanced: number) => number> = fc.oneof(
+  between(-0.08, 0.08).map((by) => (balanced: number) => clamp01(balanced + by)),
+  share.map((x) => () => x),
+);
+/** The same for what an option is worth, in pots. */
+const shifted: fc.Arbitrary<(balanced: number) => number> = fc.oneof(
+  between(-0.1, 0.1).map((by) => (balanced: number) => balanced + by),
+  between(-0.8, 1.8).map((x) => () => x),
+);
+
+/** Decisions in which at least one opponent plays their own way, with any numbers about that. */
+export const anyReadDecision: fc.Arbitrary<DecisionFacts> = fc
+  .record({
+    facts: anyDecision,
+    first: fc.nat(4),
+    styles: several(fc.constantFrom<BotStyle>('gto', 'gto', ...STYLES), 5),
+    style: fc.constantFrom(...STYLES),
+    equity: moved,
+    worth: several(shifted, 6),
+    folds: several(moved, 6),
+    called: several(moved, 6),
+    raises: several(share, 6),
+    knowsAnswers: fc.constantFrom(true, true, true, false),
+    noises: several(fc.oneof(fc.constant(0), between(0, 0.2), between(0, 3)), 6),
+    isSure: fc.boolean(),
+    frequencies: several(frequency, 6),
+  })
+  .map((r) => {
+    const { facts } = r;
+    const players = facts.villains
+      .map(({ seat }, i) => ({ seat, style: i === r.first % facts.villains.length ? r.style : r.styles[i] }))
+      .filter(({ style }) => style !== 'gto');
+    const answers = facts.options.map((o, i): ReadOption => {
+      if (o.action.kind === 'fold') return { freq: 0, ev: 0, noise: 0, response: null };
+      const fold = r.folds[i](o.response?.fold ?? 0);
+      const response = r.knowsAnswers && o.response ? { ...o.response, fold, raise: (1 - fold) * r.raises[i], equityWhenCalled: r.called[i](o.response.equityWhenCalled) } : null;
+      return { freq: 0, ev: r.worth[i](o.ev / facts.pot) * facts.pot, noise: r.noises[i] * BB, response };
+    });
+    // The best answer never gives up for nothing.
+    const isSensible = facts.options.map((o) => o.action.kind !== 'fold' || facts.toCall > 0);
+    const top = Math.max(...answers.filter((_, i) => isSensible[i]).map((o) => o.ev));
+    const weights = answers.map((o, i) => (!isSensible[i] ? 0 : r.isSure ? (o.ev === top ? 1 : 0) : r.frequencies[i]));
+    const total = weights.reduce((a, b) => a + b, 0);
+    const first = isSensible.indexOf(true);
+    const options = answers.map((o, i) => ({ ...o, freq: total > 0 ? weights[i] / total : i === first ? 1 : 0 }));
+    return { ...facts, offPolicy: true, reads: { players, equity: r.equity(facts.equity), options } };
+  });

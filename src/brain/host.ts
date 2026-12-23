@@ -1,14 +1,16 @@
 /**
  * What runs inside the two workers: one for the bots, one for the coach. Each
- * has its own engine. If an engine ever crashes, a new one takes its place and
- * the question is asked once more.
+ * has its own engine, and the coach gets another one once somebody at the table
+ * plays in a style of their own. If an engine ever crashes, a new one takes its
+ * place and the question is asked once more.
  */
 import type { Card, HandState, Hole } from '@/poker/types';
-import { Analyst } from './analyst';
+import { Analyst, LONGEST_HINT_MS } from './analyst';
 import { Bots } from './bots';
 import { chartIndexOf, chartNodeOf } from './chartNode';
-import { Engine } from './engine';
+import { Engine, type Role } from './engine';
 import type { PublicHand } from './hand';
+import { readFacts, Scout, strangersAt } from './scout';
 import type { BotDecision, ChartIndex, ChartNode, DecisionFacts, Equity, HandFacts, SeatProfile, Tendency } from './types';
 
 export interface Assets {
@@ -28,7 +30,7 @@ class Room<T extends { readonly engine: Engine }> {
 
   constructor(
     private readonly assets: Assets,
-    private readonly isReview: boolean,
+    private readonly role: Role,
     private readonly furnish: (engine: Engine) => T,
   ) {
     this.charts = [...assets.charts];
@@ -36,7 +38,7 @@ class Room<T extends { readonly engine: Engine }> {
   }
 
   private async make(): Promise<T> {
-    const engine = await Engine.create(this.assets.engine, this.isReview);
+    const engine = await Engine.create(this.assets.engine, this.role);
     for (const chart of this.charts) engine.addChart(chart);
     return this.furnish(engine);
   }
@@ -76,7 +78,7 @@ export class BotsHost {
   private strength = 1;
 
   async load(assets: Assets): Promise<void> {
-    this.room = new Room(assets, false, (engine) => {
+    this.room = new Room(assets, 'bots', (engine) => {
       if (this.memory) engine.loadMemory(this.memory);
       engine.setStrength(this.strength);
       return { engine, bots: new Bots(engine, clock) };
@@ -124,14 +126,20 @@ export class BotsHost {
 
 export class CoachHost {
   private room: Room<{ readonly engine: Engine; readonly analyst: Analyst }> | null = null;
+  private assets: Assets | null = null;
+  private scouts: Room<{ readonly engine: Engine; readonly scout: Scout }> | null = null;
+  /** Everybody who has been at the table. */
+  private readonly people = new Map<string, SeatProfile>();
 
   async load(assets: Assets): Promise<void> {
-    this.room = new Room(assets, true, (engine) => ({ engine, analyst: new Analyst(engine, clock.now) }));
+    this.assets = assets;
+    this.room = new Room(assets, 'coach', (engine) => ({ engine, analyst: new Analyst(engine, clock.now) }));
     await this.room.ready();
   }
 
-  addCharts(charts: Assets['charts']): Promise<void> {
-    return this.open.add(charts);
+  async addCharts(charts: Assets['charts']): Promise<void> {
+    if (this.assets) this.assets = { ...this.assets, charts: [...this.assets.charts, ...charts] };
+    await Promise.all([this.open.add(charts), this.scouts?.add(charts)]);
   }
 
   private get open(): NonNullable<typeof this.room> {
@@ -139,16 +147,45 @@ export class CoachHost {
     return this.room;
   }
 
-  see(state: HandState, seats: readonly SeatProfile[]): Promise<void> {
-    return this.open.use(({ analyst }) => analyst.see(state, seats));
+  async see(state: HandState, seats: readonly SeatProfile[]): Promise<void> {
+    for (const seat of seats) this.people.set(seat.id, seat);
+    await this.open.use(({ analyst }) => analyst.see(state, seats));
+    if (strangersAt(state, seats, 0).length > 0) await this.scouting?.use(({ scout }) => scout.see(state, seats));
   }
 
-  hint(state: HandState): Promise<DecisionFacts> {
-    return this.open.use(({ analyst }) => analyst.hint(state));
+  /** Only made once it is needed, because it takes as much memory as everything else in here. */
+  private get scouting(): typeof this.scouts {
+    if (!this.scouts && this.assets) {
+      this.scouts = new Room(this.assets, 'scout', (engine) => ({ engine, scout: new Scout(engine, clock.now) }));
+    }
+    return this.scouts;
   }
 
-  review(state: HandState, onDecision: (facts: DecisionFacts, done: number, total: number) => void): Promise<HandFacts> {
-    return this.open.use(({ analyst }) => analyst.review(state, onDecision));
+  async hint(state: HandState): Promise<DecisionFacts> {
+    const reading = this.read(state, state.events.length, LONGEST_HINT_MS);
+    const facts = await this.open.use(({ analyst }) => analyst.hint(state));
+    return (await reading)(facts);
+  }
+
+  async review(state: HandState, onDecision: (facts: DecisionFacts, done: number, total: number) => void): Promise<HandFacts> {
+    let told = Promise.resolve();
+    const withReads = async (facts: DecisionFacts): Promise<DecisionFacts> => (await this.read(state, facts.event))(facts);
+    const review = await this.open.use(({ analyst }) =>
+      analyst.review(state, (facts, done, total) => {
+        const whole = withReads(facts);
+        told = told.then(async () => onDecision(await whole, done, total));
+      }),
+    );
+    await told;
+    return { ...review, decisions: await Promise.all(review.decisions.map(withReads)) };
+  }
+
+  /** Finds out what is best against the people who are in the hand, to be added to the facts. They can do without it. */
+  private async read(state: HandState, event: number, patience?: number): Promise<(facts: DecisionFacts) => DecisionFacts> {
+    const seats = state.config.seats.map(({ id }) => this.people.get(id) ?? ({ id, style: 'gto' } as const));
+    const players = strangersAt(state, seats, event);
+    const raw = players.length > 0 ? await this.scouting?.use(({ scout }) => scout.read(state, seats, event, patience)).catch(() => null) : null;
+    return (facts) => ({ ...facts, reads: raw ? readFacts(facts, raw, players) : null });
   }
 
   odds(holes: readonly Hole[], board: readonly Card[]): Promise<Equity[]> {

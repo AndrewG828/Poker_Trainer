@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
-import { Engine } from './engine';
+import { Engine, type Role } from './engine';
 import type { Assets } from './host';
 
 const HERE = import.meta.dirname;
@@ -19,9 +19,9 @@ export function testAssets(): Promise<Assets> {
 }
 
 /** With a tenth of the usual work, unless the numbers have to be right. */
-export async function testEngine(isReview: boolean, effort = 0.1, mostKept?: number): Promise<Engine> {
+export async function testEngine(role: Role, effort = 0.1, mostKept?: number): Promise<Engine> {
   const { engine: module, charts } = await testAssets();
-  const engine = await Engine.create(module, isReview, { effort, mostKept });
+  const engine = await Engine.create(module, role, { effort, mostKept });
   for (const chart of charts) engine.addChart(chart);
   return engine;
 }

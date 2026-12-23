@@ -2,25 +2,29 @@ import { useMemo } from 'react';
 import type { DecisionFacts } from '@/brain/types';
 import { needed } from '@/coach/price';
 import { reviewDecision } from '@/coach/review';
+import type { ReadNote, ReviewedDecision } from '@/coach/types';
 import { formatPercent } from '@/poker/format';
 import { useStore } from '@/store/createStore';
 import { settings } from '@/store/settings';
 import { CardRow } from '@/ui/cards';
-import { HintIcon, Sheet, Spinner } from '@/ui/kit';
+import { EyeIcon, HintIcon, Sheet, Spinner } from '@/ui/kit';
 import { isChanceKnown } from './Chances';
 import { Mix, Versus } from './PlayBars';
-import { playsOf } from './plays';
+import { compare, playsOf } from './plays';
+import { asPlayed, compareReal, realPlays } from './reads';
 import type { HintCardProps } from './types';
 import { useUnits } from './useUnits';
 import { Head } from './Verdict';
-import { STREET_NAMES } from './words';
+import { formatAverageWithUnit, inSentence, STREET_NAMES } from './words';
 import './review.css';
 
 /** Help before acting. It lies above the dock, so the player can read and act at once. */
 export function HintCard({ facts, onClose }: HintCardProps) {
   const level = useStore(settings, (s) => s.level);
   const units = useStore(settings, (s) => s.units);
-  const advice = useMemo(() => facts && reviewDecision(facts, level, units), [facts, level, units]);
+  const decision = useMemo(() => facts && reviewDecision(facts, level, units), [facts, level, units]);
+  /** What earns clearly more against these very players leads: right now it helps most. */
+  const read = decision?.reads && decision.reads.gainBb > 0 ? decision.reads : null;
   return (
     <Sheet
       open
@@ -29,23 +33,16 @@ export function HintCard({ facts, onClose }: HintCardProps) {
       detents={['fit']}
       wide="side"
       className="rv-hint"
-      title={
-        <Head
-          eyebrow={
-            <>
-              <HintIcon size={20} />
-              Hint
-              {facts && <span className="rv-street">{STREET_NAMES[facts.street]}</span>}
-            </>
-          }
-          headline={advice ? advice.text.headline : 'Thinking it through'}
-        />
-      }
+      title={decision && read ? <ReadHead decision={decision} note={read} /> : <HintHead facts={facts} headline={decision ? decision.text.headline : 'Thinking it through'} />}
       trailing={facts && <CardRow cards={facts.hole} width={22} label="Your cards" />}
     >
-      <div className="rv-hint-body" data-loading={!facts || undefined} role="status">
-        {facts && advice ? (
-          <Advice facts={facts} body={advice.text.body} best={advice.verdict.best} />
+      <div className="rv-hint-body" data-loading={!decision || undefined} role="status">
+        {decision ? (
+          read ? (
+            <ReadAdvice decision={decision} note={read} />
+          ) : (
+            <Advice decision={decision} />
+          )
         ) : (
           <>
             <Spinner />
@@ -58,38 +55,95 @@ export function HintCard({ facts, onClose }: HintCardProps) {
   );
 }
 
-interface AdviceProps {
-  readonly facts: DecisionFacts;
-  readonly body: string;
-  readonly best: number;
+function HintHead({ facts, headline }: { readonly facts: DecisionFacts | null; readonly headline: string }) {
+  return (
+    <Head
+      eyebrow={
+        <>
+          <HintIcon size={20} />
+          Hint
+          {facts && <span className="rv-street">{STREET_NAMES[facts.street]}</span>}
+        </>
+      }
+      headline={headline}
+    />
+  );
 }
 
-function Advice({ facts, body, best }: AdviceProps) {
+interface ReadAdviceProps {
+  readonly decision: ReviewedDecision;
+  readonly note: ReadNote;
+}
+
+function ReadHead({ decision: { facts }, note }: ReadAdviceProps) {
   const units = useUnits(facts.bb);
-  const plays = useMemo(() => playsOf({ facts, verdict: { best } }, units), [facts, best, units]);
+  return (
+    <Head
+      eyebrow={
+        <>
+          <EyeIcon size={20} />
+          <span className="rv-hint-who">Hint against {note.who}</span>
+          <span className="rv-street">{STREET_NAMES[facts.street]}</span>
+        </>
+      }
+      headline={note.headline}
+      aside={<span className="rv-cost num">{formatAverageWithUnit(note.gainBb * facts.bb, units, { sign: true })}</span>}
+    />
+  );
+}
+
+/** What balanced play does here, why, and what it is worth. */
+function Advice({ decision }: { readonly decision: ReviewedDecision }) {
+  const { facts, text } = decision;
+  const units = useUnits(facts.bb);
+  const plays = useMemo(() => playsOf(decision, units), [decision, units]);
   return (
     <>
-      <p className="rv-text">{body}</p>
+      <p className="rv-text">{text.body}</p>
       <div className="rv-hint-numbers">
-        {isChanceKnown(facts) && (
-          <div className="rv-needs">
-            <p className="rv-win">
-              Win chance <b>{formatPercent(facts.equity)}</b>
-            </p>
-            {facts.toCall > 0 && (
-              <p className="rv-win">
-                Needed to call <b>{formatPercent(needed(facts))}</b>
-              </p>
-            )}
-          </div>
-        )}
+        <Needs facts={facts} />
         {plays.length > 1 && (
           <div className="rv-plays">
             <Mix plays={plays} />
-            <Versus plays={plays} units={units} />
+            <Versus sides={compare(plays)} units={units} />
           </div>
         )}
       </div>
     </>
+  );
+}
+
+/** The same with the numbers of these very players. Balanced play stands beside them, with what it would bring here. */
+function ReadAdvice({ decision, note }: ReadAdviceProps) {
+  const units = useUnits(decision.facts.bb);
+  const sides = useMemo(() => compareReal(realPlays(decision, playsOf(decision, units)) ?? []), [decision, units]);
+  return (
+    <>
+      <div className="rv-hint-words">
+        <p className="rv-text">{note.body}</p>
+        <p className="rv-win">Balanced play: {inSentence(decision.text.headline)}.</p>
+      </div>
+      <div className="rv-hint-numbers" data-beside>
+        <Needs facts={asPlayed(decision).facts} />
+        <Versus sides={sides} units={units} />
+      </div>
+    </>
+  );
+}
+
+/** The win chance and, where there is a price, what it asks for. */
+function Needs({ facts }: { readonly facts: DecisionFacts }) {
+  if (!isChanceKnown(facts)) return null;
+  return (
+    <div className="rv-needs">
+      <p className="rv-win">
+        Win chance <b>{formatPercent(facts.equity)}</b>
+      </p>
+      {facts.toCall > 0 && (
+        <p className="rv-win">
+          Needed to call <b>{formatPercent(needed(facts))}</b>
+        </p>
+      )}
+    </div>
   );
 }

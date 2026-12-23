@@ -56,6 +56,7 @@ import type {
   DecisionFacts,
   LuckPoint,
   OptionFacts,
+  ReadFacts,
   SeatProfile,
   Tendency,
   TendencyKey,
@@ -433,23 +434,24 @@ function analysePreflop(moment: Moment, options: Legal, extra: Action | null): A
 }
 
 /** Asks everybody who still has to answer a raise, each as if all before them had folded. */
-function preflopAnswers(moment: Moment, analysis: Analysis, raise: Action): Answer[] {
+function preflopAnswers(moment: Moment, analysis: Analysis, raise: Action, people: People = balancedPeople(moment)): Answer[] {
   const after = advance(moment, analysis, raise);
   const answers = new Map<number, Answer>(
-    rivalsOf(after.state, analysis.seat).map((i) => [i, { range: after.ranges[i], stays: after.ranges[i], raises: 0 }]),
+    rivalsOf(after.state, analysis.seat).map((i) => [i, { range: people.ranges[i], stays: people.ranges[i], raises: 0 }]),
   );
   let { state } = after;
   while (state.toAct >= 0 && state.toAct !== analysis.seat && state.street === 0) {
-    const range = after.ranges[state.toAct];
+    const range = people.ranges[state.toAct];
     const { options } = analyse({ state, ranges: after.ranges }, null);
-    const folds = options.find((o) => o.action.kind === 'fold');
-    if (!folds) break;
+    const fold = options.findIndex((o) => o.action.kind === 'fold');
+    if (fold < 0) break;
+    const freq = leaning(options, people.leanAt(state.toAct, state), state);
     answers.set(state.toAct, {
       range,
-      stays: range.map((weight, combo) => weight * (1 - folds.freq[combo])),
-      raises: sum(options.filter((o) => isAggressive(o.action)).map((o) => averageOver(range, o.freq))),
+      stays: range.map((weight, combo) => weight * (1 - freq[fold][combo])),
+      raises: sum(freq.filter((_, i) => isAggressive(options[i].action)).map((often) => averageOver(range, often))),
     });
-    state = act(state, folds.action);
+    state = act(state, options[fold].action);
   }
   return [...answers.values()];
 }
@@ -641,11 +643,14 @@ function quantile(range: Range, values: ByCombo, share: number): number {
   return values[order.find((combo) => (left -= range[combo]) <= 0) ?? order[order.length - 1]];
 }
 
+/** Hands this close to the last one that stays, in win chance, do sometimes one and sometimes the other. */
+const SOFT_EDGE = 0.02;
+
 /** An opponent who gives up this share of a range, weakest hands first and with a soft edge. */
 function answerTo(range: Range, strength: ByCombo, folding: number, isLastBet: boolean): Answer {
   const mass = massOf(range);
   const staying = (limit: number): Range =>
-    range.map((weight, combo) => weight && weight / (1 + Math.exp((limit - strength[combo]) / 0.02)));
+    range.map((weight, combo) => weight && weight / (1 + Math.exp((limit - strength[combo]) / SOFT_EDGE)));
   let [low, high] = [-0.2, 1.2];
   while (high - low > 0.001) {
     const limit = (low + high) / 2;
@@ -800,7 +805,10 @@ function advance({ state, ranges }: Moment, analysis: Analysis, action: Action):
 /* Facts about one decision                                            */
 /* ------------------------------------------------------------------ */
 
-function responseTo(state: HandState, answers: readonly Answer[], combo: number): OptionFacts['response'] {
+/** What follows a bet. */
+type Response = NonNullable<OptionFacts['response']>;
+
+function responseTo(state: HandState, answers: readonly Answer[], combo: number): Response {
   const runouts = runoutsOn(state.board);
   const hole = COMBOS[combo];
   const each = answers.map(({ range, stays }) => {
@@ -809,7 +817,11 @@ function responseTo(state: HandState, answers: readonly Answer[], combo: number)
   });
   const meetings = answers.map(({ stays }, i) => ({ range: stays, folds: new Float32Array(COMBO_COUNT).fill(each[i]) }));
   const fold = each.reduce((all, x) => all * x, 1);
-  const equityWhenCalled = clamp((runouts.shareOf(combo, meetings) - fold) / Math.max(1e-6, 1 - fold), 0, 1);
+  // Where nobody ever calls, the question what happens then has no answer. The next best one is the whole range.
+  const equityWhenCalled =
+    fold < 0.999
+      ? clamp((runouts.shareOf(combo, meetings) - fold) / (1 - fold), 0, 1)
+      : runouts.shareOf(combo, answers.map(({ range }) => ({ range })));
   const folded = answers.reduce(
     (all, { range, stays }) => all.map((weight, c) => weight + range[c] - stays[c]),
     new Float32Array(COMBO_COUNT),
@@ -825,11 +837,14 @@ function responseTo(state: HandState, answers: readonly Answer[], combo: number)
 
 const NOISE: Readonly<Record<Tier, number>> = { solver: 0.002, multiway: 0.008, estimate: 0.015, none: 0 };
 
-/** Everything about a decision of the hero. `event` is where the action stands in the list, `chosen` which option it was. */
+/** `event` is where the action stands in the list, `chosen` which option it was. */
+type Place = Pick<DecisionFacts, 'index' | 'event' | 'chosen'>;
+
+/** Everything about a decision of the hero. */
 function factsOf(
   { state, ranges }: Moment,
   analysis: Analysis,
-  place: Pick<DecisionFacts, 'index' | 'event' | 'chosen'>,
+  place: Place,
   isOffPolicy: (seat: number) => boolean,
 ): DecisionFacts {
   const { board, config, pot, street } = state;
@@ -948,6 +963,22 @@ const HABITS: Readonly<Partial<Record<BotStyle, Habits>>> = {
 
 const NO_LEAN: Lean = [0, 0, 0];
 
+/** How a player of this style leans at this point. */
+function leanOf(style: SeatProfile['style'], state: HandState): Lean {
+  const habits = style === 'human' ? undefined : HABITS[style];
+  if (!habits) return NO_LEAN;
+  if (state.street > 0) return habits.postflop;
+  return preflopLine(state).raises === 0 ? habits.open : habits.facing;
+}
+
+/** Who the others are: what each of them can hold, and how they lean at any point. By seat. */
+interface People {
+  readonly ranges: readonly Range[];
+  readonly leanAt: (seat: number, state: HandState) => Lean;
+}
+
+const balancedPeople = ({ ranges }: Moment): People => ({ ranges, leanAt: () => NO_LEAN });
+
 const TENDENCY_KEYS: readonly TendencyKey[] = [
   'pre.enter', 'pre.raise', 'pre.threebet', 'pre.foldToThreebet',
   'flop.bet', 'flop.fold', 'flop.raise', 'turn.bet', 'turn.fold', 'turn.raise', 'river.bet', 'river.fold', 'river.raise',
@@ -1026,14 +1057,26 @@ function isCount(value: unknown): value is Count {
   return [value.chances, value.taken, value.expected, value.variance].every((x) => typeof x === 'number' && x >= 0 && x < Infinity);
 }
 
+/** What a player has to choose from, as far as habits care. */
+type Choice = Pick<Option, 'action' | 'ev' | 'freq'>;
+
 /** Close decisions tip over first and clear ones hardly change, which is how people stray from balanced play. */
-function tilt(options: readonly Option[], combo: number, lean: Lean, unit: number, temperature: number): number[] {
+function tilt(options: readonly Choice[], combo: number, lean: Lean, { street, config, pot }: HandState): number[] {
+  const [unit, temperature] = street === 0 ? [config.bb, 0.15 * config.bb] : [pot, 0.05 * pot];
   const best = Math.max(...options.map((o) => o.ev[combo]));
   const parts = options.map(({ action, ev, freq }) => {
     const bonus = lean[action.kind === 'fold' ? 0 : isAggressive(action) ? 2 : 1] * unit;
     return (0.95 * freq[combo] + 0.05 / options.length) * Math.exp((ev[combo] - best + bonus) / temperature);
   });
   return cleaned(parts);
+}
+
+/** What somebody who leans like this does with every hand, by option. */
+function leaning(options: readonly Choice[], lean: Lean, state: HandState): readonly ByCombo[] {
+  if (lean.every((x) => x === 0)) return options.map((o) => o.freq);
+  const freq = options.map(() => new Float32Array(COMBO_COUNT));
+  for (let combo = 0; combo < COMBO_COUNT; combo++) tilt(options, combo, lean, state).forEach((x, i) => (freq[i][combo] = x));
+  return freq;
 }
 
 /** Drops what is rarer than `LIVE` and makes the rest add up to 1. */
@@ -1046,6 +1089,102 @@ function cleaned(parts: readonly number[]): number[] {
 /** A fixed number from a text, so that the same spot always gets the same dice. */
 const seedOf = (text: string): number =>
   [...text].reduce((hash, letter) => Math.imul(hash ^ letter.charCodeAt(0), 0x01000193) >>> 0, 0x811c9dc5);
+
+/* ------------------------------------------------------------------ */
+/* What earns most once habits are no secret                           */
+/* ------------------------------------------------------------------ */
+
+/** What a player of this style can hold after everything they did. */
+function rangeOf(steps: readonly Step[], seat: number, style: BotStyle, board: readonly Card[]): Range {
+  const range = steps
+    .filter(({ analysis }) => analysis.seat === seat)
+    .reduce((left, { before: { state }, analysis: { options }, action }) => {
+      const freq = leaning(options, leanOf(style, state), state);
+      return narrowed(left, freq[options.findIndex((o) => isSame(o.action, action))]);
+    }, EVERYTHING);
+  return remaining(range, board);
+}
+
+/** Staying with the best hand of all is worth at least this many pots. Even those who love to fold do not give it up. */
+const BEST_HAND = 0.5;
+
+/**
+ * The question a bet asks, as a decision of its own: to fold or to stay. What
+ * staying is worth follows from how far a hand is from the last one that does.
+ */
+function questionTo({ range, stays }: Answer, potThen: Cents): readonly Choice[] {
+  const often = range.map((weight, combo) => (weight > 0 ? clamp(stays[combo] / weight, 1e-6, 1 - 1e-6) : 0.5));
+  const lead = often.map((x) => SOFT_EDGE * Math.log(x / (1 - x)));
+  const stretch = Math.max(1, BEST_HAND / lead.reduce((most, x) => Math.max(most, x), 0));
+  return [
+    { action: { kind: 'fold', to: 0 }, ev: new Float32Array(COMBO_COUNT), freq: often.map((x) => 1 - x) },
+    { action: { kind: 'call', to: 0 }, ev: lead.map((x) => (x > 0 ? stretch : 1) * x * potThen), freq: often },
+  ];
+}
+
+/** How the people at the table answer a bet of the hero. */
+function answersOf(moment: Moment, analysis: Analysis, { action, answers }: Option, people: People): readonly Answer[] {
+  const { state } = moment;
+  if (state.street === 0) return preflopAnswers(moment, analysis, action, people);
+  const added = action.to - state.players[HERO].bet;
+  const asked: HandState = { ...state, pot: state.pot + added };
+  const rivals = rivalsOf(state, HERO);
+  return (answers?.() ?? []).map((usual, i): Answer => {
+    const range = people.ranges[rivals[i]];
+    const lean = people.leanAt(rivals[i], asked);
+    const [, staying] = leaning(questionTo(usual, asked.pot + added), lean, asked);
+    const stays = range.map((weight, combo) => weight * staying[combo]);
+    // Those who love to call keep a strong hand quiet, those who love to raise do not.
+    const raises = usual.raises * clamp(1 + 4 * (lean[2] - lean[1]), 0, 2);
+    return { range, stays, raises: Math.min(raises, massOf(stays) / (massOf(range) || 1)) };
+  });
+}
+
+/**
+ * The decision again, against people whose habits are known. What a call or a
+ * check is worth changes with the win chance, what a bet is worth with the
+ * answers to it. Everything else is taken over from balanced play.
+ */
+function readsOf(moment: Moment, steps: readonly Step[], analysis: Analysis, facts: DecisionFacts, players: ReadFacts['players']): ReadFacts {
+  const { state } = moment;
+  const { board, config, pot } = state;
+  const { behind, toCall } = facts;
+  const combo = comboIndex(...config.seats[HERO].hole);
+  const styleOf = (seat: number): BotStyle => players.find((p) => p.seat === seat)?.style ?? 'gto';
+  const people: People = {
+    ranges: moment.ranges.map((range, seat) => (styleOf(seat) === 'gto' ? range : rangeOf(steps, seat, styleOf(seat), board))),
+    leanAt: (seat, at) => leanOf(styleOf(seat), at),
+  };
+  const winsAgainst = (ranges: readonly Range[]): number =>
+    runoutsOn(board).shareOf(combo, contenders(state, HERO).map((i) => ({ range: ranges[i] })));
+  const equity = winsAgainst(people.ranges);
+  const change = equity - winsAgainst(moment.ranges);
+  // Whoever bets on their own pays off a strong hand that waits, and whoever never does lets it down.
+  const keen = Math.max(...players.map(({ seat }) => people.leanAt(seat, state)[2]));
+  const canWait = state.street > 0 && (state.street < 3 || behind > 0);
+  const waiting = canWait ? keen * pot * clamp(2 * equity - 1, 0, 1) : 0;
+
+  /** The average result of a bet that is shown down when it is called. */
+  const plain = ({ fold, equityWhenCalled }: Response, added: Cents): number =>
+    fold * pot + (1 - fold) * (equityWhenCalled * (pot + 2 * added - toCall) - added);
+
+  const options = analysis.options.map((option, i): Omit<ReadFacts['options'][number], 'freq'> => {
+    const { action } = option;
+    const { ev, noise, response } = facts.options[i];
+    if (action.kind === 'fold') return { ev: 0, noise: 0, response: null };
+    if (action.kind === 'check') return { ev: Math.max(0, ev + change * pot + waiting), noise, response: null };
+    if (action.kind === 'call') return { ev: Math.max(-toCall, ev + change * (pot + toCall)), noise, response: null };
+    const added = action.to - state.players[HERO].bet;
+    const answer = responseTo(state, answersOf(moment, analysis, option, people), combo);
+    const usual = responseTo(state, option.answers?.() ?? [], combo);
+    return { ev: ev + plain(answer, added) - plain(usual, added), noise, response: response && answer };
+  });
+
+  const isSensible = analysis.options.map(({ action }) => action.kind !== 'fold' || toCall > 0);
+  const best = Math.max(...options.filter((_, i) => isSensible[i]).map(({ ev }) => ev));
+  const freq = cleaned(options.map(({ ev }, i) => (isSensible[i] ? Math.exp((ev - best) / (MIXED * pot)) : 0)));
+  return { players, options: options.map((option, i) => ({ ...option, freq: freq[i] })), equity };
+}
 
 /* ------------------------------------------------------------------ */
 /* Charts                                                              */
@@ -1159,10 +1298,17 @@ export function createMockBrain({ delay = 0 }: MockOptions = {}): Brain {
 
   const styleOf = (state: HandState, seat: number): SeatProfile['style'] => styles.get(state.config.seats[seat].id) ?? 'gto';
   const hasHabits = (style: SeatProfile['style']): boolean => style !== 'gto' && style !== 'adaptive';
-  const isOffPolicy = (state: HandState) => (seat: number): boolean => {
-    const style = styleOf(state, seat);
-    return style !== 'human' && hasHabits(style);
-  };
+
+  /** A decision of the hero after these steps, against balanced opponents and against the people who are really there. */
+  function judged(moment: Moment, steps: readonly Step[], analysis: Analysis, place: Place): DecisionFacts {
+    const { state } = moment;
+    const players = rivalsOf(state, HERO).flatMap((seat) => {
+      const style = styleOf(state, seat);
+      return style !== 'human' && hasHabits(style) ? [{ seat, style }] : [];
+    });
+    const facts = factsOf(moment, analysis, place, (seat) => players.some((p) => p.seat === seat));
+    return players.length > 0 ? { ...facts, reads: readsOf(moment, steps, analysis, facts, players) } : facts;
+  }
 
   function count(id: string, key: TendencyKey, isTaken: boolean, expected: number): void {
     const notes = memory.get(id) ?? {};
@@ -1231,21 +1377,18 @@ export function createMockBrain({ delay = 0 }: MockOptions = {}): Brain {
     if (!options) throw new Error('Nobody has to act.');
     const style = styleOf(state, seat);
     const isPreflop = state.street === 0;
-    const raises = isPreflop ? preflopLine(state).raises : 0;
-    const habits = style === 'human' ? undefined : HABITS[style];
+    const own = leanOf(style, state);
     // People who like to see flops just call, which balanced play hardly ever does as the first one in.
-    const isLimper = isPreflop && raises === 0 && habits !== undefined && habits.open[1] > 0;
+    const isLimper = isPreflop && preflopLine(state).raises === 0 && own[1] > 0;
     const analysis = isLimper && options.call ? analyse(last, options.call) : analysisOf(last);
     const habit = style === 'adaptive' ? mainHabit(state, seat) : null;
     const combo = comboIndex(...state.config.seats[seat].hole);
 
-    const unit = isPreflop ? state.config.bb : state.pot;
-    const own = habits ? (isPreflop ? (raises === 0 ? habits.open : habits.facing) : habits.postflop) : NO_LEAN;
     const worth = isPreflop ? ANSWER_WORTH.preflop : ANSWER_WORTH.postflop;
     const reaction = habit ? answerToHabit(habit.key, habit.shift).map((x) => x * habit.strength * worth) : NO_LEAN;
     const lean: Lean = [own[0] + reaction[0], own[1] + reaction[1], own[2] + reaction[2]];
     const freq = lean.some((x) => x !== 0)
-      ? tilt(analysis.options, combo, lean, unit, (isPreflop ? 0.15 : 0.05) * unit)
+      ? tilt(analysis.options, combo, lean, state)
       : cleaned(analysis.options.map((o) => o.freq[combo]));
 
     const mix = analysis.options.map(({ action }, i) => ({ action, freq: freq[i] })).filter((line) => line.freq > 0);
@@ -1293,7 +1436,7 @@ export function createMockBrain({ delay = 0 }: MockOptions = {}): Brain {
       await think();
       const { steps, last } = follow(state);
       const index = steps.filter(({ analysis }) => analysis.seat === HERO).length;
-      return factsOf(last, analysisOf(last), { index, event: state.events.length, chosen: -1 }, isOffPolicy(state));
+      return judged(last, steps, analysisOf(last), { index, event: state.events.length, chosen: -1 });
     },
 
     async review(state, onDecision) {
@@ -1310,7 +1453,7 @@ export function createMockBrain({ delay = 0 }: MockOptions = {}): Brain {
         await think();
         stopIfReplaced();
         const chosen = analysis.options.findIndex((o) => isSame(o.action, action));
-        const facts = factsOf(before, analysis, { index, event, chosen }, isOffPolicy(state));
+        const facts = judged(before, trail.steps.slice(0, trail.steps.indexOf(mine[index])), analysis, { index, event, chosen });
         decisions.push(facts);
         onDecision?.(facts, index + 1, mine.length);
       }

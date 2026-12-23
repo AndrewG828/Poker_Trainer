@@ -1,7 +1,7 @@
 /** When no reason of the situation can be proved: what the pot, the price and the result say, and nothing else. */
 import { isBlurred, isPreflop, isRiver, isWorthThePot, playsOn, sparePoints, worth } from '../conditions';
 import { highestEv, trust } from '../facts';
-import { average, chips, doing, folds, isVisible, lead, made, priceSentence, rivalName, stakes } from '../phrases';
+import { average, chips, doing, isVisible, lead, made, opponent, priceSentence, rivalName, stakes } from '../phrases';
 import { isPlausible } from '../price';
 import type { Spot } from '../spot';
 import { capital, counted, percent } from '../words';
@@ -58,10 +58,11 @@ export const PLAIN: readonly Template[] = [
       const { pot } = s.facts;
       const quiet = s.quietShare * pot;
       const [play, praise] = s.facing ? ['a call', 'Good call'] : ['a check', 'Good check'];
+      const leaves = s.solo ? `${rivalName(s)} folds` : 'everyone folds';
       if (isVisible(s, quiet - pot)) {
         // More than the pot can only come from bets that are still to be made.
-        const more = !isRiver(s) ? 'more money goes in later' : s.solo ? `${rivalName(s)} still puts money in` : 'the others still put money in';
-        const lost = ` If ${folds(s)} to a ${s.facing ? 'raise' : 'bet'}, that extra is gone.`;
+        const more = !isRiver(s) ? 'more money goes in later' : s.solo ? `${opponent(s)} still puts money in` : 'the others still put money in';
+        const lost = ` If ${leaves} to a ${s.facing ? 'raise' : 'bet'}, that extra is gone.`;
         return [
           lead(s, praise, `${play} is already worth about ${average(s, quiet)}, more than the ${chips(s, pot)} in the middle, because ${more}.${stakes(s) || lost}`),
           lead(s, praise, `${play} is worth about ${average(s, quiet)} here, more than the whole pot of ${chips(s, pot)}. There is no hurry to ${s.facing ? 'raise' : 'bet'}.`),
@@ -69,7 +70,7 @@ export const PLAIN: readonly Template[] = [
       }
       return [
         lead(s, praise, `${play} is already worth about ${average(s, quiet)} of the ${chips(s, pot)} in the middle, so folds win you hardly anything more.${stakes(s)}`),
-        lead(s, praise, `there is little to gain when ${folds(s)}, because ${play} is already worth about ${average(s, quiet)} of the ${chips(s, pot)} in the middle.${stakes(s)}`),
+        lead(s, praise, `there is little to gain when ${leaves}, because ${play} is already worth about ${average(s, quiet)} of the ${chips(s, pot)} in the middle.${stakes(s)}`),
       ];
     },
     terms: ['ev'],

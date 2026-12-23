@@ -20,7 +20,7 @@ import {
   type Shares,
   withSoundCalls,
 } from './facts';
-import { gapTolerance } from './grade';
+import { betterAgainstThem, gapTolerance } from './grade';
 import { candidateBet, foldMaths, needed, playsLike, quietEv, type FoldMaths } from './price';
 import type { ActionClass, Level, Verdict } from './types';
 import type { Units } from './words';
@@ -35,6 +35,10 @@ export interface Spot {
   /** What amounts are told in. */
   readonly units: Units;
   readonly mode: Mode;
+  /** Fine in balanced play, but another play earns clearly more against the players who are really there. */
+  readonly outdone: boolean;
+  /** Nothing to think about, whoever the others are. */
+  readonly obvious: boolean;
 
   /** What the hero did. For a hint: what balanced play would do. */
   readonly me: OptionFacts;
@@ -111,6 +115,7 @@ export function readSpot(raw: DecisionFacts, verdict: Verdict, level: Level, uni
   const others = facts.options.filter((o) => optionClass(o) !== did && (optionClass(o) !== 'aggressive' || o === likely));
   const alternative = highestEv(others) ?? null;
   const compared = me === best ? (alternative ?? me) : best;
+  const outdone = betterAgainstThem(raw, facts.options.indexOf(me)) !== undefined;
 
   return {
     facts,
@@ -118,6 +123,8 @@ export function readSpot(raw: DecisionFacts, verdict: Verdict, level: Level, uni
     level,
     units,
     mode: !chosen ? 'advise' : verdict.free ? 'praise' : 'correct',
+    outdone: verdict.free && outdone,
+    obvious: verdict.trivial && !outdone,
     me,
     best,
     did,

@@ -91,7 +91,7 @@ const { reviewDecision } = await app.import('/src/coach/review.ts');
 // How long the analysis works on a pot with several opponents depends on the length of its slices. With the
 // real clock that would be different on every run, so here each slice takes exactly as long as it should.
 let time = 0;
-const analyst = new Analyst(await testEngine(true, 1), () => (time += SLICE_MS));
+const analyst = new Analyst(await testEngine('coach', 1), () => (time += SLICE_MS));
 // The analysis works in slices and waits between them in a way that does not keep Node running.
 const awake = setInterval(() => {}, 1000);
 

@@ -19,7 +19,7 @@ describe('Analyst', () => {
   let engine: Engine;
   let coach: Analyst;
   beforeAll(async () => {
-    engine = await testEngine(true);
+    engine = await testEngine('coach');
   });
   beforeEach(() => {
     coach = new Analyst(engine, () => performance.now());

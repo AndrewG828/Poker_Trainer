@@ -16,7 +16,7 @@ use crate::cards::{card_bit, cards_mask, combo_mask, Card, COMBOS, NUM_COMBOS};
 use crate::rng::Rng;
 use crate::runout::{RiverOrder, RunoutCache};
 use crate::showdown::{compat_total, showdown_heads_up, showdown_multiway, win_tie_total};
-use crate::tree::{Action, Kind, NodeKind, Root, Tree, TreeConfig, MAX_ACTIONS, MAX_PLAYERS};
+use crate::tree::{Action, Kind, NodeKind, Root, Table, Tree, TreeConfig, MAX_ACTIONS, MAX_PLAYERS};
 
 /// How a particular player is expected to act at one decision, whatever the
 /// equilibrium says. The solver assumes they follow it with some probability
@@ -203,8 +203,21 @@ struct Notes {
     values: [Vec<f32>; 2],
     /// Opponents' reach that goes with `values`.
     masses: [Vec<f32>; 2],
+    /// Later streets, for players whose habits are known: opponents' reach that
+    /// goes with `regret`, a row per block. It turns regrets into chips.
+    weight: Vec<f32>,
+    /// With a crowd: share of the pot that each hand would win if nobody bet
+    /// again, summed up like `values`.
+    luck: [Vec<f32>; 2],
     /// How often the player to act had to decide here.
     visits: u32,
+}
+
+/// The values of a decision as they were at some point of the solve.
+struct Mark {
+    /// Both halves of `Notes::values` and of `Notes::masses` together.
+    values: Vec<f32>,
+    masses: Vec<f32>,
 }
 
 /// With many players only one reply at a time is followed. Then most decisions
@@ -217,20 +230,33 @@ const WORTH_VALUES: u32 = 3;
 /// Runouts of a flop that give an equity to within two points or so.
 pub const FEW_RUNOUTS: usize = 300;
 
+/// The same for a first idea of how strong a hand is.
+const FIRST_RUNOUTS: usize = 40;
+
+/// With a crowd an option is left out if a hand has a better one that it plays
+/// at least this often, and the difference is more than this share of its typical
+/// error. Being more careful gives away more, being less careful hardly gains
+/// anything and makes it easier for others to adapt.
+const PLAYED: f32 = 0.1;
+const BEHIND: f32 = 0.5;
+
+/// How much it counts for the error of a value that it was still moving, see `moved`.
+const STILL_MOVING: f32 = 2.0;
+
 impl Notes {
     fn is_empty(&self) -> bool {
         self.regret.is_empty()
     }
 
     fn forget_values(&mut self) {
-        self.values.iter_mut().chain(&mut self.masses).for_each(|x| x.fill(0.0));
+        self.values.iter_mut().chain(&mut self.masses).chain(&mut self.luck).for_each(|x| x.fill(0.0));
     }
 
     /// Strategies from before no longer count, what was learned about the
     /// actions counts for less.
     fn fade(&mut self, keep_regret: f32) {
         self.strat.fill(0.0);
-        self.regret.iter_mut().for_each(|x| *x *= keep_regret);
+        self.regret.iter_mut().chain(&mut self.weight).for_each(|x| *x *= keep_regret);
         self.forget_values();
     }
 }
@@ -253,6 +279,10 @@ pub struct Solver {
     since: u32,
     /// Habits of modelled players, per table of the street being solved.
     models: Vec<Option<Model>>,
+    /// Players whose habits will be known (one bit each), and what they do on
+    /// later streets, per table (blocks x actions x buckets).
+    watched: u8,
+    later: Vec<Option<Vec<f32>>>,
     c1: Vec<u8>,
     c2: Vec<u8>,
     cache: RunoutCache,
@@ -301,6 +331,10 @@ pub struct Solver {
     measured: Option<(usize, usize)>,
     /// Bitmask of players still in the hand at each decision.
     live_of: Vec<u8>,
+    /// With a crowd: share of everybody's hands that each hand beats.
+    strength: Vec<f32>,
+    /// With a crowd: earlier values of the decision at `start`, the latest two.
+    marks: Vec<Mark>,
 }
 
 /// Value of each action at one decision, for every hand.
@@ -325,8 +359,9 @@ unsafe fn slm<'a>(p: *mut f32, n: usize) -> &'a mut [f32] {
     std::slice::from_raw_parts_mut(p, n)
 }
 
-/// Regret matching over a (actions x n) block.
-fn regret_match(reg: &[f32], sig: &mut [f32], a: usize, n: usize) {
+/// Regret matching over a (actions x n) block. True if there are columns that
+/// say nothing yet, where all actions are as likely.
+fn regret_match(reg: &[f32], sig: &mut [f32], a: usize, n: usize) -> bool {
     let mut sum = [0f32; NUM_COMBOS];
     let mut fb = [0f32; NUM_COMBOS];
     let (sum, fb) = (&mut sum[..n], &mut fb[..n]);
@@ -336,10 +371,12 @@ fn regret_match(reg: &[f32], sig: &mut [f32], a: usize, n: usize) {
         }
     }
     let uni = 1.0 / a as f32;
+    let mut gaps = false;
     for (s, f) in sum.iter_mut().zip(fb.iter_mut()) {
         let ok = *s > 1e-20;
         *f = if ok { 0.0 } else { uni };
         *s = if ok { 1.0 / *s } else { 0.0 };
+        gaps |= !ok;
     }
     for i in 0..a {
         let r = &reg[i * n..(i + 1) * n];
@@ -348,6 +385,19 @@ fn regret_match(reg: &[f32], sig: &mut [f32], a: usize, n: usize) {
             let p = if r[k] > 0.0 { r[k] } else { 0.0 };
             out[k] = p * sum[k] + fb[k];
         }
+    }
+    gaps
+}
+
+/// Leaves out options (actions x hands) that are clearly worse than another one.
+fn leave_out(play: &mut [f32], ev: &[f32], noise: &[f32]) {
+    let (a, n) = (noise.len(), play.len() / noise.len());
+    for h in 0..n {
+        let used = (0..a).filter(|&i| play[i * n + h] >= PLAYED);
+        let Some(best) = used.max_by(|&i, &j| ev[i * n + h].total_cmp(&ev[j * n + h])) else { continue };
+        let stays = |i: usize| ev[best * n + h] - ev[i * n + h] <= BEHIND * noise[i];
+        let left: f32 = (0..a).filter(|&i| stays(i)).map(|i| play[i * n + h]).sum();
+        (0..a).for_each(|i| play[i * n + h] = if stays(i) { play[i * n + h] / left } else { 0.0 });
     }
 }
 
@@ -489,7 +539,7 @@ impl Solver {
             })
             .unzip();
         let max_a = tree.tables.iter().map(|t| t.num_actions as usize).max().unwrap_or(1);
-        let frame = (2 * max_a + 3).max(np + 3) * m + 64;
+        let frame = (3 * max_a + 4).max(np + 3) * m + 64;
         let arena = Arena { buf: vec![0.0; (tree.max_depth + 3) * frame], top: 0 };
         let cache = RunoutCache::new(board, &hands);
         let deck = cache.deck();
@@ -505,6 +555,8 @@ impl Solver {
             iterations: 0,
             since: 0,
             models: vec![None; tree.tables.len()],
+            watched: 0,
+            later: vec![None; tree.tables.len()],
             c1,
             c2,
             cache,
@@ -539,6 +591,8 @@ impl Solver {
             deciding: deciding_from(&tree, 0),
             measured: None,
             live_of: live_masks(&tree),
+            strength: vec![],
+            marks: vec![],
             hands,
             tree,
         };
@@ -547,6 +601,9 @@ impl Solver {
         s.ctx[root_street].c2 = s.c2.as_ptr();
         if root_street == 3 {
             s.river = s.cache.get(&[]) as *const RiverOrder;
+        }
+        if np > 2 {
+            s.strength = s.first_strength(cfg.seed);
         }
         s
     }
@@ -570,12 +627,71 @@ impl Solver {
         self.avg_ready = false;
     }
 
+    /// Keeps account of what later decisions are worth to these players (one bit
+    /// each), for `expect_later`.
+    pub fn watch(&mut self, players: u8) {
+        self.watched = players;
+    }
+
+    /// From now on watched players do on later streets what `habit` says. It is
+    /// told the player, the decision, its options, and per bucket how often each
+    /// is taken in balanced play and what it is worth in chips (options x
+    /// buckets). Returns whether there was anything to say.
+    pub fn expect_later(&mut self, habit: impl Fn(usize, &Table, &[Action], &[f32], &[f32]) -> Option<Vec<f32>>) -> bool {
+        let mut some = false;
+        for id in 0..self.tree.nodes.len() {
+            let node = self.tree.nodes[id];
+            if node.kind != NodeKind::Decision || node.street as usize == self.root_street || self.watched & (1 << node.player) == 0 {
+                continue;
+            }
+            let ti = node.data as usize;
+            if self.notes[ti].weight.is_empty() {
+                continue;
+            }
+            let (a, w) = (node.num_actions as usize, self.width[ti]);
+            let actions: Vec<Action> = self.tree.children(id).map(|c| self.tree.nodes[c].action).collect();
+            let mut plan = vec![0f32; self.notes[ti].regret.len()];
+            for (block, out) in plan.chunks_mut(a * w).enumerate() {
+                self.average_free(ti, block, out);
+                let notes = &self.notes[ti];
+                let regret = &notes.regret[block * a * w..(block + 1) * a * w];
+                let weight = &notes.weight[block * w..(block + 1) * w];
+                let ev: Vec<f32> = (0..a * w).map(|k| if weight[k % w] > 0.0 { regret[k] / weight[k % w] } else { 0.0 }).collect();
+                if let Some(p) = habit(node.player as usize, &self.tree.tables[ti], &actions, out, &ev) {
+                    out.copy_from_slice(&p);
+                    some = true;
+                }
+            }
+            self.later[ti] = Some(plan);
+        }
+        some
+    }
+
     /// Starts a new averaging period: strategies from before (when the opponent
     /// was assumed to play well) no longer count, but what was learned about the
     /// value of each action stays as a starting point.
+    ///
+    /// Decisions before `start` are not worked on any more. How they were played
+    /// stays as it is.
     pub fn restart_average(&mut self, keep_regret: f32) {
-        self.notes.iter_mut().for_each(|x| x.fade(keep_regret));
+        self.fade_from(vec![self.start], keep_regret);
         self.avg_ready = false;
+    }
+
+    /// Lets what is known about these nodes and everything after them fade.
+    fn fade_from(&mut self, mut open: Vec<usize>, keep_regret: f32) {
+        self.marks.clear();
+        while let Some(id) = open.pop() {
+            let node = self.tree.nodes[id];
+            match node.kind {
+                NodeKind::Decision => {
+                    self.notes[node.data as usize].fade(keep_regret);
+                    open.extend(self.tree.children(id));
+                }
+                NodeKind::Deal => open.push(node.first_child as usize),
+                _ => {}
+            }
+        }
     }
 
     pub fn has_model(&self, id: usize) -> bool {
@@ -610,15 +726,19 @@ impl Solver {
     }
 
     pub fn memory_bytes(&self) -> usize {
-        let of = |x: &Notes| x.regret.len() + x.strat.len() + x.avg.len() + x.values.iter().chain(&x.masses).map(|v| v.len()).sum::<usize>();
+        let sums = |x: &Notes| x.values.iter().chain(&x.masses).chain(&x.luck).map(|v| v.len()).sum::<usize>();
+        let of = |x: &Notes| x.regret.len() + x.strat.len() + x.avg.len() + sums(x);
         (self.notes.iter().map(of).sum::<usize>() + self.arena.buf.len()) * 4
     }
 
     /// Makes room for what is learned at a decision.
     fn open_notes(&mut self, ti: usize) {
-        let all = vec![0.0; self.tree.tables[ti].num_actions as usize * self.width[ti] * self.blocks[ti]];
+        let table = &self.tree.tables[ti];
+        let all = vec![0.0; table.num_actions as usize * self.width[ti] * self.blocks[ti]];
+        let is_watched = table.street as usize != self.root_street && self.watched & (1 << table.player) != 0;
         let x = &mut self.notes[ti];
         (x.regret, x.strat) = (all.clone(), all);
+        x.weight = vec![0.0; if is_watched { self.width[ti] * self.blocks[ti] } else { 0 }];
     }
 
     /// Keeps only what is known about the decisions on the way to this one and
@@ -651,8 +771,42 @@ impl Solver {
     fn open_values(&mut self, ti: usize) {
         let row = vec![0.0; self.tree.tables[ti].num_actions as usize * self.width[ti]];
         let x = &mut self.notes[ti];
+        if self.np > 2 {
+            x.luck = [vec![0.0; self.width[ti]], vec![0.0; self.width[ti]]];
+        }
         x.values = [row.clone(), row.clone()];
         x.masses = [row.clone(), row];
+    }
+
+    /// Share of everybody's hands that each hand beats, over some runouts.
+    fn first_strength(&mut self, seed: u64) -> Vec<f32> {
+        let m = self.hands.len();
+        let weight: Vec<f32> = (0..m).map(|k| self.range.iter().map(|r| r[k]).sum()).collect();
+        let (mut sum, mut seen) = (vec![0f32; m], vec![0f32; m]);
+        let mut rng = Rng::new(seed);
+        for _ in 0..if self.root_street == 3 { 1 } else { FIRST_RUNOUTS } {
+            let mut cards: Vec<Card> = vec![];
+            while cards.len() < 3 - self.root_street {
+                let c = self.deck[rng.below(self.deck.len() as u32) as usize];
+                if !cards.contains(&c) {
+                    cards.push(c);
+                }
+            }
+            let o = self.cache.get(&cards);
+            let total: f32 = o.idx.iter().map(|&k| weight[k as usize]).sum();
+            let (mut below, mut start) = (0f32, 0usize);
+            for &end in &o.groups {
+                let same = &o.idx[start..end as usize];
+                let g: f32 = same.iter().map(|&k| weight[k as usize]).sum();
+                for &k in same {
+                    sum[k as usize] += (below + 0.5 * g) / total;
+                    seen[k as usize] += 1.0;
+                }
+                below += g;
+                start = end as usize;
+            }
+        }
+        sum.iter().zip(&seen).map(|(s, n)| if *n > 0.0 { s / n } else { 0.5 }).collect()
     }
 
     // ---------------------------------------------------------------- runouts
@@ -898,6 +1052,9 @@ impl Solver {
                 }
             }
             self.edge_weight += self.iterations as f64;
+            if self.np > 2 && self.track_values {
+                self.remember();
+            }
         }
     }
 
@@ -906,6 +1063,9 @@ impl Solver {
     /// earlier decisions stays as it is.
     pub fn start_from(&mut self, id: usize, reach: Vec<Vec<f32>>) {
         assert!(self.tree.nodes[id].kind == NodeKind::Decision && self.tree.nodes[id].street as usize == self.root_street);
+        if id != self.start {
+            self.marks.clear();
+        }
         (self.start, self.start_reach, self.deciding) = (id, reach, deciding_from(&self.tree, id));
         self.measured = None;
     }
@@ -1119,10 +1279,15 @@ impl Solver {
         let mut sb: *mut f32 = std::ptr::null_mut();
         if let Some(l) = &self.locked[ti] {
             slm(sig, a * n).copy_from_slice(l);
-        } else if is_new {
+        } else if is_new && self.np == 2 {
             slm(sig, a * n).fill(1.0 / a as f32);
+        } else if is_new && exact {
+            self.first_answer(ti, None, slm(sig, a * n));
         } else if exact {
-            regret_match(&self.notes[ti].regret, slm(sig, a * n), a, n);
+            let gaps = regret_match(&self.notes[ti].regret, slm(sig, a * n), a, n);
+            if gaps && self.np > 2 {
+                self.first_answer(ti, Some(0), slm(sig, a * n));
+            }
             if self.tremble > 0.0 {
                 let (keep, add) = (1.0 - self.tremble, self.tremble / a as f32);
                 for x in slm(sig, a * n) {
@@ -1131,7 +1296,10 @@ impl Solver {
             }
         } else {
             sb = self.arena.alloc(a * kb);
-            regret_match(&self.notes[ti].regret[off..off + a * kb], slm(sb, a * kb), a, kb);
+            let gaps = is_new || regret_match(&self.notes[ti].regret[off..off + a * kb], slm(sb, a * kb), a, kb);
+            if gaps && self.np > 2 {
+                self.first_answer(ti, (!is_new).then_some(off), slm(sb, a * kb));
+            }
             expand(sl(sb, a * kb), slm(sig, a * n), &self.ctx[s].seg[who], a, kb, n);
         }
         // `sig` is what the player is free to choose, `used` what is assumed to
@@ -1140,6 +1308,9 @@ impl Solver {
         if let Some(m) = &self.models[ti] {
             used = self.arena.alloc(a * n);
             m.mix(sl(sig, a * n), slm(used, a * n));
+        } else if let Some(plan) = &self.later[ti] {
+            used = self.arena.alloc(a * n);
+            expand(&plan[off..off + a * kb], slm(used, a * n), &self.ctx[s].seg[who], a, kb, n);
         }
 
         if who != me && self.sampled {
@@ -1206,6 +1377,12 @@ impl Solver {
             }
         }
         let w = self.age();
+        let mut all: *const f32 = std::ptr::null();
+        if !self.notes[ti].weight.is_empty() {
+            let x = self.arena.alloc(n);
+            self.joint_total(s, me, reach, x);
+            all = x;
+        }
         let notes = &mut self.notes[ti];
         if is_new {
             // Not worth a note yet.
@@ -1233,6 +1410,9 @@ impl Solver {
                     continue;
                 }
                 let mass: f32 = own[x..y].iter().sum();
+                if !all.is_null() {
+                    notes.weight[self.class[s] * kb + b] += w * dot(&rw[x..y], &sl(all, n)[x..y]);
+                }
                 for i in 0..a {
                     let v = sl(vals.add(i * n), n);
                     let mut acc = 0f32;
@@ -1257,6 +1437,49 @@ impl Solver {
             }
         }
         self.arena.top = mark;
+    }
+
+    /// How to play a decision that nobody has thought about yet. With a crowd
+    /// most of those on later streets stay like that for good, and what is assumed
+    /// about them shows in the values of all the others. If everything were
+    /// equally likely, the worst hands would pay off every bet and the best ones
+    /// give up. So nobody bets, and against a bet the best hands go on, just enough
+    /// of them that a bluff does not win anything by itself.
+    ///
+    /// `known` is where the regrets of the decision begin if there are some: only
+    /// hands about which they say nothing are filled in then.
+    fn first_answer(&self, ti: usize, known: Option<usize>, out: &mut [f32]) {
+        /// This much is spread evenly, so that nothing is ruled out.
+        const EVEN: f32 = 0.15;
+        /// How much stronger a hand is that always goes on than one that never does.
+        const EDGE: f32 = 0.1;
+        let t = &self.tree.tables[ti];
+        let (a, w) = (t.num_actions as usize, self.width[ti]);
+        let (s, levels) = (t.street as usize, self.turn_buckets.0 as f32);
+        let bluffs = t.to_call as f32 / t.pot as f32;
+        let rivals = (self.live_of[ti].count_ones() - 1).max(1) as f32;
+        // Those behind may still go on as well.
+        let least = bluffs.powf(1.0 / rivals);
+        for k in 0..w {
+            if known.is_some_and(|off| (0..a).any(|i| self.notes[ti].regret[off + i * w + k] > 0.0)) {
+                continue;
+            }
+            // Later on a bucket says how strong its hands are.
+            let strength = match s {
+                _ if s == self.root_street => self.strength[k],
+                2 => ((k / self.turn_buckets.1) as f32 + 0.5) / levels,
+                _ => (k as f32 + 0.5) / w as f32,
+            };
+            let stays = ((strength - least) / EDGE + 0.5).clamp(0.0, 1.0);
+            (0..a).for_each(|i| out[i * w + k] = EVEN / a as f32);
+            // The first option is to check or to fold, the next one to call.
+            if t.to_call == 0 {
+                out[k] += 1.0 - EVEN;
+            } else {
+                out[k] += (1.0 - EVEN) * (1.0 - stays);
+                out[w + k] += (1.0 - EVEN) * stays;
+            }
+        }
     }
 
     /// Which reply of an opponent to follow this time, and how likely that was.
@@ -1303,6 +1526,11 @@ impl Solver {
         let w = self.age();
         let half = self.iterations as usize & 1;
         let all = sl(all, n);
+        if self.np > 2 && options.len() == self.tree.nodes[id].num_actions as usize {
+            for (x, &c) in self.notes[ti].luck[half].iter_mut().zip(sl(share, n)) {
+                *x += w * c;
+            }
+        }
         for (row, i) in options.enumerate() {
             let kind = self.tree.nodes[first + i].action.kind;
             if kind == Kind::Fold {
@@ -1451,6 +1679,8 @@ impl Solver {
         if let Some(m) = &self.models[ti] {
             let free = out.to_vec();
             m.mix(&free, out);
+        } else if let Some(plan) = &self.later[ti] {
+            out.copy_from_slice(&plan[block * out.len()..(block + 1) * out.len()]);
         }
     }
 
@@ -1460,11 +1690,15 @@ impl Solver {
         let (notes, off) = (&self.notes[ti], block * a * w);
         if let Some(l) = &self.locked[ti] {
             out.copy_from_slice(l);
-        } else if notes.is_empty() {
+        } else if notes.is_empty() && self.np == 2 {
             out.fill(1.0 / a as f32);
+        } else if notes.is_empty() {
+            self.first_answer(ti, None, out);
         } else {
             let mut now = vec![0f32; a * w];
-            regret_match(&notes.regret[off..off + a * w], &mut now, a, w);
+            if regret_match(&notes.regret[off..off + a * w], &mut now, a, w) && self.np > 2 {
+                self.first_answer(ti, Some(off), &mut now);
+            }
             let strat = &notes.strat[off..off + a * w];
             for k in 0..w {
                 let sum: f32 = (0..a).map(|i| strat[i * w + k]).sum();
@@ -1488,7 +1722,11 @@ impl Solver {
     /// What to expect from the player at a decision: like `strategy`, but
     /// without the forced tremble.
     pub fn play(&self, id: usize) -> Vec<f32> {
-        let free = self.free(id);
+        self.with_habits(id, self.free(id))
+    }
+
+    /// Adds the habits a player is assumed to have to what they are free to do.
+    pub fn with_habits(&self, id: usize, free: Vec<f32>) -> Vec<f32> {
         match &self.models[self.tree.nodes[id].data as usize] {
             Some(m) => {
                 let mut out = vec![0f32; free.len()];
@@ -1499,8 +1737,33 @@ impl Solver {
         }
     }
 
-    /// The same without the habits a player is assumed to have: what they
-    /// should do.
+    /// What the player at a decision should do. With two players that is `free`.
+    ///
+    /// With a crowd there is only time for a few hundred rounds, and the average
+    /// keeps doing what looked good in the first of them. The values know better
+    /// by the end, so an option that is clearly worse than another one is left out.
+    /// That is no reason to believe that nobody ever does it: the others go on
+    /// expecting the average, which has bluffs where this may have none.
+    pub fn plan(&self, id: usize) -> Vec<f32> {
+        if self.np == 2 || !self.track_values {
+            return self.free(id);
+        }
+        let who = self.tree.nodes[id].player as usize;
+        let holds = if id == self.start { &self.start_reach[who] } else { &self.range[who] };
+        let (ev, noise) = self.worth(id, None, holds);
+        self.plan_by(id, &ev, &noise)
+    }
+
+    /// The same if the values and their errors are known already.
+    pub fn plan_by(&self, id: usize, ev: &[f32], noise: &[f32]) -> Vec<f32> {
+        let mut out = self.free(id);
+        if self.np > 2 {
+            leave_out(&mut out, ev, noise);
+        }
+        out
+    }
+
+    /// The average without the habits a player is assumed to have.
     pub fn free(&self, id: usize) -> Vec<f32> {
         let node = self.tree.nodes[id];
         assert!(node.kind == NodeKind::Decision && node.street as usize == self.root_street);
@@ -1532,12 +1795,26 @@ impl Solver {
     /// The same if the equities are known already, which take the longest.
     pub fn estimates_with(&mut self, path: &[usize], equity: Option<Vec<f32>>) -> Estimates {
         let (id, reach) = self.reach_after(path);
+        self.estimates_at(id, &reach, equity)
+    }
+
+    /// The same if it is known as well what everybody holds at the decision.
+    pub fn estimates_at(&mut self, id: usize, reach: &[Vec<f32>], equity: Option<Vec<f32>>) -> Estimates {
         let node = self.tree.nodes[id];
         assert!(node.kind == NodeKind::Decision && self.track_values);
-        let (ti, a, m) = (node.data as usize, node.num_actions as usize, self.hands.len());
         let me = node.player as usize;
         let most = if self.rough_equity && self.np > 2 { FEW_RUNOUTS } else { usize::MAX };
-        let equity = equity.unwrap_or_else(|| self.equity_over(me, &reach, self.live_of[ti], most));
+        let equity = equity.unwrap_or_else(|| self.equity_over(me, reach, self.live_of[node.data as usize], most));
+        let (ev, noise) = self.worth(id, Some(&equity), &reach[me]);
+        Estimates { ev, noise, equity }
+    }
+
+    /// What every action at a decision is worth to every hand, and the typical
+    /// error of that (see `Estimates`), if the player `holds` these hands. Without
+    /// the exact equity the runouts so far have to do (only with a crowd).
+    fn worth(&self, id: usize, equity: Option<&[f32]>, holds: &[f32]) -> (Vec<f32>, Vec<f32>) {
+        let node = self.tree.nodes[id];
+        let (ti, a, m) = (node.data as usize, node.num_actions as usize, self.hands.len());
         let put = self.tree.tables[ti].put as f32;
         let notes = &self.notes[ti];
         let seen = !notes.values[0].is_empty();
@@ -1550,10 +1827,13 @@ impl Solver {
             }
             let stake = self.stake(ti, kind);
             for h in 0..m {
-                let base = stake * equity[h] + put;
+                let base = stake * equity.map_or(0.0, |e| e[h]) + put;
                 let (mut v, mut t) = (0f32, 0f32);
                 for z in 0..if seen { 2 } else { 0 } {
-                    let (x, y) = (notes.values[z][i * m + h], notes.masses[z][i * m + h]);
+                    let (mut x, y) = (notes.values[z][i * m + h], notes.masses[z][i * m + h]);
+                    if equity.is_none() {
+                        x += stake * notes.luck[z][h];
+                    }
                     halves[i * m + h][z] = if y > 0.0 { x / y } else { 0.0 };
                     v += x;
                     t += y;
@@ -1562,8 +1842,9 @@ impl Solver {
             }
         }
         // Error of (action - best alternative), from the two half samples.
-        let w = &reach[me];
+        let w = holds;
         let total: f32 = w.iter().sum::<f32>().max(1e-12);
+        let moved = self.moved(id);
         let noise = (0..a)
             .map(|i| {
                 let mut acc = 0f32;
@@ -1572,11 +1853,55 @@ impl Solver {
                     let d = |z: usize| halves[i * m + h][z] - halves[best * m + h][z];
                     let e = 0.5 * (d(0) - d(1));
                     acc += w[h] * e * e;
+                    if let Some(x) = &moved {
+                        let e = x[i * m + h] - x[best * m + h];
+                        acc += w[h] * e * e;
+                    }
                 }
                 (acc / total).sqrt()
             })
             .collect();
-        Estimates { ev, noise, equity }
+        (ev, noise)
+    }
+
+    /// How far the values of the decision at `start` have moved since they were
+    /// remembered. Both halves of the rounds meet the same players, who are still
+    /// learning; what that does to the values does not show in the difference of
+    /// the halves. The result is scaled such that luck alone makes it as large as
+    /// the error that the halves show, times the root of `STILL_MOVING`.
+    fn moved(&self, id: usize) -> Option<Vec<f32>> {
+        let [old, _] = &self.marks[..] else { return None };
+        if id != self.start {
+            return None;
+        }
+        let notes = &self.notes[self.tree.nodes[id].data as usize];
+        let sum = |x: &[Vec<f32>; 2], k: usize| x[0][k] + x[1][k];
+        let moved = (0..old.values.len()).map(|k| {
+            let (all, then) = (sum(&notes.masses, k), old.masses[k]);
+            if then <= 0.0 || all <= then {
+                return 0.0;
+            }
+            (sum(&notes.values, k) / all - old.values[k] / then) * (STILL_MOVING * then / (all - then)).sqrt()
+        });
+        Some(moved.collect())
+    }
+
+    /// Keeps the values of the decision at `start` whenever three times as much
+    /// counts towards them as the last time.
+    fn remember(&mut self) {
+        let notes = &self.notes[self.tree.nodes[self.start].data as usize];
+        if notes.values[0].is_empty() {
+            return;
+        }
+        let mass: f32 = notes.masses.iter().flatten().sum();
+        if self.marks.last().is_some_and(|x| mass < 3.0 * x.masses.iter().sum::<f32>()) || mass <= 0.0 {
+            return;
+        }
+        let both = |x: &[Vec<f32>; 2]| x[0].iter().zip(&x[1]).map(|(p, q)| p + q).collect();
+        self.marks.push(Mark { values: both(&notes.values), masses: both(&notes.masses) });
+        if self.marks.len() > 2 {
+            self.marks.remove(0);
+        }
     }
 
     /// Continues from another solve of the same spot whose menu differed a
@@ -1642,6 +1967,12 @@ impl Solver {
                     self.notes[tx].regret[to + k] = r * before.regret[from + q];
                     self.notes[tx].strat[to + k] = s * before.strat[from + q];
                 }
+            }
+            let (r, weight) = (if is_new { HINT } else { 1.0 }, &mut self.notes[tx].weight);
+            if weight.len() == before.weight.len() {
+                weight.iter_mut().zip(&before.weight).for_each(|(x, y)| *x = r * y);
+            } else {
+                weight.clear();
             }
             self.copy_from(old, x.first_child as usize + i, y.first_child as usize + j, rows, is_new || same.is_none());
         }
@@ -2017,6 +2348,7 @@ impl Solver {
     /// have settled, so that the estimates describe good play only.
     pub fn reset_values(&mut self) {
         self.notes.iter_mut().for_each(|x| x.forget_values());
+        self.marks.clear();
     }
 
     /// Starts over with everything that follows option `i` of a decision on the
@@ -2032,18 +2364,7 @@ impl Solver {
                 x[row.clone()].fill(0.0);
             }
         }
-        let mut open = vec![node.first_child as usize + i];
-        while let Some(id) = open.pop() {
-            let node = self.tree.nodes[id];
-            match node.kind {
-                NodeKind::Decision => {
-                    self.notes[node.data as usize].fade(keep_regret);
-                    open.extend(self.tree.children(id));
-                }
-                NodeKind::Deal => open.push(node.first_child as usize),
-                _ => {}
-            }
-        }
+        self.fade_from(vec![node.first_child as usize + i], keep_regret);
         self.avg_ready = false;
     }
 

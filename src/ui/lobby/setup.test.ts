@@ -76,6 +76,9 @@ describe('what the money allows', () => {
 
   it('counts what was won against everything that was bought', () => {
     expect(resultAt(sampleSession({ stacks: [31_200, 20_000, 20_000], boughtIn: 40_000 }))).toBe(-8800);
+    // Whoever takes winnings off the table has still won them.
+    const totals = { net: 45_000, lossBb: 0, rated: 0, seen: {} };
+    expect(resultAt(sampleSession({ stacks: [20_000, 20_000, 20_000], boughtIn: 0, totals }))).toBe(45_000);
   });
 });
 

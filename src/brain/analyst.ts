@@ -23,7 +23,7 @@ const HERO = 0;
 /** Somebody else's action needs this share of the usual work before the hand can move on (see `bots.ts`). */
 const LEAST_WORK = 0.4;
 /** After this long a hint shows what is known so far, if this share of the work is done. */
-const LONGEST_HINT_MS = 1800;
+export const LONGEST_HINT_MS = 1800;
 const LEAST_HINT_WORK = 0.2;
 
 /** What the engine is told about, in the order of `PublicHand.moves`. */

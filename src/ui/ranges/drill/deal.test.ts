@@ -27,8 +27,8 @@ async function dealMany(count: number, log: DrillLog, rng: Rng, book = mock): Pr
 }
 
 describe('pickWeighted', () => {
-  it('follows the weights and never takes what has none', () => {
-    fc.assert(
+  it('follows the weights and never takes what has none', async () => {
+    await fc.assert(
       fc.property(fc.array(fc.oneof(fc.constant(0), fc.double({ min: 0.001, max: 50, noNaN: true })), { maxLength: 12 }), fc.double({ min: 0, max: 1, maxExcluded: true, noNaN: true }), (weights, unit) => {
         const picked = pickWeighted(weights, { unit: () => unit, below: () => 0 });
         if (weights.every((weight) => weight === 0)) expect(picked).toBe(-1);

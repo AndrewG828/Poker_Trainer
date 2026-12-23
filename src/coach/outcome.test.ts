@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { DecisionFacts, HandFacts, OptionFacts, Tier } from '@/brain/types';
+import type { BotStyle, DecisionFacts, HandFacts, OptionFacts, Tier } from '@/brain/types';
 import { playHand } from '@/poker/testing';
 import type { HandState, Street } from '@/poker/types';
 import { BAD_BEAT, MISSED_VALUE } from './fixtures';
 import { steps, type Step } from './line';
+import { against } from './readCases';
 import { reviewHand } from './review';
 import { decision, option, villain } from './testing';
 import type { HandReview, Outcome, OutcomeTone } from './types';
@@ -29,6 +30,8 @@ interface Twist {
   readonly rank?: number;
   readonly tier?: Tier;
   readonly spot?: DecisionFacts['spot'];
+  /** The opponent has a style of their own, and this is what changes with it. */
+  readonly really?: Parameters<typeof against>[2] & { readonly style: BotStyle };
 }
 
 interface Tale {
@@ -78,7 +81,7 @@ function factsOf({ before, action, street, event }: Step, index: number, twist: 
   const rare = isWrong && twist?.isRare ? 0.05 : 0;
   const freqOf = (i: number): number => (i === best ? 1 - rare : i === chosen ? rare : 0);
   const options = all.map((o, i) => ({ ...o, freq: freqOf(i), rangeFreq: freqOf(i), ev: valueOf(o, i) }));
-  return decision({
+  const facts = decision({
     index,
     event,
     street,
@@ -96,6 +99,7 @@ function factsOf({ before, action, street, event }: Step, index: number, twist: 
     tier: twist?.tier ?? 'solver',
     villains: [villain({ seat: 1, name: 'Bot 1' })],
   });
+  return twist?.really ? against(twist.really.style, facts, twist.really) : facts;
 }
 
 function tell({ stacks, line, holes, board, twists = [], chances = [], allIn }: Tale): { readonly state: HandState; readonly review: HandReview } {
@@ -449,12 +453,56 @@ describe('a clean hand', () => {
   });
 });
 
+describe('against a player with a style of their own', () => {
+  const nit = (had: number): Twist['really'] => ({ style: 'nit', had });
+  const maniac = (had: number): Twist['really'] => ({ style: 'maniac', had });
+  /** Balanced play calls with this hand on the flop, and has to pay 4 bb into 14 bb. */
+  const honestBet: Twist = { at: 1, equity: 0.45, really: nit(0.12) };
+
+  it('praises the last fold or call by what they really have', () => {
+    check({ stacks: two, line: '600 c | 800 f', twists: [{ ...honestBet, better: 'quiet' }] }, 'good', 'Good read', 'You had 12% against the hands Gus really has here and needed 29%.');
+    const call: Twist = { at: 3, better: 'fold', loss: 3.6, equity: 0.15, really: maniac(0.5) };
+    check({ stacks: two, line: calledDown, ...winner, twists: [call] }, 'good', 'Good read', 'You had 50% against the hands Jules really has here and needed only 26%.');
+    check({ stacks: two, line: calledDown, ...loser, twists: [call] }, 'neutral', 'Right call', 'It lost this time, but you had 50% against the hands Jules really has here and needed only 26%.');
+  });
+
+  it('says what else was in a hand without errors', () => {
+    const more = 'Balanced play has nothing to improve here, but against Gus there was about 2.3\u00a0bb more in it.';
+    check({ stacks: two, line: '600 c | 800 c | x x | x x', ...winner, twists: [honestBet] }, 'good', 'Clean', more);
+    // It is no model for the next time.
+    const chances = [0.85, 0.9, 0.92, 0];
+    const lost: Tale = { stacks: two, line: '600 c | 800 c | x 3200 c | x x', ...loser, chances };
+    expect(outcomeOf(lost).text).toMatch(/: play it the same way next time\.$/);
+    expect(outcomeOf({ ...lost, twists: [honestBet] }).text).toMatch(/, and only the cards decided the rest\.$/);
+  });
+
+  it('looks past a small slip to what was worth much more, and nothing else', () => {
+    const slip: Twist = { at: 3, better: 'quiet', loss: 0.3 };
+    const told = (...twists: Twist[]): readonly [Outcome, number] => {
+      const { outcome, focus } = tell({ stacks: two, line: '600 c | 800 c | x x | x 1200 c', ...loser, twists }).review;
+      return [outcome, focus];
+    };
+    const own = 'Checking on the river is better by about 0.3\u00a0bb on average, however the cards fall.';
+    expect(told(slip)).toEqual([{ tone: 'neutral', label: 'Small slip', text: own }, 3]);
+    expect(told(honestBet, slip)).toEqual([
+      { tone: 'neutral', label: 'Small slip', text: 'The slip on the river gives up only about 0.3\u00a0bb, but against Gus there was about 2.3\u00a0bb more in this hand.' },
+      1,
+    ]);
+    // Not much more, or no small slip: then it is about the error.
+    expect(told({ ...honestBet, really: nit(0.24) }, slip)).toEqual([{ tone: 'neutral', label: 'Small slip', text: own }, 3]);
+    expect(told(honestBet, { ...slip, loss: 3 })).toEqual([expect.objectContaining({ tone: 'bad', label: 'Avoidable' }), 3]);
+  });
+});
+
 describe('every outcome', () => {
   const everyEnd = [winner, loser];
   const lines = [bigPot, calledDown, '600 c | x 800 f', '600 c | 800 f', '600 1800 5000 a c', 'c x | x a c', '600 c | x x | x x | x x'];
+  const styles: readonly Twist['really'][] = [undefined, { style: 'nit', had: 0.1 }, { style: 'maniac', had: 0.6 }];
   const twists: readonly (readonly Twist[])[] = [
     [],
-    ...[0, 1, 2, 3].flatMap((at) => (['fold', 'quiet', 'bet', 'size'] as const).flatMap((better) => [0.2, 4].map((loss) => [{ at, better, loss, equity: 0.3 }]))),
+    ...[0, 1, 2, 3].flatMap((at) =>
+      (['fold', 'quiet', 'bet', 'size'] as const).flatMap((better) => [0.2, 4].flatMap((loss) => styles.map((really) => [{ at, better, loss, equity: 0.3, really }]))),
+    ),
   ];
   const LOSING_LUCK = ['Bad beat', 'Outdrawn', 'Coin flip', 'Cooler', 'Second best', 'Right call'];
 

@@ -646,7 +646,7 @@ describe('the hands a tip names', () => {
 
   let engine: Engine;
   beforeAll(async () => {
-    engine = await testEngine(false);
+    engine = await testEngine('bots');
   });
 
   /** How often the chart does this with the hands, and what doing it always would cost, in big blinds. */

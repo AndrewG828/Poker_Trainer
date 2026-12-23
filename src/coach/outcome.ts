@@ -11,6 +11,7 @@ import { chosenOption, mainVillain, optionClass } from './facts';
 import { lossShare } from './grade';
 import { isAggressive, steps, type Step } from './line';
 import { isPlausible, needed, playsLike } from './price';
+import { asTheyPlay } from './reads';
 import type { Outcome, OutcomeTone, ReviewedDecision } from './types';
 import { average, capital, handName, isOnePair, listed, madeName, percent, withArticle, type Units } from './words';
 
@@ -31,6 +32,8 @@ const SMALL_POT = 5;
 const LUCK_POT = 10;
 /** The share of the pot that a small slip may cost. */
 const SLIP = 0.05;
+/** In big blinds: what a better play against these very players has to bring to matter more than a slip. */
+const MUCH_MORE = 1;
 
 const ON: Readonly<Record<Street, string>> = { 0: 'before the flop', 1: 'on the flop', 2: 'on the turn', 3: 'on the river' };
 
@@ -73,8 +76,28 @@ function readStory(state: HandState, decisions: readonly ReviewedDecision[], fac
   };
 }
 
-/** Who the hero's win chance was measured against: a name, or "they" for several players. */
-const others = (facts: DecisionFacts): string => (facts.opponents === 1 ? mainVillain(facts)?.name : undefined) ?? 'they';
+/** The facts that decide about a fine play: where it was a good read, those of the players who were really there. */
+const factsBehind = ({ facts, verdict }: ReviewedDecision): DecisionFacts => (verdict.read && asTheyPlay(facts)) || facts;
+
+/** What the hero's win chance was measured against: "all the hands Kit can have here". */
+function handsAgainst({ facts, verdict }: ReviewedDecision): string {
+  const one = facts.opponents === 1 ? mainVillain(facts)?.name : undefined;
+  if (verdict.read) return `the hands ${one ? `${one} really has` : 'they really have'} here`;
+  return `all the hands ${one ?? 'they'} can have here`;
+}
+
+/** How much more another play would have earned against these very players, in big blinds. */
+export const missedBy = ({ reads }: ReviewedDecision): number => reads?.gainBb ?? 0;
+
+/** The decision with the most of the kind that `amount` measures. Undefined where none has any. */
+const most = (decisions: readonly ReviewedDecision[], amount: (d: ReviewedDecision) => number): ReviewedDecision | undefined =>
+  decisions.reduce<ReviewedDecision | undefined>((top, d) => (amount(d) > (top ? amount(top) : 0) ? d : top), undefined);
+
+/** Where these very players would have paid the most for another play, and how much: "about 3.4 bb". */
+function missed({ decisions, units }: Pick<Story, 'decisions' | 'units'>): { readonly who: string; readonly more: string } | null {
+  const top = most(decisions, missedBy);
+  return top?.reads ? { who: top.reads.who, more: `about ${average(missedBy(top) * top.facts.bb, top.facts.bb, units)} more` } : null;
+}
 
 const kindOf = (facts: DecisionFacts): string | undefined => chosenOption(facts)?.action.kind;
 
@@ -89,15 +112,27 @@ function wouldHaveLost({ state: { board, config }, shown }: Story): boolean | nu
 /* Something went wrong                                                */
 /* ------------------------------------------------------------------ */
 
+const errorsIn = (decisions: readonly ReviewedDecision[]): readonly ReviewedDecision[] => decisions.filter((d) => !d.verdict.free);
+
 /** The error a hand is about. */
-export const costliest = (decisions: readonly ReviewedDecision[]): ReviewedDecision | undefined =>
-  decisions
-    .filter((d) => !d.verdict.free)
-    .reduce<ReviewedDecision | undefined>((top, d) => (top && top.verdict.lossBb >= d.verdict.lossBb ? top : d), undefined);
+const costliest = (decisions: readonly ReviewedDecision[]): ReviewedDecision | undefined =>
+  errorsIn(decisions).reduce<ReviewedDecision | undefined>((top, d) => (top && top.verdict.lossBb >= d.verdict.lossBb ? top : d), undefined);
 
 /** An inaccuracy that is small for the pot as well. One that balanced play makes now and then can still be expensive. */
 const isSlip = ({ facts, verdict }: ReviewedDecision): boolean =>
   verdict.grade === 'inaccuracy' && lossShare(verdict.lossBb, facts.pot / facts.bb) <= SLIP;
+
+/**
+ * The decision that a hand with an error in it teaches the most about: the most
+ * expensive one, unless that was a small slip and these very players would have
+ * paid much more for another play. Undefined where nothing was wrong.
+ */
+export function lessonOf(decisions: readonly ReviewedDecision[]): ReviewedDecision | undefined {
+  const error = costliest(decisions);
+  const read = most(decisions, missedBy);
+  if (!error || !read || !errorsIn(decisions).every(isSlip)) return error;
+  return missedBy(read) >= Math.max(MUCH_MORE, 2 * error.verdict.lossBb) ? read : error;
+}
 
 /** The hero's bet or raise ended the hand. */
 function everyoneFoldedTo({ all, net }: Story, { event }: DecisionFacts): boolean {
@@ -155,6 +190,12 @@ function describeError(s: Story, { facts, verdict, price }: ReviewedDecision): r
   return ['It worked', `This time it worked, but ${who} only ${percent(price.folds)} of the time here, and you needed ${percent(price.foldsNeeded)}.`];
 }
 
+/** A slip next to something that was worth much more against these very players. */
+function describeSlip({ units }: Story, { facts, verdict }: ReviewedDecision, { who, more }: { readonly who: string; readonly more: string }): string {
+  const loss = average(verdict.lossBb * facts.bb, facts.bb, units);
+  return `The slip ${ON[facts.street]} gives up only about ${loss}, but against ${who} there was ${more} in this hand.`;
+}
+
 /* ------------------------------------------------------------------ */
 /* Luck                                                                */
 /* ------------------------------------------------------------------ */
@@ -199,8 +240,8 @@ function stakeOf(s: Story): Stake | null {
 }
 
 /** The hero's last decision that put money in. */
-const lastInvestment = (s: Story): DecisionFacts | undefined =>
-  s.decisions.map((d) => d.facts).findLast((facts) => ['call', 'bet', 'raise'].includes(kindOf(facts) ?? ''));
+const lastInvestment = (s: Story): ReviewedDecision | undefined =>
+  s.decisions.findLast(({ facts }) => ['call', 'bet', 'raise'].includes(kindOf(facts) ?? ''));
 
 /** Two pair or better, or a pocket pair above the board: hands that are strong on any board, not only for the hero's range. */
 function isBig(hole: Hole, board: readonly Card[]): boolean {
@@ -240,8 +281,8 @@ function describeLuck(s: Story): Outcome | null {
   }
 
   if (stake && stake.equity >= BAD_BEAT) {
-    // A hand with a small slip in it is no model for the next one.
-    const isClean = s.decisions.every((d) => d.verdict.free);
+    // A hand with a small slip in it, or with something better to do, is no model for the next one.
+    const isClean = errorsIn(s.decisions).length === 0 && !missed(s);
     const lesson = isClean ? ': play it the same way next time' : ', and only the cards decided the rest';
     return say('neutral', 'Bad beat', `You were ${chance} to win when the money went in${lesson}.`);
   }
@@ -253,7 +294,7 @@ function describeLuck(s: Story): Outcome | null {
   }
   const hands = clash(s);
   const lost = -net / state.config.seats[HERO].stack;
-  if (hands && lost >= 0.5 && (lastInvestment(s)?.rank ?? 1) <= COOLER_RANK) {
+  if (hands && lost >= 0.5 && (lastInvestment(s)?.facts.rank ?? 1) <= COOLER_RANK) {
     return say('neutral', 'Cooler', `${hands}: almost everyone loses this pot.`);
   }
   return null;
@@ -263,28 +304,32 @@ function describeLuck(s: Story): Outcome | null {
 /* Nothing went wrong                                                  */
 /* ------------------------------------------------------------------ */
 
-function describeFold(s: Story, { facts, verdict }: ReviewedDecision): Outcome {
-  if (verdict.trivial || facts.street === 0) return say('good', 'Clean', 'A clean fold, with nothing to improve.');
+function describeFold(s: Story, decision: ReviewedDecision): Outcome {
+  const { read, trivial } = decision.verdict;
+  const facts = factsBehind(decision);
+  if (!read && (trivial || facts.street === 0)) return say('good', 'Clean', 'A clean fold, with nothing to improve.');
   const [need, had, likes] = [needed(facts), facts.equity, playsLike(facts) ?? facts.equity];
   const isShort = (share: number): boolean => share < need && percent(share) !== percent(need) && isPlausible(share, had);
   if (likes >= need || (!isShort(had) && !isShort(likes))) return say('good', 'Clean', 'A fold that gives nothing away.');
   const why = isShort(had)
-    ? `you had ${percent(had)} against all the hands ${others(facts)} can have here and needed ${percent(need)}`
+    ? `you had ${percent(had)} against ${handsAgainst(decision)} and needed ${percent(need)}`
     : `you had ${percent(had)} on paper, but it plays like ${percent(likes)} and you needed ${percent(need)}`;
   const lost = wouldHaveLost(s);
-  if (lost === null) return say('good', 'Good fold', `${capital(why)}.`);
-  return say('good', 'Good fold', `${lost ? 'It would have lost' : 'Right, even though it would have won'} this time: ${why}.`);
+  const label = read ? 'Good read' : 'Good fold';
+  if (lost === null) return say('good', label, `${capital(why)}.`);
+  return say('good', label, `${lost ? 'It would have lost' : 'Right, even though it would have won'} this time: ${why}.`);
 }
 
 /** The hero called at the end and was right to, whatever the other side turned over. */
 function describeCall(s: Story): Outcome | null {
-  const call = lastInvestment(s);
-  if (!call || kindOf(call) !== 'call') return null;
+  const decision = lastInvestment(s);
+  if (!decision || kindOf(decision.facts) !== 'call') return null;
+  const call = factsBehind(decision);
   const [had, need] = [call.equity, needed(call)].map(percent);
   if (had === need || call.equity < needed(call)) return null;
-  const chance = `had ${had} against all the hands ${others(call)} can have here and needed only ${need}`;
+  const chance = `had ${had} against ${handsAgainst(decision)} and needed only ${need}`;
   return s.net > 0
-    ? say('good', 'Good call', `You ${chance}.`)
+    ? say('good', decision.verdict.read ? 'Good read' : 'Good call', `You ${chance}.`)
     : say('neutral', 'Right call', `It lost this time, but you ${chance}.`);
 }
 
@@ -292,6 +337,8 @@ function describeClean(s: Story): Outcome {
   const { state, net, decisions } = s;
   const last = decisions.at(-1);
   if (!last) return say('good', 'Clean', 'There was nothing to decide in this hand.');
+  const better = missed(s);
+  if (better) return say('good', 'Clean', `Balanced play has nothing to improve here, but against ${better.who} there was ${better.more} in it.`);
   if (kindOf(last.facts) === 'fold') return describeFold(s, last);
   if (state.players[HERO].total < SMALL_POT * state.config.bb) return say('good', 'Clean', 'A small pot, played without a mistake.');
   if (!state.result?.showdown) return say('good', 'Well played', 'Every decision was right, and nobody wanted to see your cards.');
@@ -311,10 +358,12 @@ export function outcome(state: HandState, decisions: readonly ReviewedDecision[]
   if (!error) return describeLuck(s) ?? describeClean(s);
 
   const [label, text] = describeError(s, error);
-  const errors = decisions.filter((d) => !d.verdict.free);
+  const errors = errorsIn(decisions);
   if (!errors.every(isSlip)) return say('bad', label, text);
   // Small slips before the big money went in did not decide the hand, the cards did.
-  const lastMoney = lastInvestment(s)?.event ?? 0;
+  const lastMoney = lastInvestment(s)?.facts.event ?? 0;
   const luck = errors.every((d) => d.facts.event < lastMoney) ? describeLuck(s) : null;
-  return luck ? { ...luck, tone: 'neutral' } : say('neutral', 'Small slip', text);
+  if (luck) return { ...luck, tone: 'neutral' };
+  const better = lessonOf(decisions) === error ? null : missed(s);
+  return say('neutral', 'Small slip', better ? describeSlip(s, error, better) : text);
 }

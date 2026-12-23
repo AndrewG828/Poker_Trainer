@@ -22,9 +22,10 @@ import {
   folds,
   foldsGot,
   foldsNeeded,
+  isVisible,
   lead,
   made,
-  rivalName,
+  opponent,
   stakes,
   staysIn,
   staysInShare,
@@ -67,6 +68,9 @@ const resultWhenCalled = (s: Spot): string =>
   isRiver(s) ? `you beat ${winsWhenCalled(s)} of the hands that do` : `you win ${winsWhenCalled(s)} when that happens`;
 
 const theBluff = (s: Spot): string => (isBluff(s) ? 'Good bluff' : 'Good bet');
+
+/** In cents: what the hands that fold to the bet would still have won of the pot. */
+const takenAway = (s: Spot): number => (s.folds?.folds ?? 0) * equityOfFolders(s) * s.facts.pot;
 
 export const BETTING: readonly Template[] = [
   {
@@ -133,15 +137,12 @@ export const BETTING: readonly Template[] = [
     fixes: ['passive'],
     praises: true,
     when: (s) =>
-      canBet(s) && !isWorthThePot(s) && hasCardsToCome(s) && s.had >= 0.6 && s.ahead >= 0.5 && equityOfFolders(s) >= 0.2,
+      canBet(s) && !isWorthThePot(s) && hasCardsToCome(s) && s.had >= 0.6 && s.ahead >= 0.5 && equityOfFolders(s) >= 0.2 && isVisible(s, takenAway(s)),
     headline: () => 'Ahead but vulnerable: bet',
-    body: (s) => {
-      const worth = average(s, (s.folds?.folds ?? 0) * equityOfFolders(s) * s.facts.pot);
-      return [
-        lead(s, 'Good bet', `you are ahead, but the hands that fold still had ${percent(equityOfFolders(s))} to beat you. Making them give up is worth about ${worth}.`),
-        lead(s, 'Good bet', `${folds(s)} ${foldsGot(s)} of the time, and those hands would still have beaten you ${percent(equityOfFolders(s))} of the time.${stakes(s)}`),
-      ];
-    },
+    body: (s) => [
+      lead(s, 'Good bet', `you are ahead, but the hands that fold still had ${percent(equityOfFolders(s))} to beat you. Making them give up is worth about ${average(s, takenAway(s))}.`),
+      lead(s, 'Good bet', `${folds(s)} ${foldsGot(s)} of the time, and those hands would still have beaten you ${percent(equityOfFolders(s))} of the time.${stakes(s)}`),
+    ],
     terms: ['protection'],
     topics: ['folds', 'next'],
   },
@@ -199,11 +200,11 @@ export const BETTING: readonly Template[] = [
           lead(s, 'Good bet', `you raised before the flop, and on this board your hands win ${share} on average.${stakes(s)}`),
         ],
         standard: [
-          lead(s, 'Good bet', `this board favours your range, which wins ${share}${strong ? ' and holds more of the very strong hands' : ''}. The solver bets ${often} of it.`),
-          lead(s, 'Good bet', `your range wins ${share} here, so the solver bets ${often} of it.${stakes(s)}`),
+          lead(s, 'Good bet', `this board favours your range, which wins ${share}${strong ? ' and holds more of the very strong hands' : ''}. Balanced play bets ${often} of it.`),
+          lead(s, 'Good bet', `your range wins ${share} here, so balanced play bets ${often} of it.${stakes(s)}`),
         ],
         expert: [
-          lead(s, 'Good c-bet', `you have the range advantage, ${share} equity${strong}. The solver bets ${often} of the range here.`),
+          lead(s, 'Good c-bet', `you have the range advantage, ${share} equity${strong}. Balanced play bets ${often} of the range here.`),
           lead(s, 'Good c-bet', `with ${share} range equity this is a high-frequency c-bet, right for ${often} of all hands.${stakes(s)}`),
         ],
       });
@@ -229,11 +230,11 @@ export const BETTING: readonly Template[] = [
           lead(s, 'Good bluff', `${folding} and ${foldsNeeded(s)} is enough. The cards in your hand are missing from ${theirHands(s)}, mostly from the strong ones.`),
         ],
         standard: [
-          lead(s, 'Good bluff', `this hand ${wins}, and you hold cards that ${rivalName(s)}'s strong hands need. That makes a call less likely.`),
+          lead(s, 'Good bluff', `this hand ${wins}, and you hold cards that ${opponent(s)}'s strong hands need. That makes a call less likely.`),
           lead(s, 'Good bluff', `${folding} when ${foldsNeeded(s)} is enough. Your cards help: with them in your hand, fewer strong hands are possible on the other side.`),
         ],
         expert: [
-          lead(s, 'Good bluff', `this hand ${wins}, and your cards block ${blocked} more of ${rivalName(s)}'s strong hands than of the rest.`),
+          lead(s, 'Good bluff', `this hand ${wins}, and your cards block ${blocked} more of ${opponent(s)}'s strong hands than of the rest.`),
           lead(s, 'Good bluff', `${folding} when ${foldsNeeded(s)} is enough. Your blockers help: they take out ${blocked} more of the strong hands than of the weak ones.`),
         ],
       });
@@ -259,7 +260,7 @@ export const BETTING: readonly Template[] = [
     body: (s) => {
       const strong = percent(s.facts.nuts.villain);
       return [
-        lead(s, 'Good bet', `${rivalName(s)} is rarely strong here, only ${strong} of the time. ${capital(theBet(s, s.bet))} needs ${foldsNeeded(s)} folds and gets ${foldsGot(s)}.`),
+        lead(s, 'Good bet', `${opponent(s)} is rarely strong here, only ${strong} of the time. ${capital(theBet(s, s.bet))} needs ${foldsNeeded(s)} folds and gets ${foldsGot(s)}.`),
         lead(s, 'Good bet', `only ${strong} of ${theirHands(s)} are very strong on this board. ${capital(theBet(s, s.bet))} needs ${foldsNeeded(s)} folds and gets ${foldsGot(s)}.`),
       ];
     },
@@ -400,7 +401,7 @@ export const BETTING: readonly Template[] = [
       (isRiver(s) ? !s.facts.inPosition : true),
     headline: (s) => (isRiver(s) ? 'Far ahead: let them bet' : 'Far ahead: let them catch up'),
     body: (s) => {
-      const chases = `a bet makes ${s.solo ? rivalName(s) : 'everyone'} fold ${foldsGot(s)} of the time`;
+      const chases = `a bet makes ${s.solo ? opponent(s) : 'everyone'} fold ${foldsGot(s)} of the time`;
       return isRiver(s)
         ? [
             lead(s, 'Good check', `you win ${percent(s.had)} of the time, and ${chases}. A check gives the weaker hands a chance to bet.${stakes(s)}`),
@@ -427,7 +428,7 @@ export const BETTING: readonly Template[] = [
         return [lead(s, 'Good check', `an all-in needs ${foldsNeeded(s)} folds and gets ${foldsGot(s)}, and when called this draw wins only ${winsWhenCalled(s)}. A check keeps a hand in play that has ${percent(s.had)} to win.`)];
       }
       const raises = percent(s.bet?.response?.raise ?? 0);
-      const who = s.solo ? `${rivalName(s)} raises` : 'someone raises';
+      const who = s.solo ? `${opponent(s)} raises` : 'someone raises';
       const tooGood = lead(s, 'Good check', `this draw is too good to be pushed out by a raise. ${capital(who)} ${raises} of the time, and you have ${percent(s.had)} to win.`);
       // The next card is only free when nobody is left to bet.
       if (s.facts.behind > 0) return [tooGood, lead(s, 'Good check', `after a bet ${who} ${raises} of the time, and that would push out a hand that still has ${percent(s.had)} to win.`)];
@@ -474,7 +475,7 @@ export const BETTING: readonly Template[] = [
       (facesRangeEdge(s) || facesNutEdge(s)),
     headline: () => 'Not your board: check',
     body: (s) => {
-      const who = s.solo ? rivalName(s) : 'the others';
+      const who = s.solo ? opponent(s) : 'the others';
       const often = percent(s.range.passive);
       const share = percent(s.facts.rangeEquity);
       const why = facesNutEdge(s)
@@ -486,12 +487,12 @@ export const BETTING: readonly Template[] = [
           lead(s, 'Good check', `you raised before the flop, but this board helps ${who} more, because ${why}.${stakes(s)}`),
         ],
         standard: [
-          lead(s, 'Good check', `this flop suits ${who} better, because ${why}. The solver checks ${often} of the time.`),
+          lead(s, 'Good check', `this flop suits ${who} better, because ${why}. Balanced play checks ${often} of the time.`),
           lead(s, 'Good check', `you raised before the flop, but this board helps ${who} more, because ${why}.${stakes(s)}`),
         ],
         expert: [
-          lead(s, 'Good check', `this is a poor board for a c-bet, because ${why}. The solver checks ${often} of the range.`),
-          lead(s, 'Good check', `the solver checks ${often} of the range instead of c-betting, because ${why}.${stakes(s)}`),
+          lead(s, 'Good check', `this is a poor board for a c-bet, because ${why}. Balanced play checks ${often} of the range.`),
+          lead(s, 'Good check', `balanced play checks ${often} of the range instead of c-betting, because ${why}.${stakes(s)}`),
         ],
       });
     },
@@ -512,7 +513,7 @@ export const BETTING: readonly Template[] = [
       facesRangeEdge(s),
     headline: () => 'Check and let them bet',
     body: (s) => {
-      const stronger = s.solo ? `${rivalName(s)}'s hands are stronger on this board` : 'the others have the stronger hands on this board';
+      const stronger = s.solo ? `${opponent(s)}'s hands are stronger on this board` : 'the others have the stronger hands on this board';
       const often = percent(s.range.passive);
       const share = percent(s.facts.rangeEquity);
       return byLevel(s, {
@@ -521,8 +522,8 @@ export const BETTING: readonly Template[] = [
           lead(s, 'Good check', `your hands win only ${share} on average here, so checking first is the rule.${stakes(s)}`),
         ],
         standard: [
-          lead(s, 'Good check', `${stronger}, and your range wins only ${share}. The solver checks first ${often} of the time.`),
-          lead(s, 'Good check', `with only ${share} for your range there is no reason to bet first, and the solver checks ${often} of the time.${stakes(s)}`),
+          lead(s, 'Good check', `${stronger}, and your range wins only ${share}. Balanced play checks first ${often} of the time.`),
+          lead(s, 'Good check', `with only ${share} for your range there is no reason to bet first, and balanced play checks ${often} of the time.${stakes(s)}`),
         ],
       });
     },
