@@ -1,9 +1,11 @@
 ---
-name: verify
-description: Prove a Poker Trainer change works by running the app and engine tests, building, and playing a real hand in a browser through to the coach's review. Use after changing rules, the engine, bots, the coach or the UI.
+name: verify-poker-trainer
+description: "Prove a Poker Trainer change works by running the app and engine tests, building, and playing a real hand in a browser through to the coach's review. Use after changing rules, the engine, bots, the coach or the UI."
 ---
 
 # Verify Poker Trainer
+
+Run every command from the root of a checkout of `AndrewG828/Poker_Trainer` unless a step says otherwise.
 
 Needs Node 22.12 or later. Rust only for engine work.
 
@@ -75,3 +77,10 @@ It emulates an iPhone's size and touch in Chromium. Mobile Safari, the first tar
 ## Report
 
 Say what ran and what it showed, and what was not run.
+
+## Keep both copies the same
+
+This skill has two identical copies. When you change one, make the same change in the other:
+
+- Claude Code: `.claude/skills/verify-poker-trainer/SKILL.md` in `AndrewG828/Poker_Trainer`
+- Perplexity: `verify-poker-trainer` at https://www.perplexity.ai/computer/skills
