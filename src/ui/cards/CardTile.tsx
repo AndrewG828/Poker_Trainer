@@ -6,7 +6,7 @@ import { cx } from '@/ui/kit/cx';
 import { rankLabel, spokenCard, suitKey } from './geometry';
 import './cards.css';
 
-export interface CardTileProps {
+interface CardTileProps {
   readonly card: Card;
   /** px, 16 to 30. The height is 1.36 times as much. */
   readonly width?: number;

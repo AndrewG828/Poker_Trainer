@@ -14,7 +14,7 @@ interface TriggerProps {
   readonly 'aria-expanded'?: boolean;
 }
 
-export interface PopoverProps {
+interface PopoverProps {
   /** The button that opens it. Any component that passes unknown props on to a <button> works. */
   readonly trigger: ReactElement<TriggerProps>;
   /** Name for screen readers. */
@@ -145,7 +145,7 @@ export type MenuItem =
     }
   | 'divider';
 
-export interface MenuProps extends Omit<PopoverProps, 'children'> {
+interface MenuProps extends Omit<PopoverProps, 'children'> {
   readonly items: readonly MenuItem[];
 }
 
@@ -197,7 +197,7 @@ export function Menu({ items, width = 250, ...rest }: MenuProps) {
   );
 }
 
-export interface TermProps {
+interface TermProps {
   /** Name of the term, as the heading of the definition. */
   readonly title: string;
   /** The definition: one or two plain sentences. */

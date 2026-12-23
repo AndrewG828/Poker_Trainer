@@ -1,5 +1,16 @@
 /** Checks for everything that is read from storage or from a file. They never throw. */
-import type { BotStyle, DecisionFacts, LuckPoint, OptionFacts, RangeClass, SpotKind, Tier, VillainFacts } from '@/brain/types';
+import type {
+  BotStyle,
+  DecisionFacts,
+  LuckPoint,
+  OptionFacts,
+  RangeClass,
+  ReadFacts,
+  ReadOption,
+  SpotKind,
+  Tier,
+  VillainFacts,
+} from '@/brain/types';
 import type {
   ActionClass,
   DecisionSummary,
@@ -11,6 +22,7 @@ import type {
   Outcome,
   OutcomeTone,
   PriceBar,
+  ReadNote,
   ReviewedDecision,
   TermKey,
   Verdict,
@@ -290,6 +302,15 @@ const isGrid = listOf(isNumber);
 /** Points at one entry of a list, or at none with -1. */
 const pointsInto = (list: readonly unknown[], index: number): boolean => index >= -1 && index < list.length;
 
+const isResponse = orNull(
+  shape<NonNullable<OptionFacts['response']>>({
+    fold: isNumber,
+    equityWhenCalled: isNumber,
+    equityWhenFolded: isNumber,
+    raise: isNumber,
+  }),
+);
+
 const isOption = shape<OptionFacts>({
   action: isAction,
   allIn: isFlag,
@@ -297,14 +318,13 @@ const isOption = shape<OptionFacts>({
   ev: isNumber,
   noise: isNumber,
   rangeFreq: isNumber,
-  response: orNull(
-    shape<NonNullable<OptionFacts['response']>>({
-      fold: isNumber,
-      equityWhenCalled: isNumber,
-      equityWhenFolded: isNumber,
-      raise: isNumber,
-    }),
-  ),
+  response: isResponse,
+});
+
+const isReads = shape<ReadFacts>({
+  players: listOf(shape<ReadFacts['players'][number]>({ seat: isCount, style: isStyle })),
+  options: listOf(shape<ReadOption>({ freq: isNumber, ev: isNumber, noise: isNumber, response: isResponse })),
+  equity: isNumber,
 });
 
 const isVillain = shape<VillainFacts>({
@@ -352,6 +372,7 @@ const isFacts = shape<DecisionFacts>({
   strategyGrid: listOf(isGrid),
   villains: listOf(isVillain),
   offPolicy: isFlag,
+  reads: orMissing(orNull(isReads)),
 });
 
 const isVerdict = shape<Verdict>({
@@ -363,6 +384,7 @@ const isVerdict = shape<Verdict>({
   sizeOnly: isFlag,
   best: isInteger,
   trivial: isFlag,
+  read: orMissing(isFlag),
 });
 
 const isExplanation = shape<Explanation>({
@@ -378,9 +400,22 @@ const isCallPrice = shape<PriceOf<'call'>>({ kind: is('call'), needed: isNumber,
 const isBetPrice = shape<PriceOf<'bet'>>({ kind: is('bet'), foldsNeeded: isNumber, folds: isNumber, equityWhenCalled: isNumber });
 const isPrice = (value: unknown): value is PriceBar => isCallPrice(value) || isBetPrice(value);
 
-const isReviewedShape = shape<ReviewedDecision>({ facts: isFacts, verdict: isVerdict, text: isExplanation, price: orNull(isPrice) });
-const isReviewed = (value: unknown): value is ReviewedDecision =>
-  isReviewedShape(value) && pointsInto(value.facts.options, value.facts.chosen) && pointsInto(value.facts.options, value.verdict.best);
+const isNote = shape<ReadNote>({ best: isInteger, gainBb: isNumber, who: isText, headline: isText, body: isText });
+
+const isReviewedShape = shape<ReviewedDecision>({
+  facts: isFacts,
+  verdict: isVerdict,
+  text: isExplanation,
+  price: orNull(isPrice),
+  reads: orMissing(orNull(isNote)),
+});
+const isReviewed = (value: unknown): value is ReviewedDecision => {
+  if (!isReviewedShape(value)) return false;
+  const { facts, verdict, reads } = value;
+  const { options } = facts;
+  const pointsRight = [facts.chosen, verdict.best, reads?.best ?? -1].every((index) => pointsInto(options, index));
+  return pointsRight && (!facts.reads || facts.reads.options.length === options.length);
+};
 
 const isReviewShape = shape<HandReview>({
   handId: isText,

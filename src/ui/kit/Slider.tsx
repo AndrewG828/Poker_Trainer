@@ -20,7 +20,7 @@ interface Held {
   undecided: boolean;
 }
 
-export interface SliderProps {
+interface SliderProps {
   /** 0..1 */
   readonly value: number;
   readonly onChange: (value: number) => void;

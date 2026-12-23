@@ -9,7 +9,6 @@
 .k-surface { --text-3: var(--text-3-raised); }
 .k-card { background: var(--surface); border-radius: var(--r-card); }
 .k-pad { padding: var(--s-4); }
-.k-felt { background: var(--felt); box-shadow: var(--felt-shadow); }
 .k-unit { font-size: .82em; line-height: 1; font-weight: 500; color: var(--text-2); }
 
 /* ---- button ---- */
@@ -363,7 +362,7 @@ label.k-row:not([data-disabled]) { cursor: pointer; }
 .k-toast-body { display: flex; align-items: center; gap: 8px; padding-block: 11px; font: var(--type-sub-strong); }
 .k-toast-body > svg { flex: none; width: 20px; height: 20px; margin-inline-start: -4px; }
 .k-toast-text { text-wrap: balance; }
-.k-toast-action { position: relative; margin: -6px -10px -6px 4px; padding: 6px 12px; border-radius: var(--r-capsule); background: var(--surface-2); font-weight: 600; }
+.k-toast-action { position: relative; flex: none; white-space: nowrap; margin: -6px -10px -6px 4px; padding: 6px 12px; border-radius: var(--r-capsule); background: var(--surface-2); font-weight: 600; }
 .k-toast-action::after { content: ""; position: absolute; inset: -6px; }
 
 /* ---- progress, avatar ---- */

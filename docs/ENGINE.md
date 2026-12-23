@@ -44,7 +44,14 @@ With three or more players there is no guarantee that play of this kind is unbea
 
 Adaptive bots keep a small memory of every player who is not balanced: thirteen habits, from "enters too many pots" to "folds too many rivers". What counts is not how often somebody did a thing, but how much more or less often than balanced play *would have done it in the same spots*. So nobody looks loose merely because good hands came along. The surplus is shrunk towards zero until there is enough evidence, fades with a half-life of 750 hands, and never counts for more than 25 percentage points.
 
-A habit is turned into a model of the player: balanced play in which one kind of action is worth a bit more than it really is. Close decisions tip over first and blunders stay rare, as with real people. The bot then solves the street a second time against an opponent who follows the habit 80% of the time and plays well otherwise. Two safety nets keep it from being trapped: it only uses actions that balanced play uses as well (at least 5% of the time), and the player can turn the whole thing down in the settings.
+A habit is turned into a model of the player: balanced play in which one kind of action is worth a bit more than it really is. Close decisions tip over first and blunders stay rare, as with real people. The model is used twice:
+
+1. **To read hands.** A raise of somebody who raises too much says less about their cards than a raise of anybody else, and a call of somebody who never lets go says next to nothing. So the ranges follow the habits, from the first action before the flop on.
+2. **To answer.** Before the flop the chart stays in charge, and a quick solve says how far to lean away from it. After the flop the street is solved a second time against an opponent who follows the habit 80% of the time and plays well otherwise.
+
+Two safety nets keep the bot from being trapped: it only uses actions that balanced play uses as well (at least 5% of the time), and the player can turn the whole thing down in the settings. Players with habits are taken not to notice that somebody has seen through them.
+
+There is one solver for the whole table. Where an adaptive bot sits, the balanced bots therefore read the hands of the others with the same knowledge, but they do not change their own play because of it.
 
 ## The bots
 
@@ -68,7 +75,7 @@ The coach follows the hand from the player's seat, always against balanced oppon
 - the price of a call, and what the hand *plays like* once later betting is taken into account,
 - what every option is worth on average, and how often balanced play takes it.
 
-The grade depends on what the decision cost compared with the best option, measured against the size of the pot (`src/coach/grade.ts`). An action that balanced play takes at least 10% of the time is never called a mistake, and neither is a difference that is smaller than the error of the solution. The reasons in the text are picked from what can be checked in the numbers: each one has its conditions, and it is only used where they hold.
+The grade depends on what the decision cost compared with the best option, measured against the size of the pot (`src/coach/grade.ts`). A difference that is smaller than the error of the solution costs nothing. Neither does an action that balanced play takes at least 10% of the time, unless it lags further behind than the solver can be wrong. The reasons in the text are picked from what can be checked in the numbers: each one has its conditions, and it is only used where they hold.
 
 Luck is kept apart from skill: all-in pots are also counted with their average result, and the review shows how the chances moved from street to street.
 

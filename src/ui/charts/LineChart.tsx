@@ -5,7 +5,7 @@ import { useElementSize } from '@/ui/kit/hooks';
 import { decimalsOf, formatNumber, linePath, nearestIndex, niceTicks, thin } from './scale';
 import './charts.css';
 
-export interface LineSeries {
+interface LineSeries {
   readonly label: string;
   /** Any CSS colour. Use --data-1 for the main series and --data-2 for the one it is compared with. */
   readonly color: string;
@@ -16,7 +16,7 @@ export interface LineSeries {
   readonly dotted?: boolean;
 }
 
-export interface LineChartProps {
+interface LineChartProps {
   /** One or two series of the same length. */
   readonly series: readonly LineSeries[];
   /** Position of each value, ascending. Default: 1, 2, 3 … */

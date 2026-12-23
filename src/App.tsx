@@ -43,9 +43,12 @@ const SettingsSheet = lazy(loadSettings);
 /** ms. By then the first picture stands, and whatever it still needs is on its way. */
 const QUIET_MS = 1200;
 
-/** Everything is small, so it comes while nothing else happens: later taps are then instant. One after the other, because the engine needs the line more. */
+/**
+ * Everything is small, so it comes while nothing else happens: later taps are then instant. One after the other, because
+ * the engine needs the line more. The first one that does not arrive ends it: Safari would never ask for the others again.
+ */
 async function fetchAhead(): Promise<void> {
-  for (const load of [loadTable, loadHands, loadHand, loadRanges, loadProgress, loadSettings]) await load().catch(() => {});
+  for (const load of [loadTable, loadHands, loadHand, loadRanges, loadProgress, loadSettings]) await load();
   if (!import.meta.env.PROD) return;
   await loadEngine(); // keeping the app asks for all of its files once more, and the first hand must not have to share the line with that
   await keepOffline();

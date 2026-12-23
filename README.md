@@ -2,7 +2,9 @@
 
 No-limit hold'em against bots that play close to perfect poker, and a coach who goes through every hand with you. It runs in the browser, on a phone as well as on a big screen. Play money only.
 
-SCREENSHOTS
+![The table, the review after a hand and the progress screen on a phone](docs/phone.jpg)
+
+![The same table on a large screen, with the review beside it](docs/desktop.jpg)
 
 ## What you get
 
@@ -28,7 +30,7 @@ npm run dev
 
 Then open the address it prints. To play on your phone in the same network, start it with `npm run dev -- --host`.
 
-`npm run build` writes a static site to `dist/`. It needs no server of its own and works from any folder, so every static host will do. On an iPhone, open it in Safari and choose *Share → Add to Home Screen* to get it full screen.
+`npm run build` writes a static site to `dist/`. It needs no server of its own and works from any folder, so every static host will do. On an iPhone, open it in Safari and choose *Share → Add to Home Screen* to get it full screen. After the first visit it opens without a connection as well.
 
 Everything stays on your device: there is no account, no server and no tracking. *Settings → Your data* makes a backup.
 
@@ -36,7 +38,16 @@ Everything stays on your device: there is no account, no server and no tracking.
 
 They are not told anybody's cards. Each decision after the flop is solved on the spot for the real stacks, bets and ranges, with the same method that professional solvers use. Measured against known answers:
 
-RESULTS
+| Checked against | Result |
+|---|---|
+| Push-or-fold tables for two players | the same hands, within half a percentage point |
+| Published solutions of 20 whole flops | 0.46% of the pot away on average |
+| The strongest possible answer to the preflop charts, 100 big blinds | wins 0.004 bb per hand with two players, 0.017 bb with eight |
+| The strongest possible answer to single decisions of the bots | at most 0.002 bb before the flop, 0.08 on the flop, 0.12 on the turn, 0.002 on the river |
+| Adaptive against balanced bots, both playing the same calling station | 28 ± 9 bb more per 100 hands |
+| The same against someone who waits for good cards | 17 ± 6 bb more per 100 hands |
+
+The last two were played heads-up with a fraction of the usual thinking time, and with the luck of the cards taken out. With three or more players no exact solution exists, so there the bots are strong but not provably close to perfect.
 
 [How the bots and the coach think](docs/ENGINE.md) explains the method, the measurements and the limits.
 

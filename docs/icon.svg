@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-  <!-- Source of the PNG icons next to it: a spade cut from glass, on emerald felt. Drawn to the edge, without
-       rounded corners, because iOS and Android cut their own. The maskable icon has the spade at 84%. -->
+  <!-- Source of the PNG icons in public/: a spade cut from glass, on emerald felt. Drawn to the edge, without rounded
+       corners, because iOS and Android cut their own. docs/DESIGN.md tells how each of them is made. -->
   <defs>
     <linearGradient id="felt" x2="0" y2="1">
       <stop offset="0" stop-color="#147556"/>

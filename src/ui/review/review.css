@@ -141,6 +141,27 @@
 .rv-play .k-badge { height: 18px; padding-inline: 6px; font: var(--type-micro); }
 .rv-best { font-weight: 600; }
 
+.rv-read-say { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: baseline; padding: 14px 16px 6px; }
+.rv-read-say h3 { font: var(--type-headline); }
+.rv-read-say p { grid-column: 1 / -1; font: var(--type-sub); text-wrap: pretty; }
+.rv-shift { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content max-content; gap: 0 10px; padding: 8px 16px 12px; }
+.rv-shift + .rv-shift { border-top: 1px solid var(--line); }
+.rv-shift li { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; min-height: 32px; font: var(--type-sub); }
+.rv-shift-name { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.rv-shift-name .k-badge { height: 18px; padding-inline: 6px; font: var(--type-micro); }
+.rv-shift b { text-align: end; font-weight: 400; }
+.rv-shift li[data-best] b { font-weight: 600; }
+.rv-shift-was { display: none; text-align: end; color: var(--text-2); }
+.rv-shift-track { position: relative; height: 10px; }
+.rv-shift-fill { position: absolute; inset: 0 calc(100% - 100% * var(--to)) 0 calc(100% * var(--from)); min-width: 3px; border-radius: 3px; background: var(--c); }
+.rv-shift-tick, .rv-read-tick { width: 3px; border-radius: 2px; background: var(--data-2); }
+.rv-shift-tick { position: absolute; top: -4px; bottom: -4px; left: calc(100% * var(--tick)); margin-left: -1.5px; box-shadow: 0 0 0 2px var(--surface-solid); }
+.rv-read-tick { display: inline-block; height: 12px; margin-inline: 2px; vertical-align: -2px; }
+.rv-shift[data-variant="p1"] { grid-template-columns: minmax(0, 1fr) max-content max-content; }
+.rv-shift[data-variant="p1"] li { row-gap: 5px; padding-block: 7px; }
+.rv-shift[data-variant="p1"] .rv-shift-was { display: block; }
+.rv-shift[data-variant="p1"] .rv-shift-track { grid-row: 2; grid-column: 1 / -1; height: 8px; }
+
 .rv-figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 12px; padding: 14px 16px; }
 .rv-figures > div { position: relative; display: grid; gap: 1px; }
 .rv-figures .k-term::after { content: ""; position: absolute; inset: -4px 0; } /* name and number together explain themselves */
@@ -152,8 +173,6 @@
 .rv-points li { position: relative; padding-inline-start: 16px; text-wrap: pretty; }
 .rv-points li::before { content: ""; position: absolute; left: 2px; top: 8px; width: 5px; height: 5px; border-radius: 50%; background: var(--text-2); }
 .rv-terms { display: flex; flex-wrap: wrap; gap: 8px 16px; font: var(--type-sub); color: var(--text-2); }
-.rv-terms .k-term { position: relative; }
-.rv-terms .k-term::after { content: ""; position: absolute; inset: -12px -6px; }
 .rv-note { padding-inline: 16px; font: var(--type-foot); color: var(--text-2); text-align: center; text-wrap: balance; }
 
 .rv-grid, .rv-against { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }

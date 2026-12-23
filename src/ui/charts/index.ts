@@ -1,7 +1,7 @@
 export * from './BarList';
 export * from './DecisionRing';
 export * from './LineChart';
-export { ACTION_COLORS, actionColor, GRADE_COLORS, GRADE_ORDER, gridColor, rangeFromChart } from './palette';
+export { ACTION_COLORS, actionColor, GRADE_ORDER, gridColor, rangeFromChart } from './palette';
 export type { ActionLook, ChartAction, RangeData } from './palette';
 export { apportion, formatMix, mixPercents } from './percents';
 export * from './PriceBar';

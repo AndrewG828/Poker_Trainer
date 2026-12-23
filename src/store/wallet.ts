@@ -113,6 +113,9 @@ function withdraw(w: Wallet, amount: Cents): Wallet | null {
   return amount > from.balance ? null : { ...from, balance: from.balance - amount, moving: from.moving + amount };
 }
 
+/** Chips for a table that is not there yet. The stored one is not played here, so if need be its chips help to pay. */
+const withdrawForNext = (stored: Wallet, amount: Cents): Wallet | null => withdraw(stored, amount) ?? withdraw(closeTable(stored), amount);
+
 /** Null when there are not that many chips. In the middle of a hand the first cash-out is believed. */
 function deposit(w: Wallet, amount: Cents): Wallet | null {
   const chips = inPlay(w);
@@ -272,9 +275,8 @@ export function createWallet(text: TextArea, now: () => number = Date.now) {
       here = loseHand(here);
       mine = here.table !== null;
     }
-    // Without a table of its own, a page can still have bought chips for one. If need be, those on the stored table help to pay.
-    const bought = Math.max(0, here.moving);
-    const own = mine ? carryOver(stored, here) : (withdraw(stored, bought) ?? withdraw(closeTable(stored), bought));
+    // Without a table of its own, a page can still have bought chips for one.
+    const own = mine ? carryOver(stored, here) : withdrawForNext(stored, Math.max(0, here.moving));
     if (own) state.set(own);
     else cut(stored);
   };
@@ -303,7 +305,9 @@ export function createWallet(text: TextArea, now: () => number = Date.now) {
     buyIn(amount: Cents): boolean {
       checked(amount);
       follow();
-      const next = withdraw(state.get(), amount);
+      const wallet = state.get();
+      // Chips this page has taken off a table it does not play go back there first. This is no rebuy at that table, and the two would cancel each other out.
+      const next = !mine && wallet.moving < 0 ? withdrawForNext(settle(wallet), amount) : withdraw(wallet, amount);
       if (!next) return false;
       store(next);
       cutOff = false;

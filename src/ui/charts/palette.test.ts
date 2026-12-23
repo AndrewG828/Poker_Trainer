@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { ChartNode } from '@/brain/types';
 import { contrast, INK_DARK, INK_LIGHT, inkOn, READABLE } from '@/ui/kit/color';
-import { ACTION_COLORS, actionColor, GRADE_COLORS, GRADE_ORDER, gridColor, rangeFromChart } from './palette';
+import { ACTION_COLORS, actionColor, gridColor, rangeFromChart } from './palette';
 
 const css = readFileSync(new URL('../../styles/tokens.css', import.meta.url), 'utf8');
 const token = (name: string) => css.match(new RegExp(`--${name}:\\s*(#[0-9A-Fa-f]{6})`))?.[1]?.toUpperCase();
@@ -13,7 +13,6 @@ describe('chart colours', () => {
     expect({ fold, check, 'bet-s': betS, 'bet-m': betM, 'bet-l': betL, allin }).toEqual(
       Object.fromEntries(['fold', 'check', 'bet-s', 'bet-m', 'bet-l', 'allin'].map((name) => [name, token(name)])),
     );
-    for (const grade of GRADE_ORDER) expect(GRADE_COLORS[grade]).toBe(token(grade));
     expect([INK_DARK, INK_LIGHT]).toEqual([token('ink-dark'), token('ink-light')]);
   });
 

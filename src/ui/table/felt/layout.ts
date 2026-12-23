@@ -26,7 +26,7 @@ export interface RoundBox extends Box {
 }
 
 /** Where a seat is on the table, seen from the player. */
-export type Side = 'hero' | 'left' | 'top' | 'right';
+type Side = 'hero' | 'left' | 'top' | 'right';
 
 export interface SeatPlace {
   readonly side: Side;

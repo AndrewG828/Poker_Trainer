@@ -114,7 +114,7 @@ function Appearance() {
 
 function Stage({ background, children }: { background: 'felt' | 'photo'; children: ReactNode }) {
   return (
-    <div className={`g-stage k-bleed ${background === 'felt' ? 'k-felt' : 'g-photo'}`}>
+    <div className={`g-stage k-bleed ${background === 'felt' ? 'g-felt' : 'g-photo'}`}>
       {children}
     </div>
   );

@@ -9,7 +9,7 @@ export interface Release {
   readonly velocity: number;
 }
 
-export type Settled = 'stay' | 'grow' | 'shrink' | 'close';
+type Settled = 'stay' | 'grow' | 'shrink' | 'close';
 
 /** Where a sheet goes when it is let go. A quick flick counts as far as it would have carried on for 180ms. */
 export function settle({ dy, velocity }: Release, height: number, canGrow: boolean, canShrink: boolean): Settled {
@@ -38,7 +38,7 @@ export function releaseVelocity(samples: readonly Sample[], releasedAt: number):
 const SLOP = 4;
 const SLOP_ON_CONTROL = 12;
 
-export interface SheetDragOptions {
+interface SheetDragOptions {
   /** The scrolling part. Dragging starts there only where scrolling has nothing to do. */
   readonly body: HTMLElement;
   readonly head: HTMLElement;

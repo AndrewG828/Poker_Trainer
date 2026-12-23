@@ -3,6 +3,7 @@ import { sound } from '@/game/sound';
 import { savedSession } from '@/store/session';
 import type { TableSetup } from '@/store/types';
 import { navigate, parseRoute } from '@/ui/kit';
+import { sayMissing } from '@/whenLoaded';
 import { FIRST_TABLE, lastSetup } from './setup';
 
 /** The table, the coach and the engine are far bigger than the lobby. It is there before they are, and asks for them in its first quiet moment. */
@@ -28,14 +29,13 @@ export const isLeaving = (): boolean => parseRoute(location.hash).screen !== 'pl
 
 /**
  * Buys in and goes to the new table. An open one is cashed out by the session first.
- * Rejects, with a message for the player, when the money is not enough or the connection is gone.
+ * Rejects, with a message for the player, when the money is not enough.
  */
 export async function sitDown(setup: TableSetup): Promise<void> {
   lastSetup.write(setup);
   sound.unlock(); // phones allow sound only after a tap, and this one comes just before the first cards
-  const session = await loadGame().catch(() => {
-    throw new Error('The table did not load. Please check your connection and try again.');
-  });
+  const session = await loadGame().catch(() => null);
+  if (!session) return sayMissing('The table');
   await session.open(setup);
   navigate('table');
 }

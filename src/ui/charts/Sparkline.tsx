@@ -1,7 +1,7 @@
 import { linePath, thin } from './scale';
 import './charts.css';
 
-export interface SparklineProps {
+interface SparklineProps {
   readonly values: readonly number[];
   readonly width?: number;
   readonly height?: number;

@@ -183,6 +183,7 @@ export interface DecisionFacts {
    * can be matched counts.
    */
   readonly pot: Cents;
+  /** Likewise only what is at stake: a call for less than the bet costs the hero's stack. */
   readonly toCall: Cents;
   /** Hero's chips behind before acting. */
   readonly stack: Cents;
@@ -247,6 +248,34 @@ export interface DecisionFacts {
 
   /** True when the hero's equity is against a bot whose real style differs from balanced play. */
   readonly offPolicy: boolean;
+  /** The same decision against the players as they really are. Only with `offPolicy`, and only if there was time to work it out. */
+  readonly reads?: ReadFacts | null;
+}
+
+/**
+ * What a decision is worth against these very opponents. Everything else in
+ * `DecisionFacts` assumes balanced play and so holds against anybody; this takes
+ * their style for granted, as if the hero had watched them for years. Nobody's
+ * cards go into it.
+ */
+export interface ReadFacts {
+  /** The opponents still in the hand who play their own way. */
+  readonly players: readonly { readonly seat: number; readonly style: BotStyle }[];
+  /** In the order of `DecisionFacts.options`. */
+  readonly options: readonly ReadOption[];
+  /** The hero's share of the pot against what they hold here, given how they play. As `DecisionFacts.equity`. */
+  readonly equity: number;
+}
+
+export interface ReadOption {
+  /** How often the best answer to these players picks this with the hero's hand, 0..1. */
+  readonly freq: number;
+  /** Expected result in cents compared with folding now, if the hero goes on to make the most of how they play. */
+  readonly ev: number;
+  /** One standard error of `ev`, in cents. */
+  readonly noise: number;
+  /** As in `OptionFacts`, with the answers these players give. */
+  readonly response: OptionFacts['response'];
 }
 
 /** Win chances of the hero after each street, for the luck view. Hindsight only. */

@@ -7,7 +7,7 @@ import { spokenCard, TILE_BELOW } from './geometry';
 import { PlayingCard } from './PlayingCard';
 import './cards.css';
 
-export interface CardRowProps {
+interface CardRowProps {
   /** null draws the outline of a card that is still to come. */
   readonly cards: readonly (Card | null)[];
   /** px per card. Under 30 the cards become solid tiles. */

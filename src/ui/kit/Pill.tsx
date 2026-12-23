@@ -2,7 +2,7 @@ import type { ComponentPropsWithRef, ReactNode } from 'react';
 import { cx } from './cx';
 import { Glass } from './Glass';
 
-export interface PillProps extends Omit<ComponentPropsWithRef<'button'>, 'children'> {
+interface PillProps extends Omit<ComponentPropsWithRef<'button'>, 'children'> {
   /** glass floats over content (44px high), fill sits on the page or on a panel (36px high). */
   readonly surface?: 'glass' | 'fill';
   /** For filters and presets. Setting it, true or false, makes the pill a toggle button. */

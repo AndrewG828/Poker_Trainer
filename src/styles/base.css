@@ -42,18 +42,9 @@ input, select, textarea { font-size: 16px; -webkit-user-select: text; user-selec
 .app-stage { position: absolute; inset: 0; outline: none; }
 
 /* ---- type ---- */
-.t-large-title { font: var(--type-large-title); letter-spacing: var(--track-title); }
-.t-title-1 { font: var(--type-title-1); letter-spacing: var(--track-title); }
-.t-title-2 { font: var(--type-title-2); letter-spacing: var(--track-title); }
-.t-title-3 { font: var(--type-title-3); letter-spacing: var(--track-title); }
-.t-headline { font: var(--type-headline); }
 .t-body { font: var(--type-body); }
-.t-sub { font: var(--type-sub); }
 .t-foot { font: var(--type-foot); }
-.t-cap { font: var(--type-cap); }
-.t-micro { font: var(--type-micro); }
 .t-2 { color: var(--text-2); }
-.t-3 { color: var(--text-3); }
 /* Amounts. Only where digits must line up or change in place; big standalone figures stay proportional. */
 .num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
 

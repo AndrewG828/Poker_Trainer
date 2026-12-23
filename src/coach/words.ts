@@ -2,6 +2,7 @@
 import { classCells, classFromName, rankOf, RANKS, suitOf } from '@/poker/cards';
 import { describeHole, holding, rankWord, rankWords, type MadeHand } from '@/poker/evaluator';
 import { formatAmountWithUnit, type AmountUnits } from '@/poker/format';
+import { SEAT_NAMES } from '@/poker/seatNames';
 import type { Card, Cents, Hole, Position } from '@/poker/types';
 
 /** Keeps a number and its unit on one line. */
@@ -67,21 +68,10 @@ export const withArticle = (text: string): string =>
 /* Seats                                                               */
 /* ------------------------------------------------------------------ */
 
-const SEATS: Readonly<Record<Position, { readonly at: string; readonly from: string }>> = {
-  BTN: { at: 'on the button', from: 'from the button' },
-  SB: { at: 'in the small blind', from: 'from the small blind' },
-  BB: { at: 'in the big blind', from: 'from the big blind' },
-  UTG: { at: 'under the gun', from: 'under the gun' },
-  '+1': { at: 'in early position', from: 'from early position' },
-  LJ: { at: 'in the lojack', from: 'from the lojack' },
-  HJ: { at: 'in the hijack', from: 'from the hijack' },
-  CO: { at: 'in the cutoff', from: 'from the cutoff' },
-};
-
 /** "on the button" */
-export const at = (position: Position): string => SEATS[position].at;
+export const at = (position: Position): string => SEAT_NAMES[position].at;
 /** "from the button" */
-export const from = (position: Position): string => SEATS[position].from;
+export const from = (position: Position): string => SEAT_NAMES[position].from;
 
 /* ------------------------------------------------------------------ */
 /* Hands                                                               */

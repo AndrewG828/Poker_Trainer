@@ -65,7 +65,8 @@
 .r-question h2 span { display: block; }
 .r-question p { margin-top: 8px; font: var(--type-body); color: var(--text-2); }
 .r-question abbr { color: var(--text); font-weight: 600; text-decoration: none; }
-.r-verdict { display: grid; align-content: start; gap: 8px; }
+/* The ring around the answer stands out over the end of the bar. Safari only wipes the box of what goes away: without this room a piece of the ring would stay. */
+.r-verdict { display: grid; align-content: start; gap: 8px; margin-inline: -4px; padding-inline: 4px; }
 .r-verdict > p { font: var(--type-sub); line-height: 19px; color: var(--text-2); text-wrap: pretty; }
 
 /* ---- the buttons ---- */

@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import { cx } from './cx';
 
-export interface ScreenHeaderProps {
+interface ScreenHeaderProps {
   readonly title: string;
   /** Left side, usually the back button. */
   readonly leading?: ReactNode;
@@ -16,7 +16,7 @@ export interface ScreenHeaderProps {
  * The top of a screen: a large title that scrolls away, and a bar with floating glass buttons that stays.
  * The small title appears in the bar once the large one is gone. Must be a direct child of the scroller.
  */
-export function ScreenHeader({ title, leading, trailing, compact = leading !== undefined }: ScreenHeaderProps) {
+function ScreenHeader({ title, leading, trailing, compact = leading !== undefined }: ScreenHeaderProps) {
   const bar = useRef<HTMLDivElement>(null);
   const large = useRef<HTMLHeadingElement>(null);
 
@@ -56,7 +56,7 @@ export function ScreenHeader({ title, leading, trailing, compact = leading !== u
   );
 }
 
-export interface ScreenProps extends Partial<ScreenHeaderProps> {
+interface ScreenProps extends Partial<ScreenHeaderProps> {
   readonly children: ReactNode;
   /** Something that stays in place under or over the content, such as a floating button. */
   readonly overlay?: ReactNode;
@@ -65,7 +65,7 @@ export interface ScreenProps extends Partial<ScreenHeaderProps> {
 
 /**
  * One full screen with its own scroller. Children are laid out in one centred column with the page gutters and
- * 24px between them; the class "k-bleed" lets a child run from edge to edge.
+ * the same gap between all of them; the class "k-bleed" lets a child run from edge to edge.
  */
 export function Screen({ title, leading, trailing, compact, children, overlay, className }: ScreenProps) {
   const scroller = useRef<HTMLDivElement>(null);

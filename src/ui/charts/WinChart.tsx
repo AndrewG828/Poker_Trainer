@@ -8,7 +8,7 @@ import { linePath } from './scale';
 import type { Point } from './scale';
 import './charts.css';
 
-export interface WinChartProps {
+interface WinChartProps {
   readonly points: readonly LuckPoint[];
   /** Height of the plot in px. */
   readonly height?: number;

@@ -11,7 +11,7 @@ export interface SegmentedOption<T extends string | number> {
   readonly disabled?: boolean;
 }
 
-export interface SegmentedProps<T extends string | number> {
+interface SegmentedProps<T extends string | number> {
   readonly options: readonly SegmentedOption<T>[];
   readonly value: T;
   readonly onChange: (value: T) => void;

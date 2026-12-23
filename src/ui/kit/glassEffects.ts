@@ -7,7 +7,7 @@ import { prefersStill } from './motion';
    userAgentData exists only in Chromium and only on https/localhost. Every iOS browser is
    WebKit and has no userAgentData, so iPhone always takes the plain path. */
 type UAData = { brands?: { brand: string }[] };
-export function canLens(): boolean {
+function canLens(): boolean {
   if (typeof document === 'undefined') return false;
   const ua = (navigator as Navigator & { userAgentData?: UAData }).userAgentData;
   return !!ua?.brands?.some((b) => b.brand === 'Chromium') && CSS.supports('backdrop-filter', 'url(#a)');
@@ -18,7 +18,7 @@ if (typeof document !== 'undefined' && typeof CSS !== 'undefined' && !CSS.suppor
 }
 
 /* ---- 2. optics: iOS 27 regular glass = 20px bevel, 60px pull, both limited by size ---- */
-export function optics(w: number, h: number): { bevel: number; pull: number } {
+function optics(w: number, h: number): { bevel: number; pull: number } {
   const half = Math.min(w, h) / 2;
   return { bevel: Math.min(20, half / 2), pull: Math.min(60, half) };
 }

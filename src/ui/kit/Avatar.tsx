@@ -3,7 +3,7 @@ import type { CSSProperties } from 'react';
 import { inkOn } from './color';
 import { cx } from './cx';
 
-export interface AvatarProps {
+interface AvatarProps {
   /** The first letter becomes the monogram. */
   readonly name: string;
   /** Two colours of the orb, "#RRGGBB", light and dark. */

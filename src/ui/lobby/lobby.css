@@ -163,6 +163,9 @@
   .l-count { font-size: 38px; line-height: 38px; }
   .l-count-stakes { display: none; } /* the row below says it too */
 }
+@media (max-width: 759px) and (max-height: 600px) {
+  .l-table { width: min(100% - var(--chair) - 4px, 600px, max(252px, (var(--app-h) - var(--safe-t) - var(--dock-bottom) - 320px) * 2.1)); }
+}
 @media (max-width: 599px) and (max-height: 600px) {
   .l-worth + .l-new { min-height: calc(var(--app-h) - var(--safe-t) - var(--dock-bottom) - 232px); }
   .l-worth + .l-new > .l-seats { align-content: space-evenly; }

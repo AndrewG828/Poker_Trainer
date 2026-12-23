@@ -11,7 +11,7 @@ import { dragSheet, settle } from './sheetDrag';
 /** fit: as high as its content. medium: about half the screen. large: up to the status bar. */
 export type Detent = 'fit' | 'medium' | 'large';
 
-export interface SheetProps {
+interface SheetProps {
   readonly open: boolean;
   readonly onClose: () => void;
   readonly title?: ReactNode;

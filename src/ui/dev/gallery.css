@@ -1,3 +1,4 @@
+.g-felt { background: var(--felt); box-shadow: var(--felt-shadow); }
 .g-stage { display: grid; gap: 18px; padding: 20px var(--edge-r) 20px var(--edge-l); }
 .g-photo {
   background:
@@ -34,3 +35,14 @@
 @media (min-width: 760px) {
   .g-stage { border-radius: var(--r-card); }
 }
+
+/* ---- every size and shade of text, to look at. The app itself needs only the three in base.css ---- */
+.t-large-title { font: var(--type-large-title); letter-spacing: var(--track-title); }
+.t-title-1 { font: var(--type-title-1); letter-spacing: var(--track-title); }
+.t-title-2 { font: var(--type-title-2); letter-spacing: var(--track-title); }
+.t-title-3 { font: var(--type-title-3); letter-spacing: var(--track-title); }
+.t-headline { font: var(--type-headline); }
+.t-sub { font: var(--type-sub); }
+.t-cap { font: var(--type-cap); }
+.t-micro { font: var(--type-micro); }
+.t-3 { color: var(--text-3); }

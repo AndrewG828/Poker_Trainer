@@ -4,7 +4,7 @@ import { formatPercent } from '@/poker/format';
 import { cx } from '@/ui/kit/cx';
 import './charts.css';
 
-export interface PriceBarProps {
+interface PriceBarProps {
   readonly price: Price;
   readonly className?: string;
 }

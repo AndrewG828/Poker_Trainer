@@ -212,6 +212,20 @@ describe('a new table', () => {
   });
 });
 
+it('gets the engine ready for the table that comes next: the open one, or else one like the last', async () => {
+  const asked = async () => {
+    await visit();
+    await vi.waitFor(() => expect(game.init).toHaveBeenCalled(), 3000);
+    return game.init.mock.lastCall?.[1];
+  };
+  wants({ players: 2, depth: 200 });
+  expect(await asked()).toMatchObject({ players: 2, depth: 200 });
+
+  game.init.mockClear();
+  has(900_000, sampleSession({ stacks: [100_000, 100_000, 100_000] }));
+  expect(await asked()).toMatchObject({ players: 3 });
+});
+
 describe('the coach', () => {
   const said = () => document.querySelector('.l-coach')?.textContent;
 

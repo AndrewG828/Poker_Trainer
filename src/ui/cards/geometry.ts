@@ -19,7 +19,7 @@ export const TILE_BELOW = 30;
 /** Below this width the large suit shrinks to keep clear of the small one. */
 const COMPACT_BELOW = 46;
 
-export interface FaceGeometry {
+interface FaceGeometry {
   /** Middle of the rank and of the small suit under it. */
   readonly indexX: number;
   readonly rankBaseline: number;

@@ -3,7 +3,7 @@ import type { ComponentPropsWithRef, MouseEvent, ReactNode, Ref } from 'react';
 import { cx } from './cx';
 import { Spinner } from './Progress';
 
-export type ButtonVariant =
+type ButtonVariant =
   /** White, dark label. One per screen. */
   | 'primary'
   /** Quiet fill for everything beside the primary action. */

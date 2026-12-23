@@ -14,7 +14,8 @@ use crate::charts::{Chart, Library, Row, CHART_BB};
 use crate::equity169::{mat_vec, multiway_share, tables, N};
 use crate::preflop::{menu, Limp, Line, PKind, Place, PreflopSizes, PreflopSolver, Realization, Spot};
 use crate::solver::SolverConfig;
-use crate::street::{affordable, restrict, Facts, Response, Shift, Street, MODEL_WEIGHT};
+use crate::street::{affordable, restrict, Facts, Habit, Response, Shift, Street, MODEL_WEIGHT};
+use crate::style::{Moment, Plan, Style};
 use crate::tilt::{Tilt, FOLD, RAISE};
 use crate::tree::{round_to_chip, Action, Betting, Kind, Root, Sizes, TreeConfig, MAX_PLAYERS};
 
@@ -86,6 +87,23 @@ pub struct ClassPolicy {
     /// The last action is one the chart lacks, compared with its closest
     /// relative in a quick solve.
     added: bool,
+}
+
+/// Rows of 169 in one list, and back.
+fn flat(rows: &[Row]) -> Vec<f32> {
+    rows.iter().flatten().copied().collect()
+}
+fn in_rows(list: &[f32]) -> Vec<Row> {
+    list.chunks(N).map(|x| x.try_into().unwrap()).collect()
+}
+
+impl ClassPolicy {
+    /// What becomes of it in the hands of a player with a style.
+    fn with_style(&self, style: Style, at: Moment, limp_to: i32) -> ClassPolicy {
+        let mut plan = Plan { actions: self.actions.clone(), freq: flat(&self.freq), ev: flat(&self.ev) };
+        style.bend(&mut plan, at, limp_to, |class| class);
+        ClassPolicy { actions: plan.actions, freq: in_rows(&plan.freq), ev: in_rows(&plan.ev), ..*self }
+    }
 }
 
 /// Habits of one player, as differences from balanced play. Before the flop in
@@ -175,6 +193,8 @@ pub struct Session {
     /// Hand that must be kept in every solve although ranges may exclude it.
     keep: Vec<usize>,
     shifts: Vec<Shifts>,
+    /// Players whose style is no secret. It says more than what was seen of them.
+    styles: Vec<Option<Style>>,
     exploit: bool,
     /// Who answers habits, one bit per seat.
     adapts: u8,
@@ -226,6 +246,7 @@ impl Session {
             limits,
             keep: vec![],
             shifts: vec![Shifts::default(); n],
+            styles: vec![None; n],
             exploit: false,
             adapts: 0,
             seed,
@@ -264,11 +285,33 @@ impl Session {
         self.expect_habits();
     }
 
+    /// The same with players whose style is known.
+    pub fn set_styles(&mut self, styles: Vec<Option<Style>>, adapts: u8) {
+        assert_eq!(styles.len(), self.n);
+        self.exploit = adapts != 0 && styles.iter().any(|s| s.is_some());
+        self.styles = styles;
+        self.adapts = adapts;
+        self.expect_habits();
+    }
+
+    /// What is known about the players on this street, by street solver seat.
+    fn habits(&self) -> Vec<Habit> {
+        let of = |&i: &usize| self.styles[i].map_or(self.shifts[i].post[self.street].into(), Habit::Style);
+        self.seat_of.iter().map(of).collect()
+    }
+
     /// Tells the street what is known about its players.
     fn expect_habits(&mut self) {
+        let habits = self.habits();
         if let Some(s) = self.post.as_mut().filter(|_| self.exploit) {
-            s.set_habits(self.seat_of.iter().map(|&i| self.shifts[i].post[self.street]).collect());
+            s.set_habits(habits);
         }
+    }
+
+    /// Whether answers to habits rest on knowing how these players play. Then
+    /// nothing has to be held back in case the read is wrong.
+    fn is_sure(&self) -> bool {
+        self.styles.iter().any(|s| s.is_some())
     }
 
     pub fn to_act(&self) -> Option<usize> {
@@ -293,7 +336,8 @@ impl Session {
             if let Some(q) = self.with_habits(&p, a) {
                 w = self.class_weights(&p, &self.classes[seat], a);
                 let habit = self.class_weights(&q, &self.classes[seat], a);
-                w.iter_mut().zip(&habit).for_each(|(p, q)| *p += MODEL_WEIGHT * (q - *p));
+                let sure = if self.styles[seat].is_some() { 1.0 } else { MODEL_WEIGHT };
+                w.iter_mut().zip(&habit).for_each(|(p, q)| *p += sure * (q - *p));
             }
             narrow(&mut self.classes[seat], &w);
             self.advance_book(a);
@@ -386,7 +430,7 @@ impl Session {
         let Some(seat) = self.betting.next else { return true };
         if self.street > 0 {
             if let (Some(w), Some(s)) = (wanted, self.post.as_mut()) {
-                if s.has_crowd() && s.consider(w) {
+                if (s.has_crowd() || self.exploit) && s.consider(w) {
                     self.rebuilt_at = s.solver.iterations;
                 }
             }
@@ -460,14 +504,14 @@ impl Session {
     }
 
     fn answer_habits(&mut self) {
+        let habits = self.habits();
         if let Some(s) = self.post.as_mut() {
-            let shifts: Vec<Shift> = self.seat_of.iter().map(|&i| self.shifts[i].post[self.street]).collect();
-            if self.exploit && s.can_exploit() && shifts.iter().any(|x| !x.is_zero()) {
-                s.exploit(&shifts, MODEL_WEIGHT);
+            if self.exploit && s.can_exploit() && habits.iter().any(|x| !x.is_none()) {
+                s.exploit(&habits, MODEL_WEIGHT);
             }
         } else if let Book::Live(l) = &mut self.book {
             if l.adapts && l.balanced.is_empty() && l.solver.iterations >= 30 {
-                exploit_preflop(l, &self.shifts, self.bb);
+                exploit_preflop(l, &self.shifts, &self.styles, self.bb);
             }
         }
     }
@@ -577,9 +621,7 @@ impl Session {
                 if balanced {
                     p.freq = k.1.clone();
                 } else {
-                    let flat = |v: &[Row]| v.iter().flatten().copied().collect::<Vec<f32>>();
-                    let q = restrict(&flat(&p.freq), &flat(&k.1), 0.05, p.actions.len());
-                    p.freq = q.chunks(N).map(|x| x.try_into().unwrap()).collect();
+                    p.freq = in_rows(&restrict(&flat(&p.freq), &flat(&k.1), 0.05, p.actions.len()));
                 }
             }
             return p;
@@ -591,7 +633,8 @@ impl Session {
         let left_out = (0..self.n).filter(|i| self.betting.is_live(*i) && !l.seats.contains(i)).count();
         let mut c = self.chart_policy(lib, chart, node);
         if let Some(before) = before {
-            lean(&mut c, &p, &before, NOT_ALONE.powi(left_out as i32), self.bb as f32);
+            let most = if self.is_sure() { f32::INFINITY } else { MOST_GIVEN_UP };
+            lean(&mut c, &p, &before, NOT_ALONE.powi(left_out as i32), most, self.bb as f32);
         }
         c
     }
@@ -676,6 +719,10 @@ impl Session {
         if !self.exploit {
             return None;
         }
+        if let Some(style) = self.styles[p.seat] {
+            let at = Moment { street: 0, raises: self.line.raises as usize, pot: self.pot(), bb: self.bb };
+            return Some(p.with_style(style, at, self.betting.call_to(p.seat)));
+        }
         let mut q = p.clone();
         if a.kind == Kind::Call && self.line.raises == 0 && !p.actions.iter().any(|x| x.kind == Kind::Call) {
             // They limp where balanced play never does. Next to a raise, a limp
@@ -731,7 +778,6 @@ impl Session {
             q.actions.len() - 1
         });
         let kinds: Vec<Kind> = q.actions.iter().map(|x| x.kind).collect();
-        let flat = |v: &[Row]| v.iter().flatten().copied().collect::<Vec<f32>>();
         let tilt = Tilt::new(&flat(&q.freq), &flat(&q.ev), &kinds, 0.15 * self.bb as f32);
         let w: Vec<f32> = (0..N).map(|h| r[h] * t.combos[h]).collect();
         let lean = tilt.fit(&w, &[(1 << kinds[i] as u8, 0.04)]);
@@ -852,7 +898,9 @@ impl Session {
     fn answers_habits(&self, seat: usize) -> bool {
         self.exploit
             && self.adapts & (1 << seat) != 0
-            && (0..self.n).any(|i| i != seat && self.betting.is_live(i) && !self.shifts[i].preflop_is_zero())
+            && (0..self.n).any(|i| {
+                i != seat && self.betting.is_live(i) && (self.styles[i].is_some() || !self.shifts[i].preflop_is_zero())
+            })
     }
 
     fn live_solver(&self, lib: &Library, seat: usize, wanted: Option<Action>, base: Option<(usize, usize)>) -> Option<Live> {
@@ -1040,7 +1088,8 @@ impl Session {
             return self.facts_at(at, combo);
         }
         self.locate(lib, wanted);
-        let mut p = self.class_policy(lib);
+        let answers = self.is_exploiting();
+        let mut p = self.class_policy_of(lib, !answers);
         if let Some(w) = wanted.filter(|w| !p.actions.contains(w)) {
             self.add_option(&mut p, w);
         }
@@ -1068,7 +1117,7 @@ impl Session {
             .collect();
         let bb = self.bb as f32;
         let noise = |i: usize| {
-            let is_quick = p.source == Source::Solver || (p.added && i + 1 == p.actions.len());
+            let is_quick = answers || p.source == Source::Solver || (p.added && i + 1 == p.actions.len());
             bb * if is_quick { 0.06 } else { 0.03 }
         };
         let reach = self.ranges_now();
@@ -1193,6 +1242,25 @@ impl Session {
 
     /// What follows a preflop raise, for one hand class; see `Street::facts`.
     fn class_response(&self, lib: &Library, p: &ClassPolicy, action: usize, h: usize) -> Option<Response> {
+        let mut out = self.balanced_response(lib, p, action, h)?;
+        let Book::Live(l) = &self.book else { return Some(out) };
+        if l.balanced.is_empty() {
+            return Some(out);
+        }
+        // What habits change about it, as far as the quick solve goes.
+        let near = l.solver.actions(l.node)[most_like(&p.actions[action], &l.solver.actions(l.node))?];
+        let first = l.solver.child(l.node, near)?;
+        let [before, after] = [Tree::Live(l), Tree::Habits(l)].map(|tree| self.reaction(&tree, first, p.seat, h));
+        let (before, after) = (before?, after?);
+        out.fold = (out.fold * after.fold / before.fold.max(0.02)).min(1.0);
+        out.raise = (out.raise * after.raise / before.raise.max(0.01)).min(1.0 - out.fold);
+        out.equity_called = (out.equity_called + after.equity_called - before.equity_called).clamp(0.0, 1.0);
+        out.equity_folded = (out.equity_folded + after.equity_folded - before.equity_folded).clamp(0.0, 1.0);
+        Some(out)
+    }
+
+    /// The same if everybody plays balanced.
+    fn balanced_response(&self, lib: &Library, p: &ClassPolicy, action: usize, h: usize) -> Option<Response> {
         // Menu entries may have been merged or dropped: match by order of size
         // among raises.
         let in_chart = |chart: usize, node: usize, action: usize| {
@@ -1269,6 +1337,8 @@ impl Session {
 enum Tree<'a> {
     Chart(&'a Chart),
     Live(&'a Live),
+    /// A quick solve once it assumes habits.
+    Habits(&'a Live),
 }
 
 /// Player, actions, strategy, and where each action leads.
@@ -1285,13 +1355,14 @@ impl Tree<'_> {
                 let seat = if c.players == players || seat < 2 { seat } else { seat + players - c.players };
                 Some((seat, nd.actions.clone(), nd.strategy(), nd.child.iter().map(|&x| x as usize).collect()))
             }
-            Tree::Live(l) => {
+            Tree::Live(l) | Tree::Habits(l) => {
                 let nd = &l.solver.nodes[id];
                 if nd.kind != PKind::Decision {
                     return None;
                 }
                 let first = nd.first_child as usize;
-                let p = l.balanced.iter().find(|x| x.0 == id).map_or_else(|| l.solver.average(id), |x| x.1.clone());
+                let kept = l.balanced.iter().find(|x| x.0 == id && matches!(self, Tree::Live(_)));
+                let p = kept.map_or_else(|| l.solver.average(id), |x| x.1.clone());
                 Some((l.seats[nd.player as usize], l.solver.actions(id), p, (first..first + nd.num_actions as usize).collect()))
             }
         }
@@ -1373,14 +1444,13 @@ fn habitual(shifts: &[(u8, f32)], kinds: &[Kind], p: &[Row], ev: &[Row], held: &
         // Folding more leaves less room for raises.
         raise.1 = raise.1.min(0.9 * (1.0 - fold.1));
     }
-    let flat = |v: &[Row]| v.iter().flatten().copied().collect::<Vec<f32>>();
     let tilt = Tilt::new(&flat(p), &flat(ev), kinds, 0.15 * bb as f32);
-    Some(tilt.apply(&tilt.fit(&w, &goals)).chunks(N).map(|x| x.try_into().unwrap()).collect())
+    Some(in_rows(&tilt.apply(&tilt.fit(&w, &goals))))
 }
 
 /// Second phase of a live preflop solve; see `Street::exploit`. What habits have
 /// to do with what everybody holds already counts from here on as well.
-fn exploit_preflop(l: &mut Live, shifts: &[Shifts], bb: i32) {
+fn exploit_preflop(l: &mut Live, shifts: &[Shifts], styles: &[Option<Style>], bb: i32) {
     l.solver.compute_values();
     let mut models = vec![];
     // Walk the tree with everybody's reach, remembering who has raised.
@@ -1391,24 +1461,33 @@ fn exploit_preflop(l: &mut Live, shifts: &[Shifts], bb: i32) {
             continue;
         }
         let me = nd.player as usize;
-        let kinds: Vec<Kind> = l.solver.actions(id).iter().map(|a| a.kind).collect();
+        let actions = l.solver.actions(id);
         let mut p = l.solver.average(id);
-        let habits = shifts[l.seats[me]].before_flop(raises, raised & (1 << me) != 0);
-        if let Some(q) = habitual(&habits, &kinds, &p, &l.solver.values(id), &reach[me], bb) {
-            p.iter_mut().flatten().zip(q.iter().flatten()).for_each(|(p, q)| *p += MODEL_WEIGHT * (q - *p));
-            models.push((id, q));
+        let values = l.solver.values(id);
+        let (habit, sure) = if let Some(style) = styles[l.seats[me]] {
+            // Before the flop habits do not depend on the pot.
+            let at = Moment { street: 0, raises, pot: 0, bb };
+            (style.play(&actions, &flat(&p), &flat(&values), at).map(|q| in_rows(&q)), 1.0)
+        } else {
+            let kinds: Vec<Kind> = actions.iter().map(|a| a.kind).collect();
+            let goals = shifts[l.seats[me]].before_flop(raises, raised & (1 << me) != 0);
+            (habitual(&goals, &kinds, &p, &values, &reach[me], bb), MODEL_WEIGHT)
+        };
+        if let Some(q) = habit {
+            p.iter_mut().flatten().zip(q.iter().flatten()).for_each(|(p, q)| *p += sure * (q - *p));
+            models.push((id, sure, q));
         }
-        for (i, kind) in kinds.iter().enumerate() {
+        for (i, a) in actions.iter().enumerate() {
             let mut r = reach.clone();
             r[me].iter_mut().zip(&p[i]).for_each(|(x, p)| *x *= p);
-            let up = kind.aggressive();
+            let up = a.kind.aggressive();
             todo.push((nd.first_child as usize + i, r, raises + up as usize, raised | (up as u8) << me));
         }
     }
     l.balanced = l.solver.decisions().into_iter().map(|id| (id, l.solver.average(id), l.solver.values(id))).collect();
     l.solver.ranges = l.known.clone();
-    for (id, m) in models {
-        l.solver.set_model(id, MODEL_WEIGHT, m);
+    for (id, sure, m) in models {
+        l.solver.set_model(id, sure, m);
     }
     l.solver.restart_average(0.25);
 }
@@ -1435,10 +1514,9 @@ fn most_like(a: &Action, menu: &[Action]) -> Option<usize> {
 /// gains or loses; `share` allows for players it left out.
 ///
 /// Where the chart mixes, small gains decide, so gains as small as the error of
-/// two quick solves do not count. Options that cost more than `MOST_GIVEN_UP` in
-/// balanced play stay out of the question, which bounds what a wrong read can
-/// cost.
-fn lean(chart: &mut ClassPolicy, live: &ClassPolicy, before: &[Row], share: f32, bb: f32) {
+/// two quick solves do not count. Options that cost more than `most` in balanced
+/// play stay out of the question, which bounds what a wrong read can cost.
+fn lean(chart: &mut ClassPolicy, live: &ClassPolicy, before: &[Row], share: f32, most: f32, bb: f32) {
     let a = chart.actions.len();
     let like: Vec<Option<usize>> = chart.actions.iter().map(|x| most_like(x, &live.actions)).collect();
     for h in 0..N {
@@ -1448,7 +1526,7 @@ fn lean(chart: &mut ClassPolicy, live: &ClassPolicy, before: &[Row], share: f32,
             let gain = l.map_or(0.0, |j| share * (live.ev[j][h] - before[j][h]));
             chart.ev[i][h] += gain.signum() * (gain.abs() - UNSURE * bb).max(0.0);
         }
-        let allowed: Vec<bool> = usual.iter().map(|&x| x >= best - MOST_GIVEN_UP * bb).collect();
+        let allowed: Vec<bool> = usual.iter().map(|&x| x >= best - most * bb).collect();
         let top = (0..a).filter(|&i| allowed[i]).map(|i| chart.ev[i][h]).fold(f32::MIN, f32::max);
         let mut sum = 0.0;
         for i in 0..a {
@@ -1923,6 +2001,92 @@ mod tests {
             let sum: f32 = (0..p.actions.len()).map(|i| p.freq[i * NUM_COMBOS + h]).sum();
             assert!(sum == 0.0 || (sum - 1.0).abs() < 1e-3);
         }
+    }
+
+    /// How often `seat`, whose turn it is, takes option `i` with each hand if
+    /// they play with this style. The same way bots decide.
+    fn in_style(s: &mut Session, lib: &Library, style: Style, a: Action) -> Vec<f32> {
+        let p = s.policy(lib, true, true).unwrap();
+        let at = Moment { street: s.street, raises: s.line.raises as usize, pot: s.pot(), bb: s.bb };
+        let limp_to = s.betting.call_to(p.seat);
+        let p = crate::style::styled(p, style, at, limp_to);
+        let i = p.actions.iter().position(|x| *x == a).unwrap();
+        p.freq[i * NUM_COMBOS..(i + 1) * NUM_COMBOS].to_vec()
+    }
+
+    /// Whoever knows a player's style draws the right conclusions from what they
+    /// do: they hold the hands with which a bot of this style acts like that.
+    #[test]
+    fn a_known_style_tells_what_they_hold() {
+        let lib = three_handed();
+        for style in [Style::Station, Style::Nit, Style::Maniac] {
+            let mut s = Session::new(&[10000; 3], 50, 100, 10, limits(), 1);
+            s.set_styles(vec![None, Some(style), None], 0b101);
+            play(&mut s, &lib, &[(Raise, 250), (Fold, 0)]);
+            let before = s.ranges_now().swap_remove(1);
+            let calls = in_style(&mut s, &lib, style, Action::new(Call, 250));
+            s.act(Action::new(Call, 250), &lib);
+            let held = s.ranges_now().swap_remove(1);
+            for h in 0..NUM_COMBOS {
+                assert!((held[h] - before[h] * calls[h]).abs() < 1e-4, "{style:?} before the flop");
+            }
+            s.deal(&parse_cards("Kh 8d 3c").unwrap());
+            play(&mut s, &lib, &[(Check, 0), (Bet, 300)]);
+            while !s.locate(&lib, None) {
+                s.run(7, 0.0);
+            }
+            let before = s.ranges_now().swap_remove(1);
+            let calls = in_style(&mut s, &lib, style, Action::new(Call, 300));
+            s.act(Action::new(Call, 300), &lib);
+            s.deal(&parse_cards("2s").unwrap());
+            let held = s.ranges_now().swap_remove(1);
+            let (mut off, mut all) = (0f32, 0f32);
+            for h in 0..NUM_COMBOS {
+                if held[h] > 0.0 {
+                    off += before[h] * (held[h] / before[h] - calls[h]).abs();
+                    all += before[h];
+                }
+            }
+            assert!(all > 20.0 && off < 0.04 * all, "{style:?} after the flop: off by {} per hand", off / all);
+        }
+    }
+
+    /// The hero (on the button) knows how the big blind plays, who has called a
+    /// raise and checked the flop. What a bet of three quarters of the pot with
+    /// `hand` gains over a check, in big blinds, and how often the big blind folds.
+    fn bet_against(style: Option<Style>, hand: &str) -> (f32, f32) {
+        let lib = Library::default();
+        let mut s = Session::new(&[10000; 2], 50, 100, 10, limits(), 1);
+        s.limits.enough = [6, 240, 240, 240];
+        s.set_styles(vec![style, None], 0b10);
+        play(&mut s, &lib, &[(Raise, 250), (Call, 250)]);
+        s.deal(&parse_cards("Kh 8d 3c").unwrap());
+        play(&mut s, &lib, &[(Check, 0)]);
+        s.include(combo(hand));
+        while !s.locate(&lib, None) {
+            s.run(20, 0.7);
+        }
+        assert_eq!(s.is_exploiting(), style.is_some());
+        let f = s.facts(&lib, combo(hand), None);
+        let i = f.actions.iter().position(|a| a.kind == Bet && (300..450).contains(&a.to)).unwrap();
+        ((f.ev[i] - f.ev[0]) / 100.0, f.response[i].unwrap().fold)
+    }
+
+    /// What everybody knows about calling stations: bet good hands, forget
+    /// bluffs. And about people who wait for good cards: once they are in, they
+    /// have something.
+    #[test]
+    fn advice_against_a_known_style_makes_sense() {
+        let (value, bluff) = ("Kd Qd", "7c 6c");
+        let (usual_value, folds) = bet_against(None, value);
+        let (usual_bluff, _) = bet_against(None, bluff);
+        let (station_value, fewer) = bet_against(Some(Style::Station), value);
+        let (station_bluff, _) = bet_against(Some(Style::Station), bluff);
+        assert!(fewer < folds - 0.08, "a station folds {fewer}, balanced play {folds}");
+        assert!(station_value > usual_value + 0.1, "a good hand gains {station_value} by betting, otherwise {usual_value}");
+        assert!(station_bluff < usual_bluff - 0.3, "a bluff gains {station_bluff}, otherwise {usual_bluff}");
+        let (nit_bluff, folds_too_late) = bet_against(Some(Style::Nit), bluff);
+        assert!(folds_too_late < folds - 0.08 && nit_bluff < usual_bluff - 0.1, "{folds_too_late} folds, a bluff gains {nit_bluff}");
     }
 
     /// On a fast device all the work is done in one go, habits included.

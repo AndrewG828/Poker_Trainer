@@ -2,7 +2,6 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExter
 import type { Ref, RefCallback } from 'react';
 import { attachGlass } from './glassEffects';
 import type { GlassOptions } from './glassEffects';
-import { prefersStill } from './motion';
 
 /** The layout changes once, at 760px: tab bar to the top, sheets become panels. */
 export const WIDE = '(min-width: 760px)';
@@ -21,23 +20,7 @@ export function useMediaQuery(query: string): boolean {
 
 export const useWide = (): boolean => useMediaQuery(WIDE);
 
-function subscribeStill(notify: () => void): () => void {
-  const list = matchMedia('(prefers-reduced-motion: reduce)');
-  const setting = new MutationObserver(notify);
-  setting.observe(document.documentElement, { attributes: true, attributeFilter: ['data-motion'] });
-  list.addEventListener('change', notify);
-  return () => {
-    setting.disconnect();
-    list.removeEventListener('change', notify);
-  };
-}
-
-/** True when movement should be replaced by a short cross-fade: the app's setting first, then the system's. */
-export function useReducedMotion(): boolean {
-  return useSyncExternalStore(subscribeStill, prefersStill, () => false);
-}
-
-export interface Size {
+interface Size {
   readonly width: number;
   readonly height: number;
 }

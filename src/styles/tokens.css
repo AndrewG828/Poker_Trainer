@@ -101,7 +101,6 @@
   --s-10: 40px;
   --gutter: 16px; /* left and right edge of a screen */
   --content: 1120px; /* widest content from 760px up */
-  --hit: 44px; /* smallest touch target */
 
   /* ---- radii: child = parent − padding, never under 10px ---- */
   --r-sheet: 34px;
@@ -135,7 +134,6 @@
 
   /* ---- motion ---- */
   --ease-move: cubic-bezier(.22, .8, .24, 1);
-  --ease-chips: cubic-bezier(.33, 1, .68, 1);
   --ease-exit: cubic-bezier(.4, 0, 1, 1);
   --dur-press: 100ms;
   --dur-state: 220ms;

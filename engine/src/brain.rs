@@ -4,7 +4,7 @@ use crate::cards::{Card, NUM_COMBOS};
 use crate::charts::Library;
 use crate::session::{Limits, Policy, Session, Shifts, Source};
 use crate::street::restrict;
-use crate::style::{styled, Style};
+use crate::style::{styled, Moment, Style};
 use crate::tracker::{Key, Tracker};
 use crate::tree::{Action, Kind};
 
@@ -34,6 +34,9 @@ pub struct Brain {
     pub limits: Limits,
     /// Whether what happens now is remembered. Off while a hand is played again.
     pub watching: bool,
+    /// Adaptive players know how everybody with a style plays, as if they had
+    /// watched them for years. For the coach: what earns most against them?
+    pub open_book: bool,
     /// Player who raised first before the flop.
     opener: Option<usize>,
 }
@@ -62,7 +65,7 @@ impl Default for Brain {
 
 impl Brain {
     pub fn new(limits: Limits) -> Brain {
-        Brain { lib: Library::default(), memory: Tracker::default(), session: None, players: vec![], strength: 1.0, limits, watching: true, opener: None }
+        Brain { lib: Library::default(), memory: Tracker::default(), session: None, players: vec![], strength: 1.0, limits, watching: true, open_book: false, opener: None }
     }
 
     /// Whether what this player does is worth remembering.
@@ -83,14 +86,12 @@ impl Brain {
 
     fn refresh_shifts(&mut self) {
         let adapts = self.players.iter().enumerate().filter(|(_, p)| p.style == Some(Style::Adaptive)).fold(0, |b, (i, _)| b | 1 << i);
-        let shifts: Vec<Shifts> = self
-            .players
-            .iter()
-            .map(|p| if adapts != 0 && Brain::has_habits(p) { self.memory.shifts(p.id, self.strength) } else { Shifts::default() })
-            .collect();
-        if let Some(s) = self.session.as_mut() {
-            s.set_shifts(shifts, adapts);
+        let Some(s) = self.session.as_mut() else { return };
+        if self.open_book {
+            return s.set_styles(self.players.iter().map(|p| p.style.filter(|s| s.is_human_like())).collect(), adapts);
         }
+        let shift = |p: &Player| if adapts != 0 && Brain::has_habits(p) { self.memory.shifts(p.id, self.strength) } else { Shifts::default() };
+        s.set_shifts(self.players.iter().map(shift).collect(), adapts);
     }
 
     /// Applies the action of the player to act and remembers it.
@@ -181,14 +182,14 @@ impl Brain {
                     return Some(base);
                 }
                 let mut p = s.policy(&self.lib, false, false)?;
-                if s.street > 0 {
+                if s.street > 0 && !self.open_book {
                     p.freq = restrict(&p.freq, &base.freq, 0.05, p.actions.len());
                 }
                 Some(p)
             }
             _ => {
-                let limp_to = s.betting.call_to(seat);
-                Some(styled(&base, style, s.street, s.line.raises as usize, s.pot(), s.bb, limp_to))
+                let at = Moment { street: s.street, raises: s.line.raises as usize, pot: s.pot(), bb: s.bb };
+                Some(styled(base, style, at, s.betting.call_to(seat)))
             }
         }
     }

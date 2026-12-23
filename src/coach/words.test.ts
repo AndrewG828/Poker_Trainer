@@ -75,7 +75,7 @@ describe('seats and lists', () => {
       'from the small blind',
       'under the gun',
       'under the gun',
-      'from early position',
+      'from the UTG+1 seat',
     ]);
   });
 

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { cx } from './cx';
 import { TrendDownIcon, TrendUpIcon } from './icons';
 
-export interface StatTileProps {
+interface StatTileProps {
   readonly label: string;
   /** The number, big. */
   readonly value: ReactNode;

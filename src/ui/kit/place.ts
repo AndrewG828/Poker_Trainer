@@ -2,14 +2,14 @@
 
 export type PopoverAlign = 'auto' | 'start' | 'center' | 'end';
 
-export interface Anchor {
+interface Anchor {
   readonly left: number;
   readonly right: number;
   readonly top: number;
   readonly bottom: number;
 }
 
-export interface Placement {
+interface Placement {
   readonly left: number;
   readonly width: number;
   /** Distance from the top of the viewport when the popover opens downwards, otherwise null. */

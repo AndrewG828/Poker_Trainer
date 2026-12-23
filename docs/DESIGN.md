@@ -85,11 +85,24 @@ Hash routes: `#play` (lobby), `#table`, `#hands`, `#hands/<id>`, `#ranges`, `#pr
 
 - Phone: floating glass tab bar at the bottom with Play, Hands, Ranges, Progress. Hidden at the table.
 - From 760px: the same bar floats at the top centre. Content is centred, at most 1120px wide.
-- `html, body` have the page's edge colour, do not scroll, and use `100dvh` (`100vh` when installed). Each screen has its own scroller with `overscroll-behavior: contain`.
+- `html, body` have the page's edge colour, do not scroll, and are `--app-h` high: `100dvh`, and `100vh` when installed, where `dvh` starts about 59px short on a notched iPhone. Whatever else depends on the height of the window uses `--app-h` too. Each screen has its own scroller with `overscroll-behavior: contain`.
 - Every edge that carries controls respects `env(safe-area-inset-*)`, once.
 - A tap on the tab one is on scrolls its screen to the top. A press beside an open menu closes the menu and does nothing else (`src/ui/kit/shield.ts`).
 - What the finger holds is a control, not a web page: no selection, no callout, no dragged links, no zoom on a double tap. Safari forgets the last one inside everything that scrolls, so a new scroller says `touch-action: manipulation` again. Text fields are 16px, or the page zooms.
+- The chevron at the end of a row says what a press leads to: right for another page, down for more of the row below it, both ways for a menu, next to the choice so far (`<Row chevron>`).
 - Do not use `position: fixed` for the table's dock: the table screen is a grid (header, table, dock).
+
+**Loading.** The lobby comes with the shell. In its first quiet moment it asks for the table and the engine, with the charts for the table that is most likely next. The other screens follow one after the other, so that later taps are instant. At last, and only in a built app, the app keeps itself on the device (`src/offline`): from the second visit on it opens without a connection. What did not arrive is not asked for again, because Safari remembers that it was not there. So a message about it never says "try again": it offers a fresh start, or says that there is no connection (`src/whenLoaded.ts`, `FailedScreen` in `src/App.tsx`).
+
+**App icon.** `docs/icon.svg` is the source of the PNG icons in `public/`, and nothing in the app loads it. `apple-touch-icon.png` (180px) shows it to the edge, since iOS cuts the corners itself. `icon-192.png` and `icon-512.png` have corners of 22.5% cut out. `icon-maskable-512.png` goes to the edge again, with the spade at 84% (`scale(6.132)` in place of `scale(7.3)`), so that it stays inside the circle Android may cut. `favicon.svg` is a drawing of its own with fewer details.
+
+### Lobby
+
+- The first view looks finished although a button floats over it. On an upright phone the rows are laid out for that: money, table, number of players, opponents, stakes and buy-in, in this order. The drawn table takes the height the rows leave, and never less than eight chairs need (120px). At 390 × 664 the stakes are the last row above the button, at 440 × 763 the buy-in.
+- Up to a height of 600px no row has room any more. There the view ends with the number of players, and the rows begin behind the button.
+- The list ends in the page just above the button: a short fade, then the solid colour of the page. No line is cut in two, and nothing shows between the button and the tab bar.
+- A row says in one line what is chosen; what the choice is good for is said in its menu, where the choice is made.
+- An open table comes first and has the primary button. The button for a new one steps back; on phones up to 600px high it waits below the seats.
 
 ---
 
@@ -107,7 +120,9 @@ Design for **390 × 664** visible pixels (iPhone in Safari with its bars), not 8
 - Who has folded sits in the dark: seats lose their card backs, seats and the hero's own cards go dark but stay solid, so that the rail never shows through. "Fold" itself stays a little brighter until the street ends.
 - Sizes at scale 1 (portrait / desktop): hero cards 64×90 / 84×118, board 50×70 / 72×101, revealed 40×56 / 56×78, avatar 44 / 60, plate 76×30 / 128×44.
 
-**Seat plate**, by priority: stack (13px bold, one decimal, bb by default), position badge on the avatar's outer edge (the hero has no avatar: inside his plate), two card backs while in the hand, last action (replaces the name until the street ends, in the action's colour), name, 3px gold ring when it is that player's turn. Tap a seat for its style, blurb and observed statistics; the hero's own seat is not a button.
+**Seat plate**, by priority: stack (13px bold, one decimal, bb by default), position badge on the avatar's outer edge, clear of the letter (the hero has no avatar: inside his plate), two card backs while in the hand, last action (replaces the name until the street ends, in the action's colour), name, 3px gold ring when it is that player's turn. Tap a seat for its style, blurb and observed statistics; the hero's own seat is not a button.
+
+**Names of the seats** come from `src/poker/seatNames.ts` and from nowhere else: at the table, in lists, in charts, in the coach's sentences and for screen readers. To beginners the coach describes a seat they do not know yet instead of naming it: "an early seat". "UTG+1" is the widest short name, and a badge has room for it at every size. Where open cards cover the badge the position moves into the plate; there the stack comes first, and a position that does not fit beside it is left out.
 
 **Sound and speech** of everything that happens at the table, and the call to the player, come from `Felt` and from nowhere else. A screen around it only adds what the table cannot know, such as the price of a call. `replay` switches the call off where a finished hand is played back.
 
@@ -142,6 +157,7 @@ Deal 260 per card, 55 apart · hero cards flip 240 · bet to spot 240 · pause a
 - Movement easing `cubic-bezier(.22,.8,.24,1)`, chips to pot `cubic-bezier(.33,1,.68,1)`, exits `cubic-bezier(.4,0,1,1)`. Visible bounce only from sampled Web Animations keyframes (`springFrames`). No CSS `linear()` for table motion, no overshooting béziers, no `playbackRate`, no per-frame React state.
 - Animate transform and opacity only. No `will-change` and no `preserve-3d`: each side of a turning card has its own perspective, and at rest only one side exists.
 - Two cards never turn like one door: the second follows a fifth of the time later. A shadow stays on the table and narrows while its card turns. Bets land on top of each other and are a stack before the pot takes them over.
+- Numbers count in the steps they are written in: 0.1bb, or a cent. Anything smaller would be shown as "<0.1" on the way to 0, an amount that nobody has (`countTo` in `src/ui/kit/counting.ts`).
 - State first, motion second: the game state is committed before its animation plays. A tap on the felt skips the current animation.
 - Bot thinking time depends on action and pot size only, never on hand strength: fold 350–700, check 400–800, call 600–1100, raise 800–1600, up to 2600 for all-ins and big river bets.
 - Reduced motion: every movement becomes a 150ms cross-fade.

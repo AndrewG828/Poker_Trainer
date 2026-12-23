@@ -16,7 +16,7 @@ export function Spinner({ size = 24, label }: { readonly size?: number; readonly
   );
 }
 
-export interface ProgressRingProps {
+interface ProgressRingProps {
   /** 0..1 */
   readonly value: number;
   readonly size?: number;

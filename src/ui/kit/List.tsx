@@ -4,7 +4,7 @@ import { ChevronDownIcon, ChevronRightIcon, ChevronUpDownIcon } from './icons';
 import { Toggle } from './Toggle';
 import type { ToggleProps } from './Toggle';
 
-export interface SectionProps {
+interface SectionProps {
   /** Heading above the group. */
   readonly title?: ReactNode;
   /** Small text or a plain button at the end of the heading line. */
@@ -35,7 +35,7 @@ export function Section({ title, trailing, footer, card = true, padded = false, 
   );
 }
 
-export interface RowProps extends Omit<ComponentPropsWithRef<'button'>, 'title' | 'value' | 'children' | 'type'> {
+interface RowProps extends Omit<ComponentPropsWithRef<'button'>, 'title' | 'value' | 'children' | 'type'> {
   readonly title: ReactNode;
   readonly subtitle?: ReactNode;
   /** Left of the text: an icon, avatar or badge. */
@@ -108,7 +108,7 @@ const SelectedMark = () => (
   </svg>
 );
 
-export interface ToggleRowProps extends Pick<RowProps, 'title' | 'subtitle' | 'leading'>, Pick<ToggleProps, 'checked' | 'onChange' | 'disabled'> {}
+interface ToggleRowProps extends Pick<RowProps, 'title' | 'subtitle' | 'leading'>, Pick<ToggleProps, 'checked' | 'onChange' | 'disabled'> {}
 
 /** A row with a switch. The whole row can be tapped. */
 export function ToggleRow({ title, subtitle, leading, checked, onChange, disabled }: ToggleRowProps) {
@@ -126,7 +126,7 @@ export function ToggleRow({ title, subtitle, leading, checked, onChange, disable
   );
 }
 
-export interface ControlRowProps extends ComponentPropsWithRef<'div'> {
+interface ControlRowProps extends ComponentPropsWithRef<'div'> {
   readonly label: ReactNode;
   readonly value?: ReactNode;
   readonly hint?: ReactNode;

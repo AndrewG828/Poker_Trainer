@@ -7,7 +7,7 @@ import { isPopoverOpen } from './overlays';
 /** The parts of a press that say what it means. */
 export type KeyPress = Pick<KeyboardEvent, 'key' | 'code' | 'shiftKey' | 'ctrlKey' | 'metaKey' | 'altKey' | 'repeat'>;
 
-export interface KeysOptions {
+interface KeysOptions {
   /** Keys can be switched off in the settings. */
   readonly enabled: boolean;
   /** For keys of a part that may itself lie in a sheet. Left out, they belong to the screen, which every sheet covers. */

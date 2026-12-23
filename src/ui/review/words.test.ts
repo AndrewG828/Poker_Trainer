@@ -12,13 +12,13 @@ const facing = (spot: SpotKind, change: Partial<DecisionFacts> = {}) =>
 
 describe('situation', () => {
   it('says where the player sits, who acts against them and up to which amount', () => {
-    expect(situation(facing('vs-bet', { options: [option('fold'), option('call', { to: 600 })] }), BB)).toBe('On the button, Kit bets 6 bb');
-    expect(situation(facing('vs-3bet'), BB)).toBe('On the button, Kit re-raises to 8 bb');
-    expect(situation(facing('vs-open', { position: 'BB' }), { units: 'money', bb: 100 })).toBe('In the big blind, Kit raises to $8');
+    expect(situation(facing('vs-bet', { options: [option('fold'), option('call', { to: 600 })] }), BB)).toBe('You are on the button. Kit bets 6 bb.');
+    expect(situation(facing('vs-3bet'), BB)).toBe('You are on the button. Kit re-raises to 8 bb.');
+    expect(situation(facing('vs-open', { position: 'BB' }), { units: 'money', bb: 100 })).toBe('You are in the big blind. Kit raises to $8.');
   });
 
   it('mentions the caller in a squeeze', () => {
-    expect(situation(facing('squeeze'), BB)).toBe('On the button, Kit raises to 8 bb and gets called');
+    expect(situation(facing('squeeze'), BB)).toBe('You are on the button. Kit raises to 8 bb and gets called.');
   });
 
   it('names the player who bet, not the first one in the list', () => {
@@ -26,10 +26,10 @@ describe('situation', () => {
     expect(situation(facing('vs-bet', { villains, bettor: 4 }), BB)).toContain('Theo bets');
   });
 
-  it('is one line without gaps for every decision', async () => {
+  it('is two whole sentences for every decision', async () => {
     await fc.assert(
       fc.property(anyDecision, (facts) => {
-        expect(situation(facts, BB)).toMatch(/^(In|On|Under) the [^\n]*[a-z]$/);
+        expect(situation(facts, BB)).toMatch(/^You are (in|on|under) the [\w+ ]+\. [A-Z][^\n]*\w\.$/);
       }),
     );
   });

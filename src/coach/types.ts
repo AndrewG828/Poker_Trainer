@@ -29,6 +29,11 @@ export interface Verdict {
   readonly best: number;
   /** Obvious spot (for example folding 72o under the gun). Left out of the accuracy score. */
   readonly trivial: boolean;
+  /**
+   * An error in balanced play, but right against the opponents who were really
+   * there (see `ReadNote`), so it costs nothing. Missing in reviews of older versions.
+   */
+  readonly read?: boolean;
 }
 
 export type TermKey =
@@ -94,11 +99,34 @@ export type PriceBar =
       readonly equityWhenCalled: number;
     };
 
+/**
+ * What the opponents' own way of playing makes of a decision: the part of the
+ * advice that goes beyond balanced play.
+ */
+export interface ReadNote {
+  /** Index into `facts.options`: what earns most against these players. */
+  readonly best: number;
+  /**
+   * How much more that is worth against them than what the hero did (for a hint:
+   * than what balanced play recommends), in big blinds. 0 if it is the same play
+   * or the difference is too small to mean anything.
+   */
+  readonly gainBb: number;
+  /** Whom it is about: "Otis", "Otis and Vera". */
+  readonly who: string;
+  /** At most six words: "Bet bigger", "Leave out the bluff". */
+  readonly headline: string;
+  /** At most two sentences: what these players do differently here, with its number, then what that is worth. */
+  readonly body: string;
+}
+
 export interface ReviewedDecision {
   readonly facts: DecisionFacts;
   readonly verdict: Verdict;
   readonly text: Explanation;
   readonly price: PriceBar | null;
+  /** Null when nobody in the hand has a style of their own. Missing in reviews of older versions. */
+  readonly reads?: ReadNote | null;
 }
 
 export type OutcomeTone = 'good' | 'bad' | 'neutral';

@@ -1,7 +1,7 @@
 /** Short factual phrases around the coach's texts. Everything here is read off the facts. */
 import type { DecisionFacts, RangeClass, SpotKind } from '@/brain/types';
 import { inFront, trust } from '@/coach/facts';
-import { at, capital, count, toTenths } from '@/coach/words';
+import { at, count, toTenths } from '@/coach/words';
 import { formatAmount, formatAmountWithUnit } from '@/poker/format';
 import type { AmountUnits, NumberStyle } from '@/poker/format';
 import type { Cents, Street } from '@/poker/types';
@@ -49,20 +49,20 @@ const BET_VERBS: Partial<Record<SpotKind, string>> = {
 };
 
 const QUIET_SPOTS: Partial<Record<SpotKind, string>> = {
-  open: 'nobody is in yet',
-  'vs-limp': 'nobody has raised yet',
-  'first-to-act': 'you act first',
-  'checked-to': 'checked to you',
+  open: 'Nobody is in yet',
+  'vs-limp': 'Nobody has raised yet',
+  'first-to-act': 'You act first',
+  'checked-to': 'It is checked to you',
 };
 
-/** Where the player sat and what they faced: "In the big blind, Mara bets 9.1 bb". */
+/** Where the player sat and what they faced: "You are in the big blind. Mara bets 9.1 bb." */
 export function situation(facts: DecisionFacts, units: AmountUnits): string {
-  const place = capital(at(facts.position));
+  const place = `You are ${at(facts.position)}.`;
   const verb = BET_VERBS[facts.spot];
-  if (!verb) return `${place}, ${QUIET_SPOTS[facts.spot]}`;
-  const who = facts.villains.find((v) => v.seat === facts.bettor)?.name ?? 'an opponent';
+  if (!verb) return `${place} ${QUIET_SPOTS[facts.spot]}.`;
+  const who = facts.villains.find((v) => v.seat === facts.bettor)?.name ?? 'An opponent';
   const callers = facts.spot === 'squeeze' ? ' and gets called' : '';
-  return `${place}, ${who} ${verb} ${formatAmountWithUnit(inFront(facts) + facts.toCall, units)}${callers}`;
+  return `${place} ${who} ${verb} ${formatAmountWithUnit(inFront(facts) + facts.toCall, units)}${callers}.`;
 }
 
 /** What kind of solution the numbers come from. */

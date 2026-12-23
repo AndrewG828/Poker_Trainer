@@ -271,7 +271,7 @@ describe('small charts', () => {
     expect(percents('.ch-bars-values')).toEqual(['33%', 'no data']); // two habits are no whole
   });
 
-  it('DecisionRing says in the middle what the rows beside it add up to', () => {
+  it('DecisionSummary says in the middle of the ring what the rows beside it add up to', () => {
     show(<DecisionSummary byGrade={{ best: 334, good: 333, inaccuracy: 333, mistake: 0, blunder: 0 }} />);
     expect(text('.ch-ring-center')).toBe('67%good');
     expect([...document.querySelectorAll('.ch-grades .t-2')].map((el) => el.textContent)).toEqual(['34%', '33%', '33%', '0%', '0%']);

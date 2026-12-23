@@ -3,7 +3,7 @@ import { SUIT_PATHS } from '@/ui/kit/icons';
 import type { SuitKey } from './geometry';
 import './cards.css';
 
-export interface SuitIconProps {
+interface SuitIconProps {
   readonly suit: SuitKey;
   readonly size?: number;
   /** dark: lightened for text on a dark background. card: the colours on a white face. current: the text colour. */

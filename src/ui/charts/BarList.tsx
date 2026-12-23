@@ -16,7 +16,7 @@ export interface BarItem {
   readonly verdict?: ReactNode;
 }
 
-export interface BarListProps {
+interface BarListProps {
   readonly items: readonly BarItem[];
   /** Value at the right end of the track. Default 1. */
   readonly max?: number;
@@ -25,13 +25,12 @@ export interface BarListProps {
   readonly whole?: boolean;
   /** Explains bar and tick above the list. Default: when any item has a target. */
   readonly legend?: boolean;
-  readonly youWord?: string;
   readonly targetWord?: string;
   readonly className?: string;
 }
 
 /** Horizontal bars, one per line: you as the bar, balanced play as the tick. */
-export function BarList({ items, max = 1, format = formatPercent, whole = false, legend, youWord = 'You', targetWord = 'Balanced play', className }: BarListProps) {
+export function BarList({ items, max = 1, format = formatPercent, whole = false, legend, targetWord = 'Balanced play', className }: BarListProps) {
   const compares = items.some((item) => typeof item.target === 'number');
   const write = (values: readonly number[]) => (whole ? formatMix(values) : values.map(format));
   const yours = write(items.map(({ you }) => you ?? 0));
@@ -43,7 +42,7 @@ export function BarList({ items, max = 1, format = formatPercent, whole = false,
         <ul className="ch-legend" aria-hidden="true">
           <li>
             <i style={{ background: 'var(--data-1)' }} />
-            {youWord}
+            You
           </li>
           <li>
             <i className="ch-bars-tickkey" />

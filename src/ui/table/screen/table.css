@@ -160,7 +160,7 @@
   .ts-pill { grid-area: 1 / 1 / -1 / 1; margin-block-end: 3px; }
   .ts-name { height: auto; padding: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; font: var(--type-cap-strong); }
   .ts[data-hint] .ts-pill { visibility: hidden; transition: visibility 0s .2s; } /* the hint lies on this corner */
-  .ts-practice { width: 40px; padding: 0; margin-block-end: calc(max(6px, var(--safe-b) - 8px) + 16px); }
+  .ts-practice { width: 40px; padding: 0; margin-inline-start: max(4px, var(--safe-l)); margin-block-end: calc(max(6px, var(--safe-b) - 8px) + 16px); }
   .ts-practice::after { inset: -4px -4px -16px; }
   .ts-practice > svg { margin: 0; }
   .ts-practice > .k-pill-text { position: absolute; top: calc(100% + 2px); left: 50%; translate: -50% 0; font: var(--type-micro); }
@@ -178,6 +178,7 @@
   .dock-panel:has(> .dock-status:first-child, > .dock-marks) { grid-template-rows: minmax(0, 1fr) auto; }
 
   .dock-size { flex: 1 1 30%; height: clamp(36px, 10dvh - 1px, 38px); padding: 0; }
+  .dock-size.k-btn { font-size: 12px; } /* "6.5 bb" in 40px */
   .dock-size .k-btn-detail { font-size: 10px; }
   .dock-size ~ .dock-round.k-iconbtn { width: 100%; height: clamp(32px, 10dvh - 1px, 38px); }
   .dock-row > .k-slider { order: -1; flex-basis: 100%; }

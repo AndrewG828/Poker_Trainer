@@ -18,7 +18,7 @@ export const EASE = {
 /** Length of the cross-fade that replaces every movement when motion is reduced. */
 export const FADE_MS = 150;
 
-export interface SpringOptions {
+interface SpringOptions {
   /** Seconds, as in SwiftUI. */
   readonly duration?: number;
   /** 0 = no overshoot, 0.15 = small things, 0.3 = large things. */

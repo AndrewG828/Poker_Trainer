@@ -13,14 +13,6 @@ export const ACTION_COLORS = {
   allin: '#8F1238',
 } as const;
 
-export const GRADE_COLORS: Readonly<Record<Grade, string>> = {
-  best: '#2FBF9B',
-  good: '#A7E3A1',
-  inaccuracy: '#FFD166',
-  mistake: '#FF8C42',
-  blunder: '#DF3137',
-};
-
 export const GRADE_ORDER: readonly Grade[] = ['best', 'good', 'inaccuracy', 'mistake', 'blunder'];
 
 export interface ActionLook {

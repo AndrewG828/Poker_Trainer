@@ -1,7 +1,7 @@
 /* icons.tsx : one original icon set. 24px grid, 1.8 stroke, round caps. "Filled" twins mark the selected tab. */
 import type { ReactNode, SVGProps } from 'react';
 
-export interface IconProps extends Omit<SVGProps<SVGSVGElement>, 'children'> {
+interface IconProps extends Omit<SVGProps<SVGSVGElement>, 'children'> {
   /** Width and height in px. Default 24. */
   readonly size?: number;
 }
@@ -111,7 +111,6 @@ export const BackIcon: IconComponent = (p) => <Line {...p}><path d="M14.9 5.2 8.
 export const CloseIcon: IconComponent = (p) => <Line {...p}><path d="M6.4 6.4l11.2 11.2M17.6 6.4 6.4 17.6" /></Line>;
 export const MoreIcon: IconComponent = (p) => <Solid {...p}><circle cx="5.4" cy="12" r="1.75" /><circle cx="12" cy="12" r="1.75" /><circle cx="18.6" cy="12" r="1.75" /></Solid>;
 export const ChevronRightIcon: IconComponent = (p) => <Line {...p}><path d="M9.1 5.2 15.9 12l-6.8 6.8" /></Line>;
-export const ChevronLeftIcon: IconComponent = BackIcon;
 export const ChevronDownIcon: IconComponent = (p) => <Line {...p}><path d="M5.2 9.1 12 15.9l6.8-6.8" /></Line>;
 export const ChevronUpIcon: IconComponent = (p) => <Line {...p}><path d="M5.2 14.9 12 8.1l6.8 6.8" /></Line>;
 /** The mark of a choice that opens in place. */
@@ -154,10 +153,8 @@ export const TrashIcon: IconComponent = (p) => (
   </Line>
 );
 export const SearchIcon: IconComponent = (p) => <Line {...p}><circle cx="10.6" cy="10.6" r="6.8" /><path d="M15.7 15.7l4.7 4.7" /></Line>;
-export const FilterIcon: IconComponent = (p) => <Line {...p}><path d="M3.9 7h16.2M6.9 12h10.2M10 17h4" /></Line>;
 export const PlayIcon: IconComponent = (p) => <Solid {...p}><path d="M7.2 5.3c0-1.5 1.6-2.4 2.9-1.7l10.3 6.7c1.2.8 1.2 2.6 0 3.4L10.1 20.4c-1.3.8-2.9-.1-2.9-1.7Z" /></Solid>;
 export const PauseIcon: IconComponent = (p) => <Solid {...p}><rect x="5.6" y="4.2" width="4.6" height="15.6" rx="1.6" /><rect x="13.8" y="4.2" width="4.6" height="15.6" rx="1.6" /></Solid>;
-export const SkipIcon: IconComponent = (p) => <Solid {...p}><path d="M3.6 7c0-1.3 1.4-2.1 2.5-1.4l8 5c1 .6 1 2.1 0 2.8l-8 5c-1.1.7-2.5-.1-2.5-1.4Z" /><rect x="17.4" y="5" width="3" height="14" rx="1.5" /></Solid>;
 /* As video editors draw them: the bar stands behind the arrow for one step, and in front of two arrows for "back to the start". */
 export const StepIcon: IconComponent = (p) => <Solid {...p}><rect x="4" y="5" width="2.7" height="14" rx="1.35" /><path d="M9.6 6.9c0-1.4 1.5-2.2 2.7-1.5l7.4 5c1.1.8 1.1 2.4 0 3.2l-7.4 5c-1.2.7-2.7-.1-2.7-1.5Z" /></Solid>;
 export const StepBackIcon: IconComponent = (p) => <Solid {...p}><rect x="17.3" y="5" width="2.7" height="14" rx="1.35" /><path d="M14.4 6.9c0-1.4-1.5-2.2-2.7-1.5l-7.4 5c-1.1.8-1.1 2.4 0 3.2l7.4 5c1.2.7 2.7-.1 2.7-1.5Z" /></Solid>;
@@ -171,7 +168,6 @@ export const StartIcon: IconComponent = (p) => (
 
 /* ---- meaning ---- */
 
-export const InfoIcon: IconComponent = (p) => <Line {...p}><circle cx="12" cy="12" r="8.8" /><path d="M12 11.4v5" /><Dot x={12} y={7.9} /></Line>;
 export const QuestionIcon: IconComponent = (p) => (
   <Line {...p}>
     <circle cx="12" cy="12" r="8.8" />
@@ -220,12 +216,6 @@ export const DiceIcon: IconComponent = (p) => (
     <Dot x={15.5} y={15.5} r={1.35} />
   </Line>
 );
-export const ScaleIcon: IconComponent = (p) => (
-  <Line {...p}>
-    <path d="M12 3.8v16.4M8 20.2h8M5.2 7.2c2.3.6 4.6-1.2 6.8-1.2s4.5 1.8 6.8 1.2" />
-    <path d="M2.9 13.6 5.2 7.4l2.3 6.2a2.5 2.5 0 0 1-4.6 0ZM16.5 13.6l2.3-6.2 2.3 6.2a2.5 2.5 0 0 1-4.6 0Z" />
-  </Line>
-);
 
 /* ---- settings ---- */
 
@@ -243,27 +233,6 @@ export const SlidersIcon: IconComponent = (p) => (
     <path d="M3.7 7.2h7.9M16.4 7.2h3.9M3.7 16.8h3.9M12.4 16.8h7.9" />
     <circle cx="14" cy="7.2" r="2.4" />
     <circle cx="10" cy="16.8" r="2.4" />
-  </Line>
-);
-export const DropIcon: IconComponent = (p) => <Line {...p}><path d="M12 3.2c3.5 3.7 6.2 7 6.2 10.5a6.2 6.2 0 0 1-12.4 0C5.8 10.2 8.5 6.9 12 3.2Z" /><path d="M9 14.2a3 3 0 0 0 2.5 2.8" /></Line>;
-export const SpeedIcon: IconComponent = (p) => <Line {...p}><path d="M5.9 18.4a8.8 8.8 0 1 1 12.2 0" /><path d="M12 13.2l3.7-4.6" /><Dot x={12} y={13.2} r={1.5} /></Line>;
-export const HapticsIcon: IconComponent = (p) => <Line {...p}><rect x="8.1" y="4.2" width="7.8" height="15.6" rx="2.2" /><path d="M4.9 8.8v6.4M2.2 10.6v2.8M19.1 8.8v6.4M21.8 10.6v2.8" /></Line>;
-export const KeyboardIcon: IconComponent = (p) => (
-  <Line {...p}>
-    <rect x="2.8" y="6" width="18.4" height="12" rx="2.8" />
-    <path d="M9 14.7h6" />
-    <Dot x={6.6} y={9.9} r={1} />
-    <Dot x={10.2} y={9.9} r={1} />
-    <Dot x={13.8} y={9.9} r={1} />
-    <Dot x={17.4} y={9.9} r={1} />
-  </Line>
-);
-export const PaletteIcon: IconComponent = (p) => (
-  <Line {...p}>
-    <path d="M12 3.2a8.8 8.8 0 1 0 0 17.6c1.3 0 2-.8 2-1.8 0-1.5-1-1.7-1-2.9 0-1 .8-1.7 1.9-1.7h2.2c2.2 0 3.7-1.5 3.7-3.6 0-4.4-4-7.6-8.8-7.6Z" />
-    <Dot x={7.5} y={12.4} r={1.25} />
-    <Dot x={9.7} y={8.2} r={1.25} />
-    <Dot x={14.5} y={7.9} r={1.25} />
   </Line>
 );
 export const PeopleIcon: IconComponent = (p) => (
@@ -299,8 +268,3 @@ export const SUIT_PATHS = {
   h: 'M50 90C22 65 6 49 6 30 6 16 16 7 28 7c10 0 18 6 22 15C54 13 62 7 72 7c12 0 22 9 22 23 0 19-16 35-44 60Z',
   s: 'M50 5C57 24 92 41 92 63c0 13-9 21-20 21-7 0-13-3-17-8 1 9 4 15 10 19H35c6-4 9-10 10-19-4 5-10 8-17 8C17 84 8 76 8 63 8 41 43 24 50 5Z',
 } as const;
-
-export const ClubIcon: IconComponent = (p) => <Solid viewBox="0 0 100 100" {...p}><path d={SUIT_PATHS.c} /></Solid>;
-export const DiamondIcon: IconComponent = (p) => <Solid viewBox="0 0 100 100" {...p}><path d={SUIT_PATHS.d} /></Solid>;
-export const HeartIcon: IconComponent = (p) => <Solid viewBox="0 0 100 100" {...p}><path d={SUIT_PATHS.h} /></Solid>;
-export const SpadeIcon: IconComponent = (p) => <Solid viewBox="0 0 100 100" {...p}><path d={SUIT_PATHS.s} /></Solid>;

@@ -4,6 +4,7 @@
 
 use crate::cards::{cards_mask, combo_mask, Card, NUM_COMBOS};
 use crate::solver::{Model, Solver, SolverConfig, FEW_RUNOUTS};
+use crate::style::{Moment, Style};
 use crate::tilt::{Tilt, FOLD, RAISE};
 use crate::tree::{Action, Kind, NodeKind, Root, Tree, TreeConfig};
 
@@ -25,7 +26,7 @@ pub struct Street {
     /// on to assume habits.
     balanced: Vec<Balanced>,
     /// What is known about each player, if anything is.
-    habits: Vec<Shift>,
+    habits: Vec<Habit>,
     /// How many actions of `path` have been checked for surprises, and the
     /// iteration at which enough is known to check the others.
     checked: usize,
@@ -91,6 +92,33 @@ pub struct Shift {
 impl Shift {
     pub fn is_zero(&self) -> bool {
         *self == Shift::default()
+    }
+}
+
+/// What is known about how a player plays a street.
+#[derive(Clone, Copy, Debug)]
+pub enum Habit {
+    /// What can be seen from outside.
+    Shift(Shift),
+    /// Everything: which style it is, and so what they do with every single hand.
+    Style(Style),
+}
+
+impl From<Shift> for Habit {
+    fn from(shift: Shift) -> Habit {
+        Habit::Shift(shift)
+    }
+}
+
+impl Habit {
+    pub fn is_none(&self) -> bool {
+        matches!(self, Habit::Shift(s) if s.is_zero())
+    }
+
+    /// Chance that the player follows it. What is only seen from outside may be
+    /// wrong, or change: then `weight`.
+    fn trust(&self, weight: f32) -> f32 {
+        if matches!(self, Habit::Style(_)) { 1.0 } else { weight }
     }
 }
 
@@ -169,7 +197,7 @@ impl Street {
         let solver = Solver::new(&root, board, &ranges, &cfg, path, extra);
         let mut s = Street {
             mass: masses(&ranges, &solver),
-            habits: vec![Shift::default(); ranges.len()],
+            habits: vec![Shift::default().into(); ranges.len()],
             root,
             board: board.to_vec(),
             ranges,
@@ -230,9 +258,9 @@ impl Street {
 
     /// What is known about the players. From now on that also says which hands
     /// their actions come from. Answers to it are only looked for in `exploit`.
-    pub fn set_habits(&mut self, habits: Vec<Shift>) {
+    pub fn set_habits(&mut self, habits: Vec<impl Into<Habit>>) {
         assert_eq!(habits.len(), self.solver.np);
-        self.habits = habits;
+        self.habits = habits.into_iter().map(Into::into).collect();
     }
 
     /// Child indices of `path` in the current tree.
@@ -358,7 +386,10 @@ impl Street {
         self.doubt = None;
         for k in self.checked..self.path.len() {
             let r = self.reach_before(k);
-            if let Some(share) = self.surprise(k, &r) {
+            let who = self.solver.tree.nodes[self.node(k)].player as usize;
+            // Nothing somebody does comes as a surprise if it is known how they play.
+            let is_known = matches!(self.habits[who], Habit::Style(_));
+            if let Some(share) = (!is_known).then(|| self.surprise(k, &r)).flatten() {
                 self.surprises.push((k, self.spread(&share)));
                 self.expect_surprise(k, &share);
                 // How much to keep was measured with `examples/surprise.rs`.
@@ -428,13 +459,14 @@ impl Street {
             return None;
         }
         let who = self.solver.tree.nodes[id].player as usize;
-        if self.habits[who].is_zero() {
+        if self.habits[who].is_none() {
             return None;
         }
         let values = self.rough_values(id, &self.steps[..k].to_vec(), reach);
         let habit = self.with_habit(id, &values, &reach[who], self.habits[who])?;
         let usual = self.solver.play(id);
-        Some((i * m..(i + 1) * m).map(|h| MODEL_WEIGHT * habit[h] + (1.0 - MODEL_WEIGHT) * usual[h]).collect())
+        let sure = self.habits[who].trust(MODEL_WEIGHT);
+        Some((i * m..(i + 1) * m).map(|h| sure * habit[h] + (1.0 - sure) * usual[h]).collect())
     }
 
     /// From here on the solver takes it that each hand takes action `k` as often
@@ -462,16 +494,24 @@ impl Street {
     /// How somebody with a habit plays a decision (actions x hands) at which the
     /// options are worth `values` and they hold `reach`. None if the habit says
     /// nothing about such decisions.
-    fn with_habit(&mut self, id: usize, values: &[f32], reach: &[f32], habit: Shift) -> Option<Vec<f32>> {
+    fn with_habit(&mut self, id: usize, values: &[f32], reach: &[f32], habit: Habit) -> Option<Vec<f32>> {
         let m = self.solver.num_hands();
         let table = self.solver.tree.tables[self.solver.tree.nodes[id].data as usize];
+        let actions = self.actions(id);
+        let shift = match habit {
+            Habit::Shift(shift) => shift,
+            Habit::Style(style) => {
+                let at = Moment { street: self.root.street as usize, raises: 0, pot: table.pot, bb: self.root.big_blind };
+                return style.play(&actions, &self.solver.play(id), values, at);
+            }
+        };
         let goals: Vec<(u8, f32)> =
-            if table.to_call == 0 { vec![(RAISE, habit.bet)] } else { vec![(FOLD, habit.fold), (RAISE, habit.raise)] };
+            if table.to_call == 0 { vec![(RAISE, shift.bet)] } else { vec![(FOLD, shift.fold), (RAISE, shift.raise)] };
         if goals.iter().all(|g| g.1 == 0.0) {
             return None;
         }
         let p = self.solver.play(id);
-        let kinds: Vec<Kind> = self.actions(id).iter().map(|a| a.kind).collect();
+        let kinds: Vec<Kind> = actions.iter().map(|a| a.kind).collect();
         let total: f32 = reach.iter().sum();
         let usual = |mask: u8| -> f32 {
             let hit: f32 = (0..kinds.len())
@@ -524,11 +564,12 @@ impl Street {
     }
 
     /// Second phase of a solve: keeps the balanced solution aside, then assumes
-    /// that players with a shift follow a matching habit with probability
-    /// `weight` at every decision still ahead. Run some more iterations
-    /// afterwards; `play` then answers the habits, `play_balanced` does not.
-    /// Returns false if there is nothing to exploit from here on.
-    pub fn exploit(&mut self, shifts: &[Shift], weight: f32) -> bool {
+    /// that players with a habit follow it at every decision still ahead, with
+    /// probability `weight` where it is only seen from outside. Run some more
+    /// iterations afterwards; `play` then answers the habits, `play_balanced`
+    /// does not. Returns false if there is nothing to exploit from here on.
+    pub fn exploit(&mut self, habits: &[impl Into<Habit> + Copy], weight: f32) -> bool {
+        let habits: Vec<Habit> = habits.iter().map(|&h| h.into()).collect();
         let now = self.node(self.path.len());
         if self.solver.tree.nodes[now].kind != NodeKind::Decision {
             return false;
@@ -541,6 +582,7 @@ impl Street {
         let seen = self.solver.decisions().into_iter().filter(|&id| self.solver.has_seen(id));
         self.balanced = seen.map(|id| Balanced { id, strategy: self.solver.free(id), values: None }).collect();
         let mut models = vec![];
+        let weighs_all = habits.iter().any(|h| matches!(h, Habit::Style(_)));
         let (_, reach) = self.solver.reach_after(&self.steps);
         // Decisions still ahead, with how likely everybody is to get there.
         let mut open = vec![(1f32, now, self.steps.clone(), reach)];
@@ -552,11 +594,12 @@ impl Street {
             let node = self.solver.tree.nodes[id];
             let me = node.player as usize;
             let mut expected = self.solver.strategy(id);
-            if !shifts[me].is_zero() {
+            if !habits[me].is_none() {
                 let values = self.rough_values(id, &steps, &reach);
-                if let Some(habit) = self.with_habit(id, &values, &reach[me], shifts[me]) {
-                    expected.iter_mut().zip(&habit).for_each(|(p, q)| *p += weight * (q - *p));
-                    models.push((id, habit));
+                if let Some(habit) = self.with_habit(id, &values, &reach[me], habits[me]) {
+                    let sure = habits[me].trust(weight);
+                    expected.iter_mut().zip(&habit).for_each(|(p, q)| *p += sure * (q - *p));
+                    models.push((id, sure, habit));
                 }
                 if let Some(kept) = self.balanced.iter_mut().find(|x| x.id == id) {
                     kept.values = Some(values);
@@ -569,7 +612,9 @@ impl Street {
                 }
                 let mut r = reach.clone();
                 r[me].iter_mut().zip(&expected[i * m..]).for_each(|(x, &p)| *x *= p);
-                let odds = odds * r[me].iter().sum::<f32>() / reach[me].iter().sum::<f32>().max(1e-12);
+                let share = r[me].iter().sum::<f32>() / reach[me].iter().sum::<f32>().max(1e-12);
+                // Where every option is up for judgement, so is what they answer to an unusual one.
+                let odds = odds * if weighs_all && id == now { share.max(1.0 / node.num_actions as f32) } else { share };
                 if odds >= 0.004 {
                     open.push((odds, node.first_child as usize + i, [&steps[..], &[i]].concat(), r));
                 }
@@ -579,8 +624,8 @@ impl Street {
             self.balanced.clear();
             return false;
         }
-        for (id, strategy) in models {
-            self.solver.add_model(id, Model { weight: vec![weight; m], strategy });
+        for (id, sure, strategy) in models {
+            self.solver.add_model(id, Model { weight: vec![sure; m], strategy });
         }
         self.solver.restart_average(0.25);
         true
@@ -752,7 +797,8 @@ impl Street {
                 break;
             }
             let who = node.player as usize;
-            let s = self.solver.free(id);
+            // What they should do, or what they really do where that is what the numbers are about.
+            let s = if self.is_exploiting() { self.solver.play(id) } else { self.solver.free(id) };
             let acts = self.actions(id);
             let Some(f) = acts.iter().position(|a| a.kind == Kind::Fold) else { break };
             let part = |keep: &dyn Fn(usize) -> f32| -> Vec<f32> {

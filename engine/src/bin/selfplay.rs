@@ -11,6 +11,7 @@
 //! puts them there), DEPTH=100, EFFORT=1 (multiplies the solver budgets of quick
 //! play; EFFORT=full gives the bots all the work they do in the app),
 //! WARM=deals played first without counting, so that habits are known,
+//! OPEN=1: adaptive players are told the style of everybody else,
 //! OUT=file: the first player's result for every deal, to compare two runs.
 use poker_engine::arena::*;
 use poker_engine::brain::*;
@@ -67,6 +68,7 @@ fn main() {
                     let mut brains = [(); 2].map(|_| {
                         let mut brain = Brain::new(limits.clone());
                         files.iter().filter_map(|f| Chart::from_bytes(f)).for_each(|c| brain.lib.add(c));
+                        brain.open_book = env("OPEN", 0.0) > 0.0;
                         brain
                     });
                     let mut stats = vec![Stats::default(); n];

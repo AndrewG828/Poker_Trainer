@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { cx } from './cx';
 import type { Grade } from '@/coach/types';
 
-export interface BadgeProps {
+interface BadgeProps {
   readonly tone?: 'neutral' | 'strong' | 'gold' | 'good' | 'warn' | 'bad';
   readonly icon?: ReactNode;
   readonly className?: string;
@@ -45,7 +45,7 @@ function GlyphText({ children }: { children: string }) {
   );
 }
 
-export interface GradeGlyphProps {
+interface GradeGlyphProps {
   readonly grade: Grade;
   readonly size?: number;
   /** Set it when no word stands beside the glyph. */
@@ -63,7 +63,7 @@ export function GradeGlyph({ grade, size = 20, label }: GradeGlyphProps) {
   );
 }
 
-export interface GradeBadgeProps {
+interface GradeBadgeProps {
   readonly grade: Grade;
   readonly size?: 'sm' | 'md' | 'lg';
   /** Replaces the word, for example "Best play". */

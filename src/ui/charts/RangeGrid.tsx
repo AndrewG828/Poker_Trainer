@@ -11,7 +11,7 @@ import { cellAt, cellGap, cellSize, cellStart, paintHand, paintRange, SIDE, zoom
 import type { RangePaint } from './rangePaint';
 import './charts.css';
 
-export interface RangeGridProps {
+interface RangeGridProps {
   /** Drawn from left to right in every cell, in the same order as `freq`. Most aggressive first. */
   readonly actions: readonly ChartAction[];
   /** [169] 0..1: how much of each hand is in the range. It sets how high a cell is filled. */
@@ -224,7 +224,7 @@ function visibleTop(el: Element): number {
   return 0;
 }
 
-export interface RangeReadoutProps {
+interface RangeReadoutProps {
   readonly cell: number;
   readonly actions: readonly ChartAction[];
   readonly reach: readonly number[];
@@ -232,7 +232,7 @@ export interface RangeReadoutProps {
 }
 
 /** One hand and what it does. Used in the loupe, and useful beside or under a grid. */
-export function RangeReadout({ cell, actions, reach, freq }: RangeReadoutProps) {
+function RangeReadout({ cell, actions, reach, freq }: RangeReadoutProps) {
   const inRange = reach[cell];
   return (
     <div className="ch-readout">
@@ -343,7 +343,7 @@ function useTouchScrub(ref: { readonly current: HTMLElement | null }, point: (ce
   }, [ref, point, choose, glanceMs]);
 }
 
-export interface LegendProps {
+interface LegendProps {
   readonly actions: readonly ChartAction[];
   /** 0..1 for each action, printed after its name. Together they are the whole range. */
   readonly shares?: readonly number[];

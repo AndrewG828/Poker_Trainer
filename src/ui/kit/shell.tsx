@@ -2,7 +2,7 @@ import { createContext, use } from 'react';
 import { IconButton } from './IconButton';
 import { GearIcon } from './icons';
 
-export interface Shell {
+interface Shell {
   readonly openSettings: () => void;
 }
 

@@ -7,7 +7,7 @@
 use crate::session::Policy;
 use crate::tilt::{Lean, Tilt};
 use crate::tree::{Action, Kind};
-use crate::cards::{CLASS_OF, NUM_COMBOS};
+use crate::cards::CLASS_OF;
 use crate::equity169::{tables, N};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -115,45 +115,77 @@ fn limp_value(class: usize) -> f32 {
     (2.4 * (e - 0.5)).clamp(-0.6, 0.9)
 }
 
-/// The policy of a player with this style. `raises` are the raises before this
-/// decision (preflop), `street` 0 to 3, `pot` in chips, `limp_to` what the
-/// player has in front after calling.
-pub fn styled(p: &Policy, style: Style, street: usize, raises: usize, pot: i32, bb: i32, limp_to: i32) -> Policy {
-    let Some(h) = habits(style) else { return p.clone() };
-    let mut q = p.clone();
-    let to_call = q.actions.iter().find(|a| a.kind == Kind::Call).map(|a| a.to);
-    let opening = street == 0 && raises == 0;
-    if opening && to_call.is_none() && q.actions[0].kind == Kind::Fold && h.limp.is_some() {
-        // Balanced play has no limp here; this player does.
-        let b = bb as f32;
-        q.actions.insert(1, Action::new(Kind::Call, limp_to));
-        let at = NUM_COMBOS;
-        let ev: Vec<f32> = (0..NUM_COMBOS).map(|c| limp_value(CLASS_OF[c] as usize) * b).collect();
-        q.freq.splice(at..at, std::iter::repeat_n(0.0, NUM_COMBOS));
-        q.ev.splice(at..at, ev);
+/// When a decision comes up, as far as habits depend on it.
+#[derive(Clone, Copy, Debug)]
+pub struct Moment {
+    /// 0 to 3.
+    pub street: usize,
+    /// Before the flop: raises so far.
+    pub raises: usize,
+    /// Chips in the middle.
+    pub pot: i32,
+    pub bb: i32,
+}
+
+/// One decision of balanced play, for any list of hands: how often they take
+/// each option, and what it is worth to them in chips (options x hands).
+#[derive(Clone)]
+pub struct Plan {
+    pub actions: Vec<Action>,
+    pub freq: Vec<f32>,
+    pub ev: Vec<f32>,
+}
+
+impl Style {
+    /// What becomes of a decision in the hands of a player with this style.
+    /// `limp_to` is what they have in front after calling the big blind, and
+    /// `class_of` says which of the 169 kinds of hand each one in the list is.
+    pub fn bend(self, plan: &mut Plan, at: Moment, limp_to: i32, class_of: impl Fn(usize) -> usize) {
+        let Some(h) = habits(self) else { return };
+        let is_first = at.street == 0 && at.raises == 0 && plan.actions[0].kind == Kind::Fold;
+        if is_first && h.limp.is_some() && !plan.actions.iter().any(|a| a.kind == Kind::Call) {
+            // Balanced play has no limp here; this player does.
+            let n = plan.freq.len() / plan.actions.len();
+            plan.actions.insert(1, Action::new(Kind::Call, limp_to));
+            plan.freq.splice(n..n, std::iter::repeat_n(0.0, n));
+            plan.ev.splice(n..n, (0..n).map(|i| limp_value(class_of(i)) * at.bb as f32));
+        }
+        if let Some(freq) = self.play(&plan.actions, &plan.freq, &plan.ev, at) {
+            plan.freq = freq;
+        }
     }
-    let kinds: Vec<Kind> = q.actions.iter().map(|a| a.kind).collect();
-    let (unit, lean, tau) = if street == 0 {
-        let l = if raises == 0 { h.open } else if raises == 1 { h.versus } else { h.deep };
-        (bb as f32, l, 0.15)
-    } else {
-        (pot as f32, h.post[street], 0.05)
-    };
-    let bonus: Vec<f32> = q
-        .actions
-        .iter()
-        .map(|a| {
-            let mut b = lean[a.kind as usize];
-            if opening && a.kind == Kind::Call {
-                b += h.limp.unwrap_or(-5.0);
-            }
-            if street > 0 && a.kind.aggressive() {
-                let size = (a.to as f32 / pot.max(1) as f32).min(2.0);
-                b += h.big * (size - 0.6);
-            }
-            b * unit
-        })
-        .collect();
-    q.freq = Tilt::new(&q.freq, &q.ev, &kinds, tau * unit).apply_each(&bonus);
-    q
+
+    /// The same for a fixed list of options. None for a style without habits.
+    pub fn play(self, actions: &[Action], freq: &[f32], ev: &[f32], at: Moment) -> Option<Vec<f32>> {
+        let h = habits(self)?;
+        let (unit, lean, tau) = match (at.street, at.raises) {
+            (0, 0) => (at.bb as f32, h.open, 0.15),
+            (0, 1) => (at.bb as f32, h.versus, 0.15),
+            (0, _) => (at.bb as f32, h.deep, 0.15),
+            _ => (at.pot as f32, h.post[at.street], 0.05),
+        };
+        let bonus: Vec<f32> = actions
+            .iter()
+            .map(|a| {
+                let mut b = lean[a.kind as usize];
+                if at.street == 0 && at.raises == 0 && a.kind == Kind::Call {
+                    b += h.limp.unwrap_or(-5.0);
+                }
+                if at.street > 0 && a.kind.aggressive() {
+                    let size = (a.to as f32 / at.pot.max(1) as f32).min(2.0);
+                    b += h.big * (size - 0.6);
+                }
+                b * unit
+            })
+            .collect();
+        let kinds: Vec<Kind> = actions.iter().map(|a| a.kind).collect();
+        Some(Tilt::new(freq, ev, &kinds, tau * unit).apply_each(&bonus))
+    }
+}
+
+/// The policy of a player with this style.
+pub fn styled(p: Policy, style: Style, at: Moment, limp_to: i32) -> Policy {
+    let mut plan = Plan { actions: p.actions, freq: p.freq, ev: p.ev };
+    style.bend(&mut plan, at, limp_to, |combo| CLASS_OF[combo] as usize);
+    Policy { seat: p.seat, actions: plan.actions, freq: plan.freq, ev: plan.ev, source: p.source }
 }

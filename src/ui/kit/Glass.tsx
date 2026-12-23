@@ -5,7 +5,7 @@ import { useGlass, useMergedRef } from './hooks';
 
 type GlassTag = 'div' | 'section' | 'nav' | 'header' | 'footer' | 'aside' | 'span' | 'button' | 'a';
 
-export type GlassProps<T extends GlassTag = 'div'> = GlassOptions & {
+type GlassProps<T extends GlassTag = 'div'> = GlassOptions & {
   /** Element to render. Default div. */
   readonly as?: T;
   /** By the short side: control up to 63px, bar 64 to 140px, panel from 150px. Thicker glass blurs more. */

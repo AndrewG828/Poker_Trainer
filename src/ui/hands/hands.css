@@ -174,8 +174,11 @@
 /* ---- a phone on its side ----
    Every pixel of height goes to the table. It starts at the top edge, between the buttons of the header. */
 @media (max-height: 500px) and (orientation: landscape) {
+  /* The buttons stand as high up as at the table, clear of the first seat on the left. */
+  .hr .k-bar { align-items: start; min-height: var(--header-space); padding-top: max(4px, var(--safe-t)); }
   .hr .k-bar-title { opacity: 0; } /* still read out */
-  .hr-page { --top: calc(var(--safe-t) + 6px); --felt-h: calc(100dvh - var(--top) - 80px); }
+  /* In a very low window the table starts further down, or that seat would slide under the button. */
+  .hr-page { --top: calc(var(--safe-t) + max(6px, 168px - 45dvh)); --felt-h: calc(100dvh - var(--top) - 80px); }
   .hr-controls { grid-template-rows: 44px; grid-template-areas: "start back play next eye line"; padding-bottom: 4px; }
   .hr-start, .hr-caption { display: none; }
 }

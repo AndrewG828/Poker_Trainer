@@ -4,7 +4,7 @@ import { cx } from './cx';
 import { useLatest } from './hooks';
 import { MinusIcon, PlusIcon } from './icons';
 
-export interface StepperProps {
+interface StepperProps {
   readonly value: number;
   readonly onChange: (value: number) => void;
   readonly min: number;

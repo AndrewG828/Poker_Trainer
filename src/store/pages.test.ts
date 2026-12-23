@@ -246,6 +246,21 @@ it('chips on their way to a table stay on their way, whatever the others store',
   expect(new Page(browser).wallet.state.get()).toMatchObject({ balance: 800_000, table: { startedAt: 2, stacks: [250_000, 1, 1] } });
 });
 
+it('chips for a table that did not open come back, also after the table of another page was cashed out here', () => {
+  // Once the bank can pay for both, and once everything is on the other table.
+  for (const stack of [50_000, START]) {
+    const browser = new Browser();
+    const [one, two] = browser.pages;
+    sitDown(two, 2, stack);
+    expect(one.wallet.cashOut(stack)).toBe(true);
+    expect(one.wallet.buyIn(50_000)).toBe(true);
+    two.wallet.cashOut(stack);
+    two.wallet.close();
+    expect(one.wallet.cashOut(50_000)).toBe(true);
+    for (const { wallet } of [one, new Page(browser)]) expect(wallet.state.get()).toMatchObject({ balance: START, moving: 0, table: null });
+  }
+});
+
 it('two tables that open at the same moment are both paid, although the bank alone could only pay for one', () => {
   const [one, two] = new Browser().pages;
   for (const { wallet } of [one, two]) expect(wallet.buyIn(600_000)).toBe(true);

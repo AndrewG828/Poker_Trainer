@@ -5,12 +5,12 @@ import type { ChartAction } from './palette';
 import { formatMix, mixPercents } from './percents';
 import './charts.css';
 
-export interface StrategyShare extends ChartAction {
+interface StrategyShare extends ChartAction {
   /** 0..1. All shares of a mix add up to 1. */
   readonly share: number;
 }
 
-export interface StrategyBarProps {
+interface StrategyBarProps {
   /** Most aggressive first, as in the range grids. */
   readonly mix: readonly StrategyShare[];
   /** Index of what the player did. It is outlined, even if balanced play never does it. */

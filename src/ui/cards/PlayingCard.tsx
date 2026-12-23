@@ -7,7 +7,7 @@ import { EASE, FADE_MS, prefersStill } from '@/ui/kit/motion';
 import { faceGeometry, rankLabel, spokenCard, suitKey } from './geometry';
 import './cards.css';
 
-export interface PlayingCardProps {
+interface PlayingCardProps {
   /** null is a card nobody knows: always face down. */
   readonly card: Card | null;
   /** px. The height is 1.4 times as much. From 30 up, see CardTile for less. */

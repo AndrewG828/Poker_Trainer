@@ -15,7 +15,7 @@ export interface TabItem {
   readonly activeIcon: ReactNode;
 }
 
-export interface TabBarProps {
+interface TabBarProps {
   readonly items: readonly TabItem[];
   /** Key of the selected tab. */
   readonly current: string | null;

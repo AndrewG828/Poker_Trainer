@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { Glass } from './Glass';
 import { useLinger } from './hooks';
 
-export interface ToastOptions {
+interface ToastOptions {
   readonly icon?: ReactNode;
   /** One short word: "Undo". */
   readonly action?: { readonly label: string; readonly onPress: () => void };
@@ -31,7 +31,7 @@ export function toast(text: string, options: ToastOptions = {}): void {
   publish({ id: ++seq, text, ...options });
 }
 
-export function dismissToast(): void {
+function dismissToast(): void {
   publish(null);
 }
 
