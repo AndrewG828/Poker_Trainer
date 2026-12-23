@@ -7,8 +7,8 @@ import type { HandConfig } from '@/poker/types';
 export interface ReviewCardProps {
   readonly review: HandReview;
   readonly bb: number;
-  /** Opens the full review. The card starts at `review.focus` and moves through the decisions itself; this gets the one it shows. */
-  readonly onAll: (decision: number) => void;
+  /** Opens the full review. The card starts at `review.focus` and moves through the decisions itself; this gets the one it shows, and whether the player asked about these opponents. */
+  readonly onAll: (decision: number, aboutThem?: boolean) => void;
   /** Play again from this decision. Missing when that is not possible. */
   readonly onRetry?: (decision: number) => void;
   readonly onNext?: () => void;
@@ -23,6 +23,8 @@ export interface ReviewSheetProps {
   readonly config: HandConfig;
   /** Decision to open with. */
   readonly start: number;
+  /** Open where it says what works best against these players. */
+  readonly aboutThem?: boolean;
   readonly onRetry?: (decision: number) => void;
 }
 

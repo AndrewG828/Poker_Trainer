@@ -46,8 +46,10 @@ They are not told anybody's cards. Each decision after the flop is solved on the
 | The strongest possible answer to single decisions of the bots | at most 0.002 bb before the flop, 0.08 on the flop, 0.12 on the turn, 0.002 on the river |
 | Adaptive against balanced bots, both playing the same calling station | 28 ± 9 bb more per 100 hands |
 | The same against someone who waits for good cards | 17 ± 6 bb more per 100 hands |
+| Following the coach's advice against a calling station, compared with balanced play | 61 ± 15 bb more per 100 hands |
+| The same against five opponents with styles of their own | 88 ± 25 bb more per 100 hands |
 
-The last two were played heads-up with a fraction of the usual thinking time, and with the luck of the cards taken out. With three or more players no exact solution exists, so there the bots are strong but not provably close to perfect.
+The last four were played with a fraction of the usual thinking time and with the luck of the cards taken out, all but the last one heads-up (± one standard error). With three or more players no exact solution exists, so there the bots are strong but not provably close to perfect.
 
 [How the bots and the coach think](docs/ENGINE.md) explains the method, the measurements and the limits.
 

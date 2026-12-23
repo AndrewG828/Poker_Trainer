@@ -81,7 +81,7 @@ The grade depends on what the decision cost compared with the best option, measu
 
 That takes two views of the same hand. A bot with a style bends what a balanced player would do, and takes everybody else for balanced. So one solver goes on just like the thoughts of the bots, with the hands that everybody *seems* to hold. A second one starts at the player's decision. It knows what the others *really* hold and what they will do, and looks for the best answer to that. If a bet comes as a surprise, the bots ask themselves which hands do such a thing. The first solver asks the same about every unusual option before the player takes it, because the answer depends on it.
 
-Such numbers are still rougher than balanced ones, and they get rougher from street to street, because everything depends on which hands the others have got here with. So advice that departs from balanced play needs a gap of about 5% of the pot on the flop, 7% on the turn and 10% on the river. Numbers that no habit could explain are not shown at all (`src/coach/reads.ts`). The grade stays that of balanced play, with one exception: if a play is an error in theory but right against these very players, it counts as a good read.
+Such numbers are still rougher than balanced ones, and they get rougher from street to street, because everything depends on which hands the others have got here with. So advice that departs from balanced play needs a gap of about 5% of the pot on the flop, 7% on the turn and 10% on the river, and from the turn on twice as much with several opponents in the hand. Numbers that no habit could explain are not shown at all (`src/coach/reads.ts`). The grade stays that of balanced play, with one exception: if a play is an error in theory but right against these very players, it counts as a good read.
 
 Luck is kept apart from skill: all-in pots are also counted with their average result, and the review shows how the chances moved from street to street.
 
@@ -109,6 +109,27 @@ After the flop the price of grouping hands on later streets was measured by play
 **With several players** there is no exact answer to compare with. Two long solves judged the decisions of the bots in pots with four players instead: on the river they gave away 0.04 to 0.17 bb per decision in pots of about 48 bb.
 
 **Answering habits.** Against a player who folds rivers 15 points too often, or too rarely, the plan made for the habit earns about 1% of the pot more per river than balanced play does.
+
+**Advice against particular opponents.** `engine/examples/expect.rs` lets the bots play hands and compares what the coach expects of them with what they really hold and do. In 72 hands against a calling station, a tight player and a maniac, each alone against the player and with the thinking time of the app, that was off by so many percentage points on average:
+
+| | Flop | Turn | River |
+|---|---|---|---|
+| Chance of winning | 0.6 | 2.0 | 2.6 |
+| The same with balanced play in mind | 3.6 | 5.8 | 5.3 |
+| How often they fold to the best bet | 3.0 | 7.5 | 10.3 |
+| The same with balanced play in mind | 6.8 | 10.9 | 16.3 |
+| Folds of two bots of the same style, compared | 1.7 | 5.3 | 7.9 |
+
+The last line is the limit of what anybody can know, because no two calculations agree completely. At tables of three to five players, with a third of the thinking time, the chance of winning was off by 2 to 6 points and the folds by 6 to 13. With several opponents still in the hand that also holds on the flop. From the turn on, the coach knew no better than balanced play how often they all fold (15 points off), so it needs a clearer gap there.
+
+A player who always follows the second opinion wins this much, in big blinds per 100 hands. Every deal was played from every seat, with a fraction of the usual thinking time and without the luck (`OPEN=1` in `selfplay`), ± one standard error:
+
+| Against | Deals | Balanced play | Second opinion | Difference |
+|---|---|---|---|---|
+| Calling station | 1,000 | +4 | +65 | 61 ± 15 |
+| Tight | 1,000 | −4 | +44 | 47 ± 14 |
+| Maniac | 1,000 | −11 | +108 | 118 ± 23 |
+| Table of six: two calling stations, a maniac, a tight and a loose-aggressive player | 300 | 0 | +88 | 88 ± 25 |
 
 **The styles** as they come out at a table with all six of them, 100 big blinds deep, in 300 deals that everybody played from every seat:
 

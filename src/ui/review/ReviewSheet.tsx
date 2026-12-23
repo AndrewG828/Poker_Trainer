@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Segmented, Sheet } from '@/ui/kit';
 import type { SegmentedOption } from '@/ui/kit';
 import { DecisionTab } from './DecisionTab';
@@ -18,6 +18,9 @@ const TABS: readonly SegmentedOption<Tab>[] = [
   { value: 'luck', label: 'Luck' },
 ];
 
+/** What scrolls fades out this close to the head of the sheet (`.k-sheet-body`), in px. */
+const UNDER_HEAD = 12;
+
 /** The full story of a hand, decision by decision. */
 export function ReviewSheet({ open, onClose, start, ...rest }: ReviewSheetProps) {
   return (
@@ -28,11 +31,16 @@ export function ReviewSheet({ open, onClose, start, ...rest }: ReviewSheetProps)
 }
 
 /** Lives as long as the sheet is on screen, so every opening starts at the asked decision. */
-function Story({ start, ...rest }: Omit<ReviewSheetProps, 'open' | 'onClose'>) {
+function Story({ start, aboutThem = false, ...rest }: Omit<ReviewSheetProps, 'open' | 'onClose'>) {
   const [decision, setDecision] = useState(start);
   const mark = useRef<HTMLDivElement>(null);
   const count = rest.review.decisions.length;
   useStepKeys(mark, (step) => setDecision((at) => Math.min(count - 1, Math.max(0, at + step))));
+  useEffect(() => {
+    const [part, scroller] = [mark.current?.querySelector('.rv-read'), mark.current?.closest('.k-sheet-body')];
+    // Not `scrollIntoView`: the sheet is still on its way, and that would move the page as well.
+    if (aboutThem && part && scroller) scroller.scrollTop += part.getBoundingClientRect().top - scroller.getBoundingClientRect().top - UNDER_HEAD;
+  }, [aboutThem]);
   return (
     <div ref={mark}>
       <ReviewBody {...rest} decision={decision} onDecision={setDecision} />

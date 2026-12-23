@@ -106,7 +106,7 @@ function Card({ review, bb, onAll, onRetry, onNext, onClose }: ReviewCardProps) 
     >
       <div ref={body} className="rv-card-body">
         {shown ? (
-          <Pager at={at ?? start} onAt={setAt} pages={decisions.map((d, i) => ({ key: i, content: <Page decision={d} units={units} onOpen={after(SETTLE_MS, () => onAll(i))} /> }))} />
+          <Pager at={at ?? start} onAt={setAt} pages={decisions.map((d, i) => ({ key: i, content: <Page decision={d} units={units} onOpen={after(SETTLE_MS, () => onAll(i, true))} /> }))} />
         ) : (
           <Brief review={review} isPlain={isPlain} />
         )}
@@ -130,7 +130,7 @@ function Brief({ review: { decisions, focus, outcome }, isPlain }: { readonly re
 interface PageProps {
   readonly decision: ReviewedDecision;
   readonly units: AmountUnits;
-  /** Opens the full review. */
+  /** Opens the full review at the part about these players. */
   readonly onOpen: (e: MouseEvent) => void;
 }
 

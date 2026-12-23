@@ -186,7 +186,7 @@ Winning five rise 4px with a 2px gold ring and a soft glow; those at an opponent
 - Luck: win chance per street against the range (solid) and against the real cards (dotted), clearly marked as hindsight.
 
 **Against the people at the table.** Balanced play sets the grade. What works better against this very player is a second voice, marked with an eye and never mixed with the first:
-- Card: one line under the explanation, "Against Otis: leave out the bluff +4.7 bb". It opens the review at this decision.
+- Card: one line under the explanation, "Against Otis: leave out the bluff +4.7 bb". It opens the review of this decision at the section about them.
 - Decision: a section "Against Otis" with the play, what it gains, the habit behind it in numbers, and a bar per play. A blue mark in each bar shows balanced play.
 - Hint: here the advice against these players leads, with balanced play beside it.
 - An error that is right against them is "Good" with a small eye, and "Good read" in words.

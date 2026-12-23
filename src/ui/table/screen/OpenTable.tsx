@@ -170,7 +170,7 @@ export function OpenTable({ state, setup }: OpenTableProps) {
         />
       )}
       {lastReview && hand && (
-        <ReviewSheet open={reading.sheet !== null} onClose={() => reading.setSheet(null)} review={lastReview} config={hand.config} start={reading.sheet ?? 0} onRetry={retry} />
+        <ReviewSheet open={reading.sheet !== null} onClose={() => reading.setSheet(null)} review={lastReview} config={hand.config} start={reading.sheet ?? 0} aboutThem={reading.aboutThem} onRetry={retry} />
       )}
       {lastSeat !== null && (
         <SeatSheet open={seat !== null} onClose={() => setSeat(null)} bot={bots[lastSeat - 1]} seat={table.seats[lastSeat]} seen={seen[bots[lastSeat - 1].id]} players={setup.players} units={units} />

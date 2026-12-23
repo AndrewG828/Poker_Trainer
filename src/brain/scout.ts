@@ -57,6 +57,11 @@ export function strangersAt({ config, events }: HandState, seats: readonly SeatP
  */
 const ROUGH = [0.015, 0.015, 0.02, 0.03];
 
+/** From the turn on nobody can say well how often several opponents fold. Then it is this many times as much. */
+const CROWD = 2;
+
+const roughness = ({ street, opponents, pot }: DecisionFacts): number => ROUGH[street] * (street > 1 && opponents > 1 ? CROWD : 1) * pot;
+
 const isRaise = ({ kind }: Action): boolean => kind === 'bet' || kind === 'raise';
 
 /**
@@ -86,7 +91,7 @@ export function readFacts(facts: DecisionFacts, raw: RawFacts, players: ReadFact
     const [first, second] = same ? [same] : near(raw.options, action);
     if (!first) return [];
     const option = { freq: all > 0 ? freq[i] / all : 0, response: response && first.response };
-    const noise = action.kind === 'fold' ? 0 : Math.max(first.noise, ROUGH[facts.street] * facts.pot);
+    const noise = action.kind === 'fold' ? 0 : Math.max(first.noise, roughness(facts));
     if (same || !second) return [{ ...option, ev: first.ev, noise }];
     const [a, b] = [apart(first.action, action), apart(second.action, action)];
     const isBetween = (first.action.to - action.to) * (second.action.to - action.to) < 0;

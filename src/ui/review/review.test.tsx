@@ -298,7 +298,7 @@ describe('ReviewCard', () => {
       click(line, 200);
       expect(onAll).not.toHaveBeenCalled();
       click(line);
-      expect(onAll.mock.calls).toEqual([[1]]);
+      expect(onAll.mock.calls).toEqual([[1, true]]);
       expect(find('.rv-card [role=status]').textContent).toContain('Against Otis: bet bigger. Gains about 1.9 bb.');
     });
 
