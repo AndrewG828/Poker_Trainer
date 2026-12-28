@@ -91,8 +91,8 @@ export interface FoldMaths {
  * worth far more or far less. There it is taken from the solver's result, which
  * is `folds * pot + (1 - folds) * called`. The same is done where raises move
  * the result away from the plain formula, so the bar always accounts for what
- * the verdict charges. Nobody can raise an all-in: null where its result does
- * not follow from the formula.
+ * the verdict charges. After an all-in no later street can explain a difference:
+ * null where its result does not follow from the formula.
  */
 export function foldMaths(facts: DecisionFacts, bet: OptionFacts): FoldMaths | null {
   if (!bet.response) return null;
