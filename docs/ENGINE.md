@@ -21,11 +21,13 @@ The engine works with *ranges*: for every player the likelihood of each of the 1
 
 The complete betting game before the flop is solved with CFR+ (counterfactual regret minimisation) over the 169 kinds of starting hands. When players go on to the flop, the pot is divided by exact all-in equity plus a *realisation* term: how much more or less than its equity a hand is worth with this position, initiative and stack. Those terms are not rules of thumb. They were measured with the postflop solver on sampled flops for every common kind of pot (`engine/src/bin/calibrate.rs`), and the two solves were repeated until the charts stopped moving. Most hands lie on a smooth curve through all of them, which evens out the luck of the sampled flops. Aces and kings do not: aces that only call a reraise win 0.3 pots more than the curve says. So these two are taken as measured, and larger pots, where an error costs more, were measured on more flops.
 
-The terms come from pots with two players. With three or more, position and initiative matter less, and small pairs gain because somebody pays when they hit. `engine/examples/multiway.rs` solves such pots and compares: 70% of a term is left with three players and 45% with four or more, and pairs below jacks get a bonus. All shares of a pot have to add up to one. When everybody holds strong hands, the terms promise too much. The hands that were promised it pay it back, and with three or more players above all those that clash with the hands of the others: pairs from nines to jacks, and kings, queens, jacks and tens without an ace. If all hands paid alike, the large bonus of a range of aces would make every other hand too expensive to raise with. Then only aces would be left in the range, and the solver would go round in circles instead of settling.
+The terms come from pots with two players. With three or more, position and initiative matter less, and small pairs gain because somebody pays when they hit. `engine/examples/multiway.rs` solves such pots and compares: 70% of a term is left with three players and 45% with four or more, and pairs below jacks get a bonus. All shares of a pot have to add up to one. When everybody holds strong hands, the terms promise too much. The hands that were promised it pay it back, the more of it the more their whole range was promised, and with three or more players above all those that clash with the hands of the others: pairs from nines to jacks, and kings, queens, jacks and tens without an ace. If all hands paid alike, the large bonus of a range of aces would make every other hand too expensive to raise with. Then only aces would be left in the range, and the solver would go round in circles instead of settling.
 
 The app ships twelve charts: stacks of 12, 20, 35, 60, 100 and 200 big blinds, each for heads-up and for a table of eight. A table with six players is one with eight at which the first two have folded, so the second set covers three to eight players. Between two depths the strategies are blended.
 
 Whatever the charts do not contain (limps, odd raise sizes, uneven stacks) is solved on the spot, starting from the ranges at that moment. The same goes for answers to plays that balanced play makes less than 1.5% of the time: a chart has no good answer to something that never happens in it. After such a play, hands that gave up next to nothing earlier in the hand count again, so nobody forgets that aces may have limped. A call that ends the betting needs no solve: its value is plain arithmetic with the chances of winning.
+
+A solve on the spot has only a few players and a small list of sizes. Left to itself it would play many more hands than a full table allows, and with an odd size hardly any. So where the chart fits, it says what the player to act does, and the solve works out how the others answer that. Players it has no room for answer as the chart says, or like the next player in the solve where the size is far from the one in the chart. A raise that the chart does not have is worth as much as the closest one it has, plus the difference the solve finds between the two, and never more than balanced play gets. `engine/examples/answers.rs` compares the answers the coach expects with what the bots do ([below](#how-good-is-it)).
 
 ## After the flop
 
@@ -36,7 +38,7 @@ Every street is solved when it begins, with the real stacks, the real pot and ev
 - **Real bet sizes.** If somebody bets an amount that is not in the tree, the tree gets that amount and the solve goes on. Nothing is rounded to the nearest known size.
 - **Surprises.** After an action that balanced play practically never takes, the ranges would be meaningless. The engine then works out which hands the action most plausibly came from.
 
-The work per decision is fixed, not the time, so a slow phone plays exactly as well as a fast one, only later. Typical numbers for the bots: 700 rounds on the flop, 900 on the turn, 1,200 on the river. The coach does more, 1,200 on the turn and 1,600 on the river, with more bet sizes. On the flop its rounds also follow raises on the turn and the river. Such a round takes longer, so there are 480 to 700 of them in most pots, and 1,000 where the tree is small.
+The work per decision is fixed, not the time, so a slow phone plays exactly as well as a fast one, only later. Typical numbers for the bots: 700 rounds on the flop, 900 on the turn, 1,200 on the river. A sudden all-in on the flop or the turn gets twice as many, because after the usual number some hands still call that lose more than a twentieth of the pot by it. The coach does more, 1,200 on the turn and 1,600 on the river, with more bet sizes. On the flop its rounds also follow raises on the turn and the river. Such a round takes longer, so there are 480 to 700 of them in most pots, and 1,000 where the tree is small.
 
 ## Three or more players
 
@@ -51,7 +53,7 @@ A habit is turned into a model of the player: balanced play in which one kind of
 1. **To read hands.** A raise of somebody who raises too much says less about their cards than a raise of anybody else, and a call of somebody who never lets go says next to nothing. So the ranges follow the habits, from the first action before the flop on.
 2. **To answer.** Before the flop the chart stays in charge, and a quick solve says how far to lean away from it. After the flop the street is solved a second time against an opponent who follows the habit 80% of the time and plays well otherwise.
 
-Two safety nets keep the bot from being trapped: it only uses actions that balanced play uses as well (at least 5% of the time), and the player can turn the whole thing down in the settings. Players with habits are taken not to notice that somebody has seen through them.
+Two safety nets keep the bot from being trapped: it only uses actions that balanced play uses as well (at least 5% of the time), and the player can turn the whole thing down in the settings. Players with habits are taken not to notice that somebody has seen through them, and the others go on as before.
 
 There is one solver for the whole table. Where an adaptive bot sits, the balanced bots therefore read the hands of the others with the same knowledge, but they do not change their own play because of it.
 
@@ -111,8 +113,8 @@ Everything here can be measured again with the [tools](#tools). The first group 
 
 | Stacks (bb) | 12 | 20 | 35 | 60 | 100 | 200 |
 |---|---|---|---|---|---|---|
-| Heads-up | 0.000 | 0.000 | 0.000 | 0.001 | 0.001 | 0.001 |
-| Eight players, all together | 0.001 | 0.003 | 0.002 | 0.004 | 0.006 | 0.013 |
+| Heads-up | 0.000 | 0.000 | 0.004 | 0.001 | 0.001 | 0.002 |
+| Eight players, all together | 0.002 | 0.005 | 0.002 | 0.009 | 0.009 | 0.016 |
 
 **Pots with three or four players before the flop.** `engine/examples/multiway.rs` compares what each hand is worth on the flop with what the preflop solver takes it to be worth, on flops and with ranges that were not used to find the terms. The usual error, as a share of the pot, luck of the few sampled flops included:
 
