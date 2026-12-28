@@ -7,8 +7,8 @@ import { average, betWord, chips, doing, isVisible } from './phrases';
 import { firstPoints } from './points';
 import { evenHeadline } from './readHeadline';
 import { asTheyPlay } from './reads';
-import type { Spot } from './spot';
-import type { ActionClass, Explanation, TermKey } from './types';
+import { readSpot, type Spot } from './spot';
+import type { ActionClass, Explanation, ReviewedDecision, TermKey } from './types';
 
 const KINDS: readonly ActionClass[] = ['fold', 'passive', 'aggressive'];
 
@@ -58,6 +58,14 @@ export const comparedWithUsual = (s: Spot): Comparison => ({
 });
 
 export const earnsMore = (c: Comparison): boolean => isVisible(c.s, realGain(c));
+
+type Judged = Pick<ReviewedDecision, 'facts' | 'verdict'>;
+
+const isRead = (holds: (c: Comparison) => boolean) => ({ facts, verdict }: Judged): boolean =>
+  verdict.read === true && holds(comparedWithUsual(readSpot(facts, verdict, 'standard')));
+
+export const isGoodRead = isRead(earnsMore);
+export const isDoubtfulRead = isRead(isBehind);
 
 /** The play as the coach sees it: right here, for this reason, and what balanced play does instead. */
 export function goodRead(s: Spot): Explanation {

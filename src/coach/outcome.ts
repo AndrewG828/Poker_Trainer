@@ -9,6 +9,7 @@ import { holding, score } from '@/poker/evaluator';
 import { HERO } from '@/poker/rules';
 import type { Card, HandState, Hole, Street } from '@/poker/types';
 import { chosenOption, mainVillain, optionClass, withSoundCalls } from './facts';
+import { isDoubtfulRead, isGoodRead } from './goodRead';
 import { looksWorse, lossShare } from './grade';
 import { isAggressive, steps, type Step } from './line';
 import { chanceText, isCloseToPrice, isPlausible, needed, playsLike } from './price';
@@ -98,7 +99,7 @@ function missed({ decisions, units }: Pick<Story, 'decisions' | 'units'>): { rea
   return top?.reads ? { who: top.reads.who, more: `about ${average(missedBy(top) * top.facts.bb, top.facts.bb, units)} more` } : null;
 }
 
-const isDoubtful = ({ facts, verdict }: ReviewedDecision): boolean => looksWorse(facts, verdict);
+const isDoubtful = (d: ReviewedDecision): boolean => looksWorse(d.facts, d.verdict) || isDoubtfulRead(d);
 
 const kindOf = (facts: DecisionFacts): string | undefined => chosenOption(facts)?.action.kind;
 
@@ -307,6 +308,7 @@ function describeLuck(s: Story): Outcome | null {
 const isUnusual = ({ verdict }: ReviewedDecision): boolean => verdict.edge;
 
 function describeFold(s: Story, decision: ReviewedDecision): Outcome {
+  if (isDoubtfulRead(decision)) return say('good', 'Clean', 'The fold was no clear mistake.');
   if (isDoubtful(decision)) {
     const { options, chosen, bb } = withSoundCalls(decision.facts);
     const best = options[decision.verdict.best];
@@ -324,7 +326,7 @@ function describeFold(s: Story, decision: ReviewedDecision): Outcome {
     ? `you had ${chanceText(facts)} against ${handsAgainst(decision)} and needed ${percent(need)}`
     : `you had ${percent(had)} on paper, but it plays like ${percent(likes)} and you needed ${percent(need)}`;
   const lost = wouldHaveLost(s);
-  const label = read ? 'Good read' : 'Good fold';
+  const label = isGoodRead(decision) ? 'Good read' : 'Good fold';
   if (lost === null) return say('good', label, `${capital(why)}.`);
   return say('good', label, `${lost ? 'It would have lost' : 'Right, even though it would have won'} this time: ${why}.`);
 }
@@ -338,7 +340,7 @@ function describeCall(s: Story): Outcome | null {
   if (had === need || isCloseToPrice(call) || call.equity < needed(call)) return null;
   const chance = `had ${had} against ${handsAgainst(decision)} and needed only ${need}`;
   return s.net > 0
-    ? say('good', decision.verdict.read ? 'Good read' : 'Good call', `You ${chance}.`)
+    ? say('good', isGoodRead(decision) ? 'Good read' : 'Good call', `You ${chance}.`)
     : say('neutral', 'Right call', `It lost this time, but you ${chance}.`);
 }
 

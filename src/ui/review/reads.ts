@@ -1,6 +1,6 @@
 /** What changes against the players who are really there, read off the facts for the screens. */
-import { realGain, type Comparison } from '@/coach/differences';
-import { comparedWithUsual, earnsMore } from '@/coach/goodRead';
+import { realGain } from '@/coach/differences';
+import { comparedWithUsual } from '@/coach/goodRead';
 import { isClearlyBetter } from '@/coach/grade';
 import { asTheyPlay } from '@/coach/reads';
 import { readSpot } from '@/coach/spot';
@@ -34,15 +34,9 @@ export function compareReal(plays: readonly RealPlay[]): readonly Side[] {
   ];
 }
 
-type Judged = Pick<ReviewedDecision, 'facts' | 'verdict'>;
-
-const compared = ({ facts, verdict }: Judged): Comparison => comparedWithUsual(readSpot(facts, verdict, 'standard'));
-
-export const isGoodRead = (decision: Judged): boolean => decision.verdict.read === true && earnsMore(compared(decision));
-
 /** What a good read has earned more than the usual play. 0 where it is only just as good. */
-function earned(decision: ReviewedDecision): Cents {
-  const c = compared(decision);
+function earned({ facts, verdict }: ReviewedDecision): Cents {
+  const c = comparedWithUsual(readSpot(facts, verdict, 'standard'));
   return isClearlyBetter(c.real, c.real.options[c.play], c.real.options[c.other]) ? realGain(c) : 0;
 }
 

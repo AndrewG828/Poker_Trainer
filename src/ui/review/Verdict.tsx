@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react';
+import { isGoodRead } from '@/coach/goodRead';
 import type { ReviewedDecision } from '@/coach/types';
 import { costOf } from '@/coach/words';
 import { formatAmountWithUnit } from '@/poker/format';
 import type { AmountUnits } from '@/poker/format';
 import { EyeIcon, GradeBadge } from '@/ui/kit';
-import { isGoodRead } from './reads';
 import { STREET_NAMES } from './words';
 
 interface HeadProps {

@@ -1,13 +1,13 @@
 /** Short factual phrases around the coach's texts. Everything here is read off the facts. */
 import type { DecisionFacts, RangeClass, SpotKind } from '@/brain/types';
 import { inFront, trust } from '@/coach/facts';
+import { isGoodRead } from '@/coach/goodRead';
 import { at, count, toTenths } from '@/coach/words';
 import type { ReadNote, ReviewedDecision } from '@/coach/types';
 import { columnStyle, formatAmount, formatAmountWithUnit } from '@/poker/format';
 import type { AmountUnits, NumberStyle } from '@/poker/format';
 import type { Cents, Street } from '@/poker/types';
 import { GRADE_WORDS } from '@/ui/kit';
-import { isGoodRead } from './reads';
 
 export const STREET_NAMES: Readonly<Record<Street, string>> = { 0: 'Preflop', 1: 'Flop', 2: 'Turn', 3: 'River' };
 

@@ -487,8 +487,8 @@ describe('a clean hand', () => {
 });
 
 describe('against a player with a style of their own', () => {
-  const nit = (had: number): Twist['really'] => ({ style: 'nit', had });
-  const maniac = (had: number): Twist['really'] => ({ style: 'maniac', had });
+  const nit = (had: number): NonNullable<Twist['really']> => ({ style: 'nit', had });
+  const maniac = (had: number): NonNullable<Twist['really']> => ({ style: 'maniac', had });
   /** Balanced play calls with this hand on the flop, and has to pay 4 bb into 14 bb. */
   const honestBet: Twist = { at: 1, equity: 0.45, really: nit(0.12) };
 
@@ -497,6 +497,19 @@ describe('against a player with a style of their own', () => {
     const call: Twist = { at: 3, better: 'fold', loss: 3.6, equity: 0.15, really: maniac(0.5) };
     check({ stacks: two, line: calledDown, ...winner, twists: [call] }, 'good', 'Good read', 'You had 50% against the hands Jules really has here and needed only 26%.');
     check({ stacks: two, line: calledDown, ...loser, twists: [call] }, 'neutral', 'Right call', 'It lost this time, but you had 50% against the hands Jules really has here and needed only 26%.');
+  });
+
+  it('calls nothing a good read that is worth no more than the usual play', () => {
+    const call: Twist = { at: 1, better: 'fold', loss: 3.6, equity: 0.15, really: { ...maniac(0.4), quiet: 0.286 } };
+    check({ stacks: two, line: '600 c | 800 c | x x | x x', ...winner, twists: [call] }, 'good', 'Good call', 'You had 40% against the hands Jules really has here and needed only 29%.');
+  });
+
+  it('calls no decision right that may still be worse against them', () => {
+    const call: Twist = { at: 3, better: 'fold', loss: 5, equity: 0.15, really: { ...maniac(0.24), noise: 120 } };
+    check({ stacks: two, line: calledDown, ...winner, twists: [call] }, 'good', 'Clean', 'No decision was a clear mistake, and your hand was the best one.');
+    check({ stacks: two, line: calledDown, ...loser, twists: [call] }, 'neutral', 'Second best', /, and no decision was a clear mistake\.$/);
+    const fold: Twist = { at: 1, better: 'quiet', loss: 3.6, equity: 0.45, really: { ...nit(0.31), noise: 60 } };
+    check({ stacks: two, line: '600 c | 800 f', twists: [fold] }, 'good', 'Clean', 'The fold was no clear mistake.');
   });
 
   it('says what else was in a hand without errors', () => {
