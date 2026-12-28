@@ -230,10 +230,10 @@ A player who always follows the second opinion wins this much, in big blinds per
 
 | Against | Deals | Balanced play | Second opinion | Difference |
 |---|---|---|---|---|
-| Calling station | 1,000 | −3 | +50 | 53 ± 16 |
-| Tight | 1,000 | −2 | +71 | 73 ± 14 |
-| Maniac | 1,000 | +8 | +64 | 55 ± 24 |
-| Table of six: two calling stations, a maniac, a tight and a loose-aggressive player | 300 | +14 | +103 | 89 ± 24 |
+| Calling station | 1,000 | +8 | +83 | 76 ± 15 |
+| Tight | 1,000 | −1 | +78 | 79 ± 13 |
+| Maniac | 1,000 | −5 | +138 | 143 ± 25 |
+| Table of six: two calling stations, a maniac, a tight and a loose-aggressive player | 300 | 0 | +72 | 72 ± 20 |
 
 **The styles** as they come out, each alone at a table with five balanced players, 100 big blinds deep, in 400 deals that everybody played from every seat:
 
