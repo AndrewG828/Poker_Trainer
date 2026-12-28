@@ -491,6 +491,16 @@ const ERRORS: readonly ReadCase[] = [
     note: ['About as good as folding', 'Against Gus, raising to 15 bb is about as good as folding. Against balanced play raising to 15 bb costs about 0.6 bb, so keep it for players like Gus.'],
   },
   {
+    situation: 'Before the flop, a re-raise that loses less against a nit, but may still be worse than folding',
+    facts: against(
+      'nit',
+      facing({ street: 0, spot: 'vs-open', position: 'BTN', hole: hole('7d6c'), pot: 700, toCall: 400, front: 100, had: 0.32, likes: 0.24, did: 'bet', inPosition: true, bet: { to: 1500, fold: 0.39, called: 0.33, ev: -60 } }),
+      { had: 0.27, quiet: 0.2, noise: 14, answers: [{ fold: 0.4, called: 0.33, ev: -28 }] },
+    ),
+    praise: ['No clear mistake here', 'Balanced play folds here, but raising to 15 bb loses about 0.3 bb against Gus, not 0.6 bb.'],
+    note: ['No clear mistake here', 'Against Gus, folding looks better by about 0.3 bb, but the numbers are too rough to be sure. Against balanced play raising to 15 bb costs about 0.6 bb.'],
+  },
+  {
     situation: 'River, a small bet with a strong hand that a nit still pays',
     facts: against(
       'nit',

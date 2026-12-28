@@ -1,6 +1,6 @@
 /** The headline of the advice against these very players: the play in a few words, with the reason where the numbers give one. */
 import type { OptionFacts } from '@/brain/types';
-import { bet, isLimp, type Comparison, type Difference } from './differences';
+import { bet, isBehind, isLimp, type Comparison, type Difference } from './differences';
 import { optionClass } from './facts';
 import { EAGER } from './people';
 import { betWord, playing } from './phrases';
@@ -43,7 +43,9 @@ export function headlineOf({ s, real, players, play, other }: Comparison, why: D
   }
 }
 
-export const evenHeadline = ({ s, real, play, other }: Comparison): string => {
+export const evenHeadline = (c: Comparison): string => {
+  if (isBehind(c)) return 'No clear mistake here';
+  const { s, real, play, other } = c;
   const [mine, than] = [real.options[play], real.options[other]].map(optionClass);
   return mine === than ? 'This size works here too' : `About as good as ${playing(s, than)}`;
 };

@@ -1,6 +1,6 @@
 /** The words for a decision that balanced play calls an error and the players at the table make right. */
 import type { OptionFacts } from '@/brain/types';
-import { betAt, difference, realGain, type Comparison, type Difference } from './differences';
+import { betAt, difference, isBehind, realGain, type Comparison, type Difference } from './differences';
 import { highestEv, isInRange, ofClass, optionClass, played } from './facts';
 import { named, playersOf } from './people';
 import { average, betWord, chips, doing, isVisible } from './phrases';
@@ -66,7 +66,8 @@ export function goodRead(s: Spot): Explanation {
   const why = difference(c);
   // Where the size of the usual bet is named already, "that" is enough.
   const reason = optionClass(usual) === s.did ? why?.text.replace(betAt(c, c.other), 'that') : why?.text;
-  const plain = `against ${named(c.players)} ${doing(s, s.me)} is ${earnsMore(c) ? `worth about ${average(s, realGain(c))} more` : 'about as good'}`;
+  const result = earnsMore(c) ? `worth about ${average(s, realGain(c))} more` : isBehind(c) ? 'no clear mistake' : 'about as good';
+  const plain = `against ${named(c.players)} ${doing(s, s.me)} is ${result}`;
   return {
     id: 'GOOD_READ',
     headline: earnsMore(c) ? `Good read: ${name(s, usual)}` : evenHeadline(c),

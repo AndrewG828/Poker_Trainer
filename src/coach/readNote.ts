@@ -183,6 +183,10 @@ function excused(c: Comparison): Words {
   const [mine, than] = [play, other].map((i) => doing(s, real.options[i]));
   const isBetter = isClear(c);
   const gain = realGain(c);
+  if (isBehind(c)) {
+    const doubt = `${than} looks better by about ${average(s, -gain)}, but the numbers are too rough to be sure`;
+    return { headline: evenHeadline(c), body: sentences(`against ${who}, ${doubt}`, `against balanced play ${mine} costs about ${average(s, s.behindBest)}`) };
+  }
   const result = isBetter ? `${mine} beats ${than} by about ${average(s, gain)}` : `${mine} is ${gain > 0 ? 'at least' : 'about'} as good as ${than}`;
   const cost = `against balanced play ${isBetter ? 'it' : mine} costs about ${average(s, s.behindBest)}, so keep it for players like ${players.length > 2 ? 'these' : who}`;
   return { headline: earnsMore(c) ? headlineOf(c, difference(c)) : evenHeadline(c), body: sentences(`against ${who}, ${result}`, cost) };

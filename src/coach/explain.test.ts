@@ -286,7 +286,7 @@ describe('next to players with a style of their own', () => {
         const { id, headline, body, terms } = explained(facts, level);
         expect(id === 'GOOD_READ').toBe(praise !== undefined);
         if (!praise) continue;
-        expect(headline).toMatch(praise[0].startsWith('Good read') ? /^Good read: / : /^About as good as /);
+        expect(headline).toMatch(praise[0].startsWith('Good read') ? /^Good read: / : /^(About as good as |No clear mistake here$)/);
         expect(body).toMatch(/^Balanced play \w+/);
         expect(terms).toEqual(expect.arrayContaining(['exploit', 'gto']));
         expect(terms.filter((term) => !GLOSSARY[term])).toEqual([]);
