@@ -167,7 +167,6 @@ describe('Analyst', () => {
     const alone = await review(played);
     expect(work[7]).toBeGreaterThanOrEqual(2);
     expect(work[7]).toBeLessThan(2.1);
-    // A check with nothing to call, on the flop and on the turn.
     expect([work[4], work[9]].every((share) => share >= 1 && share < 1.2)).toBe(true);
 
     coach = new Analyst(engine, () => performance.now());

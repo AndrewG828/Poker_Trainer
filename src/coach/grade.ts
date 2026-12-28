@@ -85,7 +85,6 @@ export function isClearlyBetter(facts: DecisionFacts, a: OptionFacts, b: OptionF
   return gain >= LEAST_GAIN && gain > gapTolerance(facts, a, b) && isBeyondNoise(a, b);
 }
 
-/** The option that is worth clearly more than `me` by the same numbers, even if balanced play never takes it. */
 export function clearlyAhead(facts: DecisionFacts, me: OptionFacts): OptionFacts | null {
   const top = highestEv(facts.options);
   return top && (top.ev - me.ev) / facts.bb > gapTolerance(facts, top, me) ? top : null;

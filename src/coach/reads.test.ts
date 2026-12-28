@@ -79,7 +79,6 @@ describe('numbers that no habit explains', () => {
   });
 
   it('are raises before the flop that suddenly win many times the pot', () => {
-    // Ace-jack suited behind a raise and a call at 100 bb. Someone who calls too much does not make a raise worth 43 bb.
     const squeeze = (ev: number): boolean =>
       isBelieved(
         'station',
@@ -88,10 +87,8 @@ describe('numbers that no habit explains', () => {
       );
     expect(squeeze(4290)).toBe(false);
     expect(squeeze(900)).toBe(true);
-    // In a large pot as many big blinds are nothing special.
     const fourBet = facing({ street: 0, spot: 'vs-3bet', pot: 2000, toCall: 1000, had: 0.6, did: 'quiet', bet: { to: 3000, fold: 0.5, called: 0.6, ev: 1700 } });
     expect(isBelieved('station', fourBet, { answers: [{ fold: 0.05, called: 0.7, ev: 2900 }] })).toBe(true);
-    // After the flop everything hangs on what they call with.
     expect(isBelieved('station', betting(0.4, 0.5), { answers: [{ fold: 0.4, called: 0.6, ev: 1900 }] })).toBe(true);
   });
 

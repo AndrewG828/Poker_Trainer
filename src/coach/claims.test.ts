@@ -635,7 +635,6 @@ describe('a win chance that nobody can know exactly', () => {
 
 describe('a fold that was too tight', () => {
   it('says what the call is worth, not what the hand could win of this pot', () => {
-    // The nut flush on the turn. The call wins far more than the 16 bb in the middle.
     const nuts = facing({ street: 2, pot: 1650, toCall: 700, had: 0.98, likes: 0.98, did: 'fold', rank: 0.6 });
     const facts = change(nuts, { options: nuts.options.map((o) => (o.action.kind === 'call' ? { ...o, ev: 2630 } : o)) });
     expect(idOf(facts)).toBe('OVERFOLD');

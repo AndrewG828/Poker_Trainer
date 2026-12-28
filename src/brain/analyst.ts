@@ -275,7 +275,6 @@ export class Analyst extends Follower<Case> {
   }
 }
 
-/** Share of the usual work for the decision of the player to act. */
 function workFor(state: HandState): number {
   const isCrowd = state.players.filter(({ folded }) => !folded).length > 2;
   const isEarly = state.street === 1 || state.street === 2;
