@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { DecisionFacts } from '@/brain/types';
 import { GLOSSARY } from '@/coach/glossary';
-import { needed, shownLikes } from '@/coach/price';
+import { chanceText, needed, shownLikes } from '@/coach/price';
 import type { TermKey } from '@/coach/types';
 import { formatAmountWithUnit, formatPercent } from '@/poker/format';
 import type { AmountUnits } from '@/poker/format';
@@ -21,14 +21,14 @@ interface Figure {
 const ratio = (value: number): string => (value < 9.95 ? value.toFixed(1) : String(Math.round(value)));
 
 function figuresOf(facts: DecisionFacts, units: AmountUnits): readonly Figure[] {
-  const { pot, toCall, equity, effective, spr, street, opponents, inPosition } = facts;
+  const { pot, toCall, effective, spr, street, opponents, inPosition } = facts;
   const isKnown = isChanceKnown(facts);
   const likes = shownLikes(facts);
   const figures: (Figure | false)[] = [
     { name: 'Pot', value: formatAmountWithUnit(pot, units) },
     toCall > 0 && { name: 'To call', value: formatAmountWithUnit(toCall, units) },
     toCall > 0 && { name: 'Needed', value: formatPercent(needed(facts)), term: 'pot-odds' },
-    isKnown && { name: 'You had', value: formatPercent(equity), term: 'equity' },
+    isKnown && { name: 'You had', value: chanceText(facts), term: 'equity' },
     likes !== null && isKnown && { name: 'Plays like', value: formatPercent(likes), term: 'realised-equity' },
     { name: 'Stack left', value: formatAmountWithUnit(effective, units) },
     street > 0 && { name: 'Stack to pot', value: ratio(spr), term: 'spr', note: 'It is measured at the start of the street, before any bets.' },

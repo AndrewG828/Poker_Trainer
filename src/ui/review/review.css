@@ -9,6 +9,7 @@
 .rv-headline { font: var(--type-title-3); letter-spacing: var(--track-title); text-wrap: balance; }
 .rv-line { display: block; font: var(--type-headline); letter-spacing: var(--track-text); }
 .rv-cost { font: var(--type-headline); font-family: var(--font-num); white-space: nowrap; }
+.rv-pill .rv-cost { margin-inline-start: 6px; font: inherit; font-variant-numeric: tabular-nums; }
 .rv-text { font: var(--type-sub); text-wrap: pretty; }
 
 /* ---- chances ---- */

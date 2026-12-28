@@ -403,6 +403,14 @@ describe('ReviewBody', () => {
     expect(find('.rv-table [data-mine]').textContent).toMatch(/^CheckYou/);
   });
 
+  it('gives a chance that nobody knows exactly as a span among the numbers as well', () => {
+    const facts = fixture('hero-call');
+    show(body(single(facts), 0));
+    const had = all('.rv-figures > div').find((el) => el.textContent.startsWith('You had'))!;
+    expect(had.textContent).toBe(`You had${chanceText(facts)}`);
+    expect(chanceText(facts)).toMatch(/^\d+ to \d+%$/);
+  });
+
   it('writes dollars with cents in the whole column or nowhere in it', () => {
     changeSettings({ units: 'money' });
     show(body(handOf(missed(0)), 0));

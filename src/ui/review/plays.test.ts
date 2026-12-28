@@ -98,6 +98,21 @@ describe('compare', () => {
     expect(line(river(1, { options }), 1)).toEqual(['You: Bet 6', 'As good: Check']);
   });
 
+  /** An ace-high hand on a paired board that faces a large bet. The solver knows the call to about 1 bb. */
+  const priced = (freq: number, ev: number) => decision({ street: 1, pot: 3500, toCall: 1500, options: [option('fold', { freq: 1 - freq }), option('call', { to: 1500, ev, freq, noise: 100 })] });
+
+  it('calls nothing as good that loses and that balanced play hardly ever does', () => {
+    expect(line({ ...priced(0.02, -90), chosen: -1 }, 0)).toEqual(['Best: Fold', 'Next: Call 15']);
+    expect(line({ ...priced(0.02, -90), chosen: 1 }, 0)).toEqual(['You: Call 15', 'Best: Fold']);
+    expect(plays(priced(0.02, -90), 0)[0].behind).toBe(90);
+  });
+
+  it('calls as good what is part of the mix, or too close to matter', () => {
+    expect(line({ ...priced(0.14, -90), chosen: -1 }, 0)).toEqual(['Best: Fold', 'As good: Call 15']);
+    expect(line({ ...priced(0.02, -20), chosen: -1 }, 0)).toEqual(['Best: Fold', 'As good: Call 15']);
+    expect(line({ ...priced(0.02, 60), chosen: -1 }, 0)).toEqual(['Best: Fold', 'As good: Call 15']);
+  });
+
   it('is content with a single play or none', () => {
     expect(line(river(0, { options: [option('check', { freq: 1 })] }), 0)).toEqual(['You: Check']);
     expect(line(river(0, { options: [] }), -1)).toEqual([]);

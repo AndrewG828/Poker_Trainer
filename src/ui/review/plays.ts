@@ -1,7 +1,7 @@
 /** The options of a decision as the review shows them: name, colour, how often, what they are worth. */
 import type { DecisionFacts, OptionFacts } from '@/brain/types';
 import { addedBy, inFront, optionClass, withSoundCalls } from '@/coach/facts';
-import { balancedTolerance } from '@/coach/grade';
+import { balancedTolerance, IN_MIX } from '@/coach/grade';
 import type { Verdict } from '@/coach/types';
 import { formatAmount } from '@/poker/format';
 import type { AmountUnits } from '@/poker/format';
@@ -24,7 +24,7 @@ export interface Play {
   /** The same over the whole range. */
   readonly rangeShare: number;
   readonly ev: Cents;
-  /** How much less it is worth than the best play. 'same' when the solver cannot tell the two apart. */
+  /** How much less it is worth than the best play. 'same' when the two are as good as each other. */
   readonly behind: Cents | 'same';
   /** Chance that everybody folds. Null where that is no question. */
   readonly folds: number | null;
@@ -75,6 +75,9 @@ function colorsOf(facts: DecisionFacts): readonly string[] {
   });
 }
 
+/** Big blinds. Further behind, only what balanced play does now and then is as good as the best play. */
+const CLOSE = 0.2;
+
 interface Judged {
   readonly facts: DecisionFacts;
   readonly verdict: Pick<Verdict, 'best'>;
@@ -90,7 +93,8 @@ export function playsOf({ facts: raw, verdict }: Judged, units: AmountUnits): re
   const behindBest = (o: OptionFacts): Cents | 'same' => {
     if (!best || o === best) return 'same';
     const gap = best.ev - o.ev;
-    return Math.abs(gap) <= balancedTolerance(facts, o, best) * facts.bb ? 'same' : gap;
+    const isLevel = Math.abs(gap) <= balancedTolerance(facts, o, best) * facts.bb;
+    return isLevel && (o.freq >= IN_MIX || gap <= CLOSE * facts.bb) ? 'same' : gap;
   };
   const uniqueLabel = (o: OptionFacts): string => {
     let label = labelOf(facts, o, units);
