@@ -11,11 +11,16 @@ import { isChanceKnown } from './Chances';
 interface Figure {
   readonly name: string;
   readonly value: ReactNode;
-  /** Explains the name. */
-  readonly term?: TermKey;
-  /** What is special about the value here, as another sentence of the explanation. */
-  readonly note?: string;
+  readonly meaning?: Meaning;
 }
+
+type Meaning = (typeof GLOSSARY)[TermKey];
+
+const STACK_IN_PLAY: Meaning = {
+  title: 'Stack in play',
+  text: 'The most you can still put at risk: your own stack or, if that is smaller, the deepest one against you.',
+};
+const STACK_TO_POT: Meaning = { ...GLOSSARY.spr, text: `${GLOSSARY.spr.text} It is measured at the start of the street, before any bets.` };
 
 /** "5.6", and whole numbers from ten on. */
 const ratio = (value: number): string => (value < 9.95 ? value.toFixed(1) : String(Math.round(value)));
@@ -27,13 +32,13 @@ function figuresOf(facts: DecisionFacts, units: AmountUnits): readonly Figure[] 
   const figures: (Figure | false)[] = [
     { name: 'Pot', value: formatAmountWithUnit(pot, units) },
     toCall > 0 && { name: 'To call', value: formatAmountWithUnit(toCall, units) },
-    toCall > 0 && { name: 'Needed', value: formatPercent(needed(facts)), term: 'pot-odds' },
-    isKnown && { name: 'You had', value: chanceText(facts), term: 'equity' },
-    likes !== null && isKnown && { name: 'Plays like', value: formatPercent(likes), term: 'realised-equity' },
-    { name: 'Stack left', value: formatAmountWithUnit(effective, units) },
-    street > 0 && { name: 'Stack to pot', value: ratio(spr), term: 'spr', note: 'It is measured at the start of the street, before any bets.' },
+    toCall > 0 && { name: 'Needed', value: formatPercent(needed(facts)), meaning: GLOSSARY['pot-odds'] },
+    isKnown && { name: 'You had', value: chanceText(facts), meaning: GLOSSARY.equity },
+    likes !== null && isKnown && { name: 'Plays like', value: formatPercent(likes), meaning: GLOSSARY['realised-equity'] },
+    { name: STACK_IN_PLAY.title, value: formatAmountWithUnit(effective, units), meaning: STACK_IN_PLAY },
+    street > 0 && { name: 'Stack to pot', value: ratio(spr), meaning: STACK_TO_POT },
     { name: 'Players', value: opponents + 1 },
-    street > 0 && { name: 'You act', value: inPosition ? 'last' : 'first', term: 'position' },
+    street > 0 && { name: 'You act', value: inPosition ? 'last' : 'first', meaning: GLOSSARY.position },
   ];
   return figures.filter((f) => f !== false);
 }
@@ -42,17 +47,9 @@ function figuresOf(facts: DecisionFacts, units: AmountUnits): readonly Figure[] 
 export function Figures({ facts, units }: { readonly facts: DecisionFacts; readonly units: AmountUnits }) {
   return (
     <dl className="rv-figures">
-      {figuresOf(facts, units).map(({ name, value, term, note = '' }) => (
+      {figuresOf(facts, units).map(({ name, value, meaning }) => (
         <div key={name}>
-          <dt>
-            {term ? (
-              <Term title={GLOSSARY[term].title} text={`${GLOSSARY[term].text} ${note}`.trim()}>
-                {name}
-              </Term>
-            ) : (
-              name
-            )}
-          </dt>
+          <dt>{meaning ? <Term {...meaning}>{name}</Term> : name}</dt>
           <dd className="num">{value}</dd>
         </div>
       ))}

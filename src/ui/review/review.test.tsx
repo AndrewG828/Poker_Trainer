@@ -404,6 +404,16 @@ describe('ReviewBody', () => {
     expect(find('.rv-table [data-mine]').textContent).toMatch(/^CheckYou/);
   });
 
+  it('says that the stack among the numbers is the smaller one, not what the player has in front', () => {
+    const facts = decision({ stack: 5200, effective: 4400, options: [option('check', { freq: 1 }), option('bet', { to: 400 })] });
+    show(body(single(facts), 0));
+    const stack = all('.rv-figures > div').find((el) => el.textContent.includes('44 bb'))!;
+    expect(stack.querySelector('dt')!.textContent).toBe('Stack in play');
+    const panel = document.getElementById(stack.querySelector('button')!.getAttribute('popovertarget')!)!;
+    act(() => panel.dispatchEvent(Object.assign(new Event('beforetoggle'), { newState: 'open' })));
+    expect(panel.textContent).toContain('your own stack or, if that is smaller, the deepest one against you');
+  });
+
   it('has the same percents of a mix in the bar, in the table and in the text', () => {
     const options = [option('check', { ev: 500, freq: 0.8645 }), option('bet', { to: 400, ev: 499, freq: 0.0815 }), option('bet', { to: 900, ev: 498, freq: 0.054 })];
     show(body(single(decision({ street: 3, pot: 1200, chosen: 1, options })), 0));
