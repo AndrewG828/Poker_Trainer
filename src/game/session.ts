@@ -56,6 +56,7 @@ const CLOSED: Omit<SessionState, 'pace'> = {
   review: null,
   reviewing: null,
   practice: null,
+  isOutOfChips: false,
   skipping: false,
   hands: 0,
   net: 0,
@@ -103,7 +104,8 @@ export function createSession({ brain, clock = systemClock, rng = secureRng() }:
     const live = played?.live;
     const phase = phaseOf(table);
     // Any earlier, a review would tell how the hand ends.
-    const coaching = phase === 'over' || phase === 'broke' ? played?.coaching : undefined;
+    const isOver = phase === 'over' || phase === 'broke';
+    const coaching = isOver ? played?.coaching : undefined;
     return {
       phase,
       loading,
@@ -121,6 +123,7 @@ export function createSession({ brain, clock = systemClock, rng = secureRng() }:
       review: coaching?.review ?? null,
       reviewing: coaching?.reviewing ?? null,
       practice: played?.practice ?? null,
+      isOutOfChips: isOver && isBroke(table),
       skipping: live?.isSkipping ?? false,
       hands: known.hands,
       net: known.net,

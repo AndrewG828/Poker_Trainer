@@ -52,7 +52,7 @@ interface OpenTableProps {
 
 /** The felt, and around it everything the player can do. */
 export function OpenTable({ state, setup }: OpenTableProps) {
-  const { phase, bots, hand, view, pace, runout, hint, live, review, reviewing, practice, seen } = state;
+  const { phase, bots, hand, view, pace, runout, hint, live, review, reviewing, practice, isOutOfChips, seen } = state;
   const { unit, autoReview, autoNext, livePill, felt } = useStore(settings, wishes, shallowEqual);
   const units = useMemo(() => ({ units: unit, bb: setup.bb }), [unit, setup.bb]);
   const table = useMemo(() => view ?? emptyTable(setup, bots), [view, setup, bots]);
@@ -171,7 +171,7 @@ export function OpenTable({ state, setup }: OpenTableProps) {
           bb={setup.bb}
           onAll={reading.setSheet}
           onRetry={retry}
-          onNext={phase === 'broke' ? undefined : () => session.next()}
+          onNext={isOutOfChips ? undefined : () => session.next()}
           onClose={() => reading.setCard(false)}
         />
       )}

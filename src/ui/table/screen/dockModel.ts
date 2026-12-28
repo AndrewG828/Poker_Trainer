@@ -108,11 +108,11 @@ function marksOf({ events }: HandState, { live, review, practice }: Pick<Session
 }
 
 export function dockFor(session: SessionState): DockModel {
-  const { phase, loading, hand, view, legal, queued, runout, setup } = session;
+  const { phase, loading, hand, view, legal, queued, runout, setup, isOutOfChips } = session;
   if (phase === 'loading' || !hand || !view) return { kind: 'loading', progress: loading?.progress ?? 0 };
   if (phase === 'your-turn' && legal) return act(hand, legal);
   if (phase === 'over' || phase === 'broke') {
-    const rebuy = phase === 'broke' && setup ? buyInOf(setup) : null;
+    const rebuy = isOutOfChips && setup ? buyInOf(setup) : null;
     return { kind: 'over', marks: marksOf(hand, session), isReviewing: session.review === null, rebuy };
   }
   // The hand is ahead of the picture: once nobody has to act in it, there is nothing left to prepare.

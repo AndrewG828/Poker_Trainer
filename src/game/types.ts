@@ -63,6 +63,8 @@ export interface SessionState {
   readonly reviewing: { readonly done: number; readonly total: number } | null;
   /** Playing on from an earlier decision of a finished hand: no money, no statistics. */
   readonly practice: { readonly decision: number } | null;
+  /** The hand is over, and without new chips there is no next one. After practice only this tells, not the phase. */
+  readonly isOutOfChips: boolean;
   /** The hero folded and the rest is played fast. */
   readonly skipping: boolean;
   /** Totals since the table was opened. */

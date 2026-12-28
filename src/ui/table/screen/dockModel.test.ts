@@ -142,6 +142,7 @@ describe('after the hand', () => {
   it('offers a full buy-in only to a player without chips', () => {
     expect(over({}).rebuy).toBeNull();
     expect(over({ phase: 'broke' }).rebuy).toBe(20_000);
+    expect(over({ practice: { decision: 2 }, isOutOfChips: true }).rebuy).toBe(20_000);
   });
 });
 

@@ -38,8 +38,8 @@ function Page({ state, isCovered }: { readonly state: SessionState; readonly isC
         onSkip={nothing}
         onReview={nothing}
         onDecision={nothing}
-        onNext={nothing}
-        onEndPractice={nothing}
+        onNext={() => played.push('next')}
+        onEndPractice={() => played.push('back')}
         onRebuy={nothing}
         onLeave={nothing}
       />
@@ -175,5 +175,23 @@ describe('the focus of the keyboard', () => {
     await show(FACING);
     await show(FREE);
     expect(document.activeElement).toBe(document.body);
+  });
+});
+
+describe('after practice', () => {
+  const choices = () => [...document.querySelectorAll('.dock-panel:not([data-leaving]) [aria-label="What next"] button .k-btn-label')].map(({ textContent }) => textContent);
+
+  it('leads to the next hand, or back to the hand that is over', async () => {
+    await show({ ...OVER, practice: { decision: 0 } });
+    expect(choices()).toEqual(['Back to the hand', 'Next hand']);
+    await key(' ');
+    expect(played).toEqual(['next']);
+  });
+
+  it('promises no next hand to a player without chips', async () => {
+    await show({ ...OVER, practice: { decision: 0 }, isOutOfChips: true });
+    expect(choices()).toEqual(['Back to the hand']);
+    await key(' ');
+    expect(played).toEqual(['back']);
   });
 });

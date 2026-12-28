@@ -537,9 +537,10 @@ describe('practice', () => {
     await allIn(page);
     page.session.retry(0);
     expect(page.session.rebuy()).toBe(false);
+    expect(page.state.isOutOfChips).toBe(false);
     page.say('f');
     await page.rest();
-    expect(page.state.phase).toBe('over');
+    expect(page.state).toMatchObject({ phase: 'over', isOutOfChips: true });
     page.session.next();
     expect(page.state).toMatchObject({ phase: 'broke', practice: null, hand: { config: { number: 1 } } });
   });

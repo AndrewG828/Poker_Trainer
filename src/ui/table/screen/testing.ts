@@ -26,6 +26,7 @@ export function sessionWith(hand: HandState, more: Partial<SessionState> = {}): 
     review: null,
     reviewing: null,
     practice: null,
+    isOutOfChips: more.phase === 'broke',
     skipping: false,
     hands: 0,
     net: 0,

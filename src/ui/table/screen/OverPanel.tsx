@@ -30,11 +30,13 @@ export interface OverPanelProps {
 /** After a hand: what the coach thinks of each decision, and the way on. */
 export function OverPanel({ dock, units, isPractice, isWaiting, autoNext, onReview, onDecision, onNext, onEndPractice, onRebuy, onLeave }: OverPanelProps) {
   const { marks, isReviewing, rebuy } = dock;
+  const hasNext = rebuy === null;
+  const goOn = hasNext ? onNext : isPractice ? onEndPractice : null;
   const guard = useGuard();
   const canReview = isReviewing || marks.some(({ decision }) => decision);
   useCommands((command, pressedAt) => {
     if (command.do === 'review' && canReview && guard.lets(pressedAt)) onReview();
-    else if (command.do === 'next' && rebuy === null && guard.lets(pressedAt, NEXT_HAND_MS)) onNext();
+    else if (command.do === 'next' && goOn && guard.lets(pressedAt, NEXT_HAND_MS)) goOn();
     else return false;
     return true;
   });
@@ -42,12 +44,12 @@ export function OverPanel({ dock, units, isPractice, isWaiting, autoNext, onRevi
     <>
       <Marks marks={marks} units={units} isReviewing={isReviewing} guard={guard} onDecision={onDecision} />
       <MainRow label="What next">
-        {rebuy !== null ? (
+        {rebuy !== null && !isPractice ? (
           <BuyIn price={rebuy} bb={units.bb} guard={guard} onRebuy={onRebuy} onLeave={onLeave} />
         ) : (
           <>
             {isPractice ? (
-              <DockButton size="lg" className="dock-half" guard={guard} onPress={onEndPractice}>
+              <DockButton size="lg" variant={hasNext ? undefined : 'primary'} className={hasNext ? 'dock-half' : 'dock-wide'} shortcut={hasNext ? undefined : 'Space'} guard={guard} onPress={onEndPractice}>
                 Back to the hand
               </DockButton>
             ) : (
@@ -55,9 +57,11 @@ export function OverPanel({ dock, units, isPractice, isWaiting, autoNext, onRevi
                 Review
               </DockButton>
             )}
-            <DockButton size="lg" variant="primary" className={isPractice ? 'dock-half' : 'dock-rest'} shortcut="Space" guard={guard} wait={NEXT_HAND_MS} timer={autoNext} onPress={onNext}>
-              Next hand
-            </DockButton>
+            {hasNext && (
+              <DockButton size="lg" variant="primary" className={isPractice ? 'dock-half' : 'dock-rest'} shortcut="Space" guard={guard} wait={NEXT_HAND_MS} timer={autoNext} onPress={onNext}>
+                Next hand
+              </DockButton>
+            )}
           </>
         )}
       </MainRow>
