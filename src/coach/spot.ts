@@ -71,6 +71,8 @@ export interface Spot {
 
   /** The bet or raise the text is about: the hero's, else the one that was the alternative. */
   readonly bet: OptionFacts | null;
+  readonly answer: OptionFacts['response'];
+  /** Null also where the value of the bet does not follow from the folds. */
   readonly folds: FoldMaths | null;
   /** What the hand wins without betting, as a share of the pot. */
   readonly quietShare: number;
@@ -143,6 +145,7 @@ export function readSpot(raw: DecisionFacts, verdict: Verdict, level: Level, uni
     span: chanceSpan(facts),
     likes: playsLike(facts) ?? had,
     bet,
+    answer: bet?.response ?? null,
     folds: bet && foldMaths(facts, bet),
     quietShare: facts.pot > 0 ? quietEv(facts) / facts.pot : 0,
     ahead: facts.villains.reduce((chance, v) => chance * v.beaten, 1),

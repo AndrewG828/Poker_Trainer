@@ -41,7 +41,7 @@ import { capital, count, counted, percent } from '../words';
 import type { Template } from './template';
 
 /** Betting was an option and its consequences are known. */
-const canBet = (s: Spot): boolean => !s.facing && !isPreflop(s) && s.bet !== null && s.folds !== null;
+const canBet = (s: Spot): boolean => !s.facing && !isPreflop(s) && s.answer !== null;
 
 const isFlopRaiser = (s: Spot): boolean => s.facts.street === 1 && s.facts.initiative;
 
@@ -73,7 +73,7 @@ const resultWhenCalled = (s: Spot): string =>
 const theBluff = (s: Spot): string => (isBluff(s) ? 'Good bluff' : 'Good bet');
 
 /** In cents: what the hands that fold to the bet would still have won of the pot. */
-const takenAway = (s: Spot): number => (s.folds?.folds ?? 0) * equityOfFolders(s) * s.facts.pot;
+const takenAway = (s: Spot): number => (s.answer?.fold ?? 0) * equityOfFolders(s) * s.facts.pot;
 
 export const BETTING: readonly Template[] = [
   {
@@ -399,7 +399,7 @@ export const BETTING: readonly Template[] = [
     when: (s) =>
       canBet(s) &&
       s.had >= 0.85 &&
-      (s.folds?.folds ?? 0) >= 0.35 &&
+      (s.answer?.fold ?? 0) >= 0.35 &&
       (s.facts.next?.danger ?? 0) <= 0.1 &&
       (isRiver(s) ? !s.facts.inPosition : true),
     headline: (s) => (isRiver(s) ? 'Far ahead: let them bet' : 'Far ahead: let them catch up'),

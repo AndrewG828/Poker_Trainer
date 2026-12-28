@@ -116,6 +116,16 @@ describe('folds', () => {
     for (const body of bodies(raise(0.5, 0.4))) expect(body).toMatch(/52% (?:is enough|of the time) to beat calling/);
   });
 
+  it('say nothing about an all-in whose value does not follow from them, but the win chance when called still does', () => {
+    for (const [id, by] of [['TOO_BIG_MERGED', -0.6], ['RAISE_FOLDS_WORSE', -0.6], ['OPEN_LOOSE', -0.6], ['VALUE_BET', 0.6]] as const) {
+      const { facts } = CASES.find((c) => c.id === id)!;
+      const mine = facts.options[facts.chosen];
+      const jam = change(facts, { options: facts.options.map((o) => (o === mine ? { ...o, allIn: true, ev: o.ev + by * facts.pot } : o)) });
+      expect(priceBar(jam)).toBeNull();
+      expect(bodies(jam).join(' ')).toContain(`${Math.round(100 * mine.response!.equityWhenCalled)}%`);
+    }
+  });
+
   it('are no goal for a hand that is worth more than the pot', () => {
     const strong = (had: number): DecisionFacts =>
       open({ street: 2, pot: 1000, had, quiet: 1.3, did: 'quiet', next: next(0, 0.05, 0.3, 46), bet: { to: 500, fold: 0.3, called: 0.8, ev: 1150 } });

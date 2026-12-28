@@ -189,7 +189,7 @@ export const PREFLOP: readonly Template[] = [
       const itCosts = `${play} it costs ${cost(s)}.`;
       const is = verb(s, 'is', 'are');
       const start = `${capital(hand(s))} ${is} a fold ${fromHere(s)}: ${playersBehind(s)} still behind you`;
-      if (!s.folds || !foldsAreKnown(s.facts) || s.did !== 'aggressive') {
+      if (!s.answer || !foldsAreKnown(s.facts) || s.did !== 'aggressive') {
         return [`${start}. ${itCosts}`, `${capital(hand(s))} ${is} too weak to play first ${fromHere(s)}. ${itCosts}`];
       }
       return [
@@ -222,7 +222,7 @@ export const PREFLOP: readonly Template[] = [
       const it = verb(s, 'it', 'them');
       const result = !raise ? '' : isVisible(s, cost) ? ` Raising ${it} would lose about ${average(s, cost)}.` : ` Raising ${it} would earn nothing.`;
       const weak = lead(s, 'Good fold', `${hand(s)} ${is} just ${tooWeak}.${result}`);
-      if (!s.folds) return [weak];
+      if (!s.answer) return [weak];
       return [
         lead(s, 'Good fold', `${playersBehind(s)} still behind you, and ${hand(s)} ${verb(s, 'wins', 'win')} only ${winsWhenCalled(s)} when called.${result}`),
         weak,
@@ -246,7 +246,7 @@ export const PREFLOP: readonly Template[] = [
           ? `Only ${counted(behind, 'player')} ${behind === 1 ? 'is' : 'are'} left, and ${more}`
           : `Even with ${counted(behind, 'player')} behind you, ${more}`;
       const clear = `${capital(hand(s))} ${verb(s, 'is', 'are')} a clear ${s.level === 'beginner' ? 'raise' : 'open'} ${fromHere(s)}. ${reason}.`;
-      if (!s.folds) return [clear];
+      if (!s.answer) return [clear];
       return [
         clear,
         `${capital(raising(s))}.${stakes(s)}`,
@@ -294,7 +294,7 @@ export const PREFLOP: readonly Template[] = [
         praise,
         `${hand(s)} ${verb(s, 'is', 'are')} ${isClear ? '' : 'just '}strong enough to ${opening(s)} ${fromHere(s)}, with ${counted(s.facts.behind, 'player')} left to act.${why}`,
       );
-      if (!s.folds) return [strong];
+      if (!s.answer) return [strong];
       return [
         strong,
         lead(s, praise, `${raising(s)}.`),

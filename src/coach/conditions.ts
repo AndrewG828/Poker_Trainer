@@ -47,7 +47,7 @@ export const fallsFarShort = (s: Spot): boolean =>
 
 /* Folds */
 
-export const equityWhenCalled = (s: Spot): number => s.folds?.equityWhenCalled ?? 0;
+export const equityWhenCalled = (s: Spot): number => s.answer?.equityWhenCalled ?? 0;
 
 /** Folds beyond what the bet needs, in the whole points a text prints: "gets 24%, needs 24%" proves nothing. */
 const spareFolds = (s: Spot): number =>
@@ -60,9 +60,9 @@ export const lacksFolds = (s: Spot): boolean => foldsHelp(s) && spareFolds(s) < 
 /** Without a bet the hand is worth about the whole pot already, or more. */
 export const isWorthThePot = (s: Spot): boolean => s.folds !== null && !s.folds.foldsHelp;
 /** Folds that are worth mentioning. */
-export const getsSomeFolds = (s: Spot): boolean => foldsAreKnown(s.facts) && (s.folds?.folds ?? 0) >= 0.1;
+export const getsSomeFolds = (s: Spot): boolean => foldsAreKnown(s.facts) && (s.answer?.fold ?? 0) >= 0.1;
 /** Folds that are a reason of their own. */
-export const getsManyFolds = (s: Spot): boolean => foldsAreKnown(s.facts) && (s.folds?.folds ?? 0) >= 0.25;
+export const getsManyFolds = (s: Spot): boolean => foldsAreKnown(s.facts) && (s.answer?.fold ?? 0) >= 0.25;
 /** Chance the folding hands had to beat the hero. */
 export const equityOfFolders = (s: Spot): number => 1 - (s.bet?.response?.equityWhenFolded ?? 1);
 
