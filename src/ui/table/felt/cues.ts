@@ -2,6 +2,7 @@
 import type { SoundName } from '@/game/sound';
 import { HERO } from '@/poker/rules';
 import type { TableView } from '@/poker/types';
+import { isStep } from '@/poker/view';
 import type { TableLayout } from './layout';
 import { lastAction } from './looks';
 import { middleOf } from './motion';
@@ -26,7 +27,7 @@ export function cuesOf({ now, before, times, pace }: Scene, table: TableLayout):
   const pan = (seat: number): number => (middleOf(table.seats[seat].pod).x - middle) / middle;
   const add = (name: SoundName, delay: number, at = 0, gain = 1) => cues.push({ name, delay: Math.round(delay), pan: at, gain });
   const same = before?.config.id === now.config.id ? before : null;
-  const isNext = same !== null && now.cursor === same.cursor + 1;
+  const isNext = same !== null && isStep(same, now);
   /** The first seat for which something is different now. */
   const seatThat = (changed: (is: TableView['seats'][number], was: TableView['seats'][number]) => boolean): number =>
     same ? now.seats.findIndex((is, seat) => changed(is, same.seats[seat])) : -1;

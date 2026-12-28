@@ -82,6 +82,13 @@ describe('timeline', () => {
     expect(timeline(null, viewAt(config, events, 6), NORMAL)).toMatchObject({ ...still, deal: null });
   });
 
+  it('moves nothing when practice gives way to the real hand, which had one event more', () => {
+    const [practice, real] = ['x 200 f', 'x 200 c'].map((river) => playHand([10000, 10000], `c x | x x | x x | ${river}`));
+    const [before, now] = [practice, real].map(({ config, events }, i) => viewAt(config, events, real.events.length - 1 + i));
+    expect([before.over, now.cursor]).toEqual([true, before.cursor + 1]);
+    expect(timeline(before, now, NORMAL)).toMatchObject({ end: 0, award: null, reveal: null });
+  });
+
   it('loses no time over the player’s own cards at showdown, but still collects the bets', () => {
     const state = playHand([10000, 10000], 'c x | x x | x x | x 400 c', { button: 0 });
     const own = state.events.findIndex((e) => e.t === 'reveal' && e.seat === 0);

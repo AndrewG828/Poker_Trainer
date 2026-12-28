@@ -50,6 +50,17 @@ describe('sentence', () => {
     expect(sentence(nextScene(nextScene(start, viewAt(config, events, 7), null), viewAt(config, events, 6), null), BB)).toBe('');
   });
 
+  it('is silent when practice gives way to the real hand, which had one event more', () => {
+    const played = (river: string) => playHand([20_000, 20_000], `c x | x x | x x | ${river}`, { button: 0, holes: ['Ah Kd', 'Qs Js'], board: 'Ks Qh 9c 2s Kc' });
+    const [practice, real] = [played('1000 f'), played('x x')];
+    const end = viewAt(real.config, real.events, real.events.length);
+    for (const { config, events } of [practice, played('x 400 c')]) {
+      const before = viewAt(config, events, real.events.length - 1);
+      expect(before.cursor).toBe(end.cursor - 1);
+      expect(sentence(nextScene(firstScene(before, null), end, null), BB)).toBe('');
+    }
+  });
+
   it('says where the player sits in words that can be read aloud', () => {
     const begin = (button: number): string => {
       const { config, events } = playHand(Array.from({ length: 8 }, () => 20_000), 'f', { button });

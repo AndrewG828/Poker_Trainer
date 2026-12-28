@@ -83,6 +83,7 @@ export function timeline(before: TableView | null, now: TableView, pace: Pace): 
     return hasAction(now) ? { ...NOTHING, end: 0, pause: 0 } : dealing(now, pace);
   }
   if (now.cursor !== before.cursor + 1) return { ...NOTHING, end: 0, pause: 0 };
+  if (now.over) return { ...NOTHING, end: 0, pause: pace.resultHold };
 
   const changed = (isIt: (was: TableView['seats'][number], is: TableView['seats'][number]) => boolean): boolean =>
     now.seats.some((is, seat) => isIt(before.seats[seat], is));
@@ -122,7 +123,6 @@ export function timeline(before: TableView | null, now: TableView, pace: Pace): 
     const chips = { at: 0, ms: pace.bet };
     return { ...NOTHING, chips, end: endOf(chips), pause };
   }
-  if (now.over) return { ...NOTHING, end: 0, pause: pace.resultHold };
   const isCheck = changed((was, is) => was.last?.kind !== is.last?.kind);
   // Otherwise the player's own cards were turned up. They were face up on this screen all along.
   return { ...NOTHING, collect, end: endOf(collect), pause: isCheck ? pause : pace.revealGap };

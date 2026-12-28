@@ -29,6 +29,12 @@ function openPots({ players }: Progress, paid: number): Pot[] {
   return pots.length > paid ? pots.slice(0, pots.length - paid) : [{ amount: 0, eligible: pots[0].eligible }];
 }
 
+/**
+ * Whether something happened between two views of a hand. Its last event only ends it, so whatever else
+ * is different then comes from another way to play the hand, and nobody saw it happen.
+ */
+export const isStep = (before: TableView, now: TableView): boolean => now.cursor === before.cursor + 1 && !now.over;
+
 export function viewAt(config: HandConfig, events: readonly HandEvent[], cursor: number): TableView {
   const shown = events.slice(0, Math.max(0, cursor));
   const now = shown.reduce((state, event) => applyEvent(config, state, event), beforeFirstEvent(config));

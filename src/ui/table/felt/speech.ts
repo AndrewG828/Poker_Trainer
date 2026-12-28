@@ -3,6 +3,7 @@ import { formatAmount, formatAmountWithUnit, formatBb, formatPercent, type Amoun
 import { HERO } from '@/poker/rules';
 import { SEAT_NAMES } from '@/poker/seatNames';
 import type { Card, Cents, Position, TableView } from '@/poker/types';
+import { isStep } from '@/poker/view';
 import { spokenCard } from '@/ui/cards';
 import { actionShown, chanceOf, holeOf, lastAction, type LookOptions } from './looks';
 import type { Scene } from './scene';
@@ -63,7 +64,7 @@ export function sentence({ now, before }: Pick<Scene, 'now' | 'before'>, units: 
     const hero = now.seats[HERO];
     return lastAction(hero) || now.board.length > 0 || !hero.hole ? '' : `New hand. You are ${where(hero.position)} with ${cards(hero.hole)}.`;
   }
-  if (now.cursor !== before.cursor + 1) return '';
+  if (!isStep(before, now)) return '';
 
   const isNew = now.board.slice(before.board.length);
   if (isNew.length > 0) return `${STREETS[now.street]}: ${cards(isNew)}.`;

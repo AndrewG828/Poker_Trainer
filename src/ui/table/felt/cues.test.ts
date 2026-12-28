@@ -50,6 +50,13 @@ describe('sounds', () => {
     expect(between(HAND, 4, 2)).toEqual([]);
   });
 
+  it('is silent when practice gives way to the real hand, which had one event more', () => {
+    const [practice, real] = ['1000 f', 'x x'].map((river) => playHand([20_000, 20_000], `c x | x x | x x | ${river}`, { button: 0 }));
+    const [before, now] = [practice, real].map(({ config, events }) => viewAt(config, events, events.length));
+    expect(now.cursor).toBe(before.cursor + 1);
+    expect(cuesOf(nextScene(firstScene(before, null), now, PACE), layout(2, 390, 500))).toEqual([]);
+  });
+
   it('never starts a sound after everything has come to rest', () => {
     for (let cursor = 3; cursor <= HAND.events.length; cursor++) {
       const scene = nextScene(firstScene(viewAt(HAND.config, HAND.events, cursor - 1), null), viewAt(HAND.config, HAND.events, cursor), PACE);
