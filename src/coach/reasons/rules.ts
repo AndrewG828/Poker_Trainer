@@ -3,7 +3,7 @@ import type { OptionFacts } from '@/brain/types';
 import { CLEAR, equityWhenCalled, getsEnoughFolds, getsSomeFolds, isBlurred, isPreflop, isRiver, playsOn, priceIsGood, worth } from '../conditions';
 import { findKind, highestEv, LIVE, ofClass, optionClass, played } from '../facts';
 import { balancedTolerance, IN_MIX } from '../grade';
-import { against, average, byLevel, chance, cost, doing, folds, foldsGot, hand, here, isVisible, opponent, playing, sizeOf, winsWhenCalled } from '../phrases';
+import { against, average, betWord, byLevel, chance, cost, doing, folds, foldsGot, hand, here, isVisible, opponent, playing, sizeOf, winsWhenCalled } from '../phrases';
 import { isPlausible } from '../price';
 import type { Spot } from '../spot';
 import type { ActionClass } from '../types';
@@ -78,6 +78,12 @@ function itsChoice(s: Spot): string {
 const usualSize = (s: Spot): OptionFacts | null =>
   mostFrequent(ofClass(s.facts.options, s.did).filter((o) => o !== s.me));
 
+function sizeOfItsBets(s: Spot): string | null {
+  const usual = usualSize(s);
+  if (s.did !== 'aggressive' || s.me.freq >= LIVE || !usual) return null;
+  return usual.action.to < s.me.action.to ? 'smaller' : 'larger';
+}
+
 /** Balanced play almost never does this, although it is worth the same. */
 const isUnusual = (s: Spot): boolean =>
   s.verdict.edge && s.hand[s.did] < LIVE && s.me.ev - s.best.ev <= s.tolerance;
@@ -123,7 +129,7 @@ export const RULES: readonly Template[] = [
           ]
         : [
             'There was nothing to call, so a check costs nothing. Never fold when you can check.',
-            'Never fold when you can check. Staying in was free, and the next card can always help.',
+            `Never fold when you can check. Staying in was free${isRiver(s) ? '' : ', and the next card can always help'}.`,
           ],
     terms: ['ev'],
     topics: ['options'],
@@ -314,6 +320,14 @@ export const RULES: readonly Template[] = [
     body: (s) => {
       const usual = usualPlay(s);
       const share = percent(s.hand[s.did]);
+      const size = sizeOfItsBets(s);
+      if (size) {
+        const fine = `Still, ${whyFine(s, s.behindBest)}.`;
+        return byLevel(s, {
+          beginner: [`The usual play is ${usual}, and a ${betWord(s)} is usually ${size}. ${fine}`],
+          standard: [`Balanced play prefers ${usual} with this hand and ${betWord(s)}s ${share} of the time, but ${size}. ${fine}`],
+        });
+      }
       if (!isLevel(s)) {
         return byLevel(s, {
           beginner: [`${capital(usual)} is the more common play here, but now and then this one is fine too.`],

@@ -75,6 +75,7 @@ function figures(raw: DecisionFacts, { loss }: Verdict): Figures {
     1 - (facts.betFaced / (1 + facts.betFaced)) ** (1 / (facts.behind + 1)),
     ...options.flatMap((o) => [o.freq, o.rangeFreq]),
     ...kinds.flatMap((group) => [sum(group.map((o) => o.freq)), sum(group.map((o) => o.rangeFreq))]),
+    1 - sum(kinds[0].map((o) => o.rangeFreq)),
     ...options.flatMap(({ action, ev, response }) => {
       if (!response) return [];
       const added = action.to - inFront;

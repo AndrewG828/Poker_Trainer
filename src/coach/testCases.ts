@@ -588,8 +588,11 @@ const facingBets: readonly Case[] = [
     return [pair('COMMITTED', short(1), short(5))];
   })(),
   ...(() => {
-    const top = (rank: number): DecisionFacts => facing({ pot: 1500, toCall: 500, had: 0.5, likes: 0.45, did: 'fold', rank, betFaced: 0.5 });
-    return [pair('MDF_TOP', top(0.3), top(0.6)), pair('OVERFOLD', top(0.6), change(top(0.6), { chosen: 1 }))];
+    const top = (rank: number, kept = 0.53): DecisionFacts => {
+      const facts = facing({ pot: 1500, toCall: 500, had: 0.5, likes: 0.45, did: 'fold', rank, betFaced: 0.5 });
+      return change(facts, { options: facts.options.map((o) => ({ ...o, rangeFreq: o.action.kind === 'fold' ? 1 - kept : kept })) });
+    };
+    return [pair('MDF_TOP', top(0.3), top(0.3, 0.34)), pair('OVERFOLD', top(0.6), change(top(0.6), { chosen: 1 }))];
   })(),
   pair(
     'GOOD_CALL',

@@ -339,6 +339,16 @@ describe('a bet the hero did not make', () => {
     expect(small).not.toMatch(/two-thirds-pot|6\.6\u00a0bb/);
   });
 
+  it('is not told as if every bet chased the others away', () => {
+    const facts = caseOf('TRAP');
+    const [check, bet] = facts.options;
+    const small = { ...bet!, action: { kind: 'bet' as const, to: 200 }, freq: 0, ev: bet!.ev - 50, response: { ...bet!.response!, fold: 0.25 } };
+    const large = { ...bet!, action: { kind: 'bet' as const, to: 900 }, freq: 0, response: { ...bet!.response!, fold: 0.64 } };
+    const all = bodies(change(facts, { options: [check!, small, large] }));
+    expect(idOf(change(facts, { options: [check!, small, large] }))).toBe('TRAP');
+    for (const text of all) expect(text).toMatch(/one-and-a-half-pot bet makes .* fold 64%/i);
+  });
+
   it('is no bluff with two pair or better, however far behind that is', () => {
     const turn = (cards: string, on: string): string =>
       allText(open({ ...board(on), hole: hole(cards), pot: 3000, had: 0.33, quiet: 0.17, did: 'quiet', next: next(1, 0, 0.4, 46), bet: { to: 2400, fold: 0.4, called: 0.08 } }));
@@ -377,6 +387,31 @@ describe('a mix', () => {
         chosen,
       });
     for (const chosen of [0, 1, -1]) expect(idOf(rough(chosen))).toBe('MIXED');
+  });
+
+  it('says so where the bets of balanced play have another size', () => {
+    const turn = (chosen: number, freqs: readonly [number, number, number]): string => {
+      const facts = decision({
+        street: 2,
+        pot: 3800,
+        equity: 0.85,
+        options: [
+          option('check', { freq: freqs[0], ev: 4699 }),
+          option('bet', { to: 1250, freq: freqs[1], ev: 4695, response: { fold: 0.3, equityWhenCalled: 0.8 } }),
+          option('bet', { to: 5320, freq: freqs[2], ev: 4670, response: { fold: 0.6, equityWhenCalled: 0.7 } }),
+        ],
+        chosen,
+      });
+      expect(idOf(facts)).toBe('RARE_BUT_FINE');
+      return bodies(facts).join(' ');
+    };
+    const never = turn(2, [0.69, 0.31, 0]);
+    expect(never).toMatch(/bets 31% of the time, but smaller\./);
+    expect(never).toMatch(/a bet is usually smaller\./);
+    expect(never).not.toMatch(/does (?:it|this) 31%/);
+    expect(turn(1, [0.69, 0, 0.31])).toMatch(/bets 31% of the time, but larger\./);
+    expect(turn(1, [0.69, 0.31, 0])).not.toMatch(/smaller|larger/);
+    expect(turn(2, [0.69, 0.2, 0.11])).not.toMatch(/smaller|larger/);
   });
 
   it('that is mostly a check is no right idea for a bet', () => {
@@ -598,6 +633,25 @@ describe('a win chance that nobody can know exactly', () => {
 });
 
 describe('a fold that was too tight', () => {
+  it('says what the call is worth, not what the hand could win of this pot', () => {
+    // The nut flush on the turn. The call wins far more than the 16 bb in the middle.
+    const nuts = facing({ street: 2, pot: 1650, toCall: 700, had: 0.98, likes: 0.98, did: 'fold', rank: 0.6 });
+    const facts = change(nuts, { options: nuts.options.map((o) => (o.action.kind === 'call' ? { ...o, ev: 2630 } : o)) });
+    expect(idOf(facts)).toBe('OVERFOLD');
+    const said = bodies(facts).join(' ');
+    expect(said).toMatch(/calling is worth about 26\.3\sbb/);
+    expect(said).not.toMatch(/16\.\d/);
+  });
+
+  it('counts the hands that balanced play keeps here, not what a formula asks for', () => {
+    const facts = caseOf('MDF_TOP');
+    expect(facts.betFaced).toBe(0.5);
+    for (const text of bodies(facts)) {
+      expect(text).toMatch(/53%/);
+      expect(text).not.toMatch(/67%|any bluff|\bMDF\b/);
+    }
+  });
+
   const folded = (raise: number, extra: Partial<DecisionFacts> = {}): DecisionFacts =>
     facing({ street: 0, spot: 'vs-open', hole: hole('AhTs'), pot: 400, toCall: 200, had: 0.58, likes: 0.5, did: 'fold', behind: 0, bet: { to: 700, fold: 0.05, called: 0.45, ev: raise }, ...extra });
 
@@ -617,6 +671,14 @@ describe('a fold for nothing', () => {
     const facts = decision({ tier: 'none', options: [option('fold'), option('check', { freq: 1, ev: 90 })], chosen: 0 });
     expect(idOf(facts)).toBe('FREE_FOLD');
     expect(idOf(change(facts, { chosen: 1 }))).toBe('NO_CHOICE');
+  });
+
+  it('promises a card only while one is to come', () => {
+    const worthless = (street: 0 | 1 | 2 | 3): string =>
+      bodies(decision({ street, pot: 1000, equity: 0, options: [option('fold'), option('check', { freq: 1, ev: 0 })], chosen: 0 })).join(' ');
+    for (const street of [0, 1, 2] as const) expect(worthless(street)).toMatch(/the next card can always help/);
+    expect(worthless(3)).toMatch(/Staying in was free\./);
+    expect(worthless(3)).not.toMatch(/next card/);
   });
 });
 

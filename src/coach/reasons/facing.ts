@@ -87,6 +87,8 @@ function outkicked(s: Spot): { readonly beaten: number } | null {
 /** "a half-pot bet" */
 const theirBet = (s: Spot): string => betOfSize(s.facts.betFaced);
 
+const shareKept = (s: Spot): number => 1 - s.range.fold;
+
 /** What the hero has to call: "a half-pot bet", "this raise". Null for the big blind, which is no bet. */
 function theirMove(s: Spot): string | null {
   if (s.facts.spot === 'vs-bet') return theirBet(s);
@@ -615,23 +617,23 @@ export const FACING: readonly Template[] = [
       s.hand.fold <= 0.1 &&
       s.facts.betFaced > 0 &&
       s.facts.betFaced <= 0.55 &&
-      s.facts.rank <= 0.85 * minimumDefence(s.facts.betFaced),
+      s.facts.rank <= 0.85 * shareKept(s),
     headline: () => 'Too strong to fold',
     body: (s) => {
-      const keep = percent(minimumDefence(s.facts.betFaced));
+      const keep = percent(shareKept(s));
       const top = topShare(s.facts.rank);
       return byLevel(s, {
         standard: [
-          `Against ${theirBet(s)} you have to keep about ${keep} of your hands, or any bluff pays. This one is in your top ${top}.${stakes(s)}`,
+          `Against ${theirBet(s)} balanced play keeps about ${keep} of its hands here. This one is in your top ${top}.${stakes(s)}`,
           `This hand is in the best ${top} of what you hold here. Against ${theirBet(s)} about ${keep} should stay in.${stakes(s)}`,
         ],
         expert: [
-          `MDF against ${theirBet(s)} is ${keep}, and this hand ranks in the top ${top} of your range.${stakes(s)}`,
-          `Against ${theirBet(s)} you have to defend ${keep} of your range, and this hand is in the top ${top}.${stakes(s)}`,
+          `Against ${theirBet(s)} balanced play defends ${keep} of this range, and your hand ranks in the top ${top}.${stakes(s)}`,
+          `Balanced play continues with ${keep} of your range against ${theirBet(s)}, and this hand is in the top ${top}.${stakes(s)}`,
         ],
       });
     },
-    terms: ['mdf', 'bluff'],
+    terms: ['range'],
     topics: ['rank'],
   },
   {
@@ -642,7 +644,7 @@ export const FACING: readonly Template[] = [
     when: (s) => priceIsGood(s) && s.should !== 'fold',
     headline: (s) => (s.should === 'aggressive' ? 'Good price: stay in' : 'Good price: call'),
     body: (s) => {
-      const worth = average(s, (s.likes - s.need) * (s.facts.pot + s.facts.toCall));
+      const worth = average(s, findKind(s.facts, 'call')?.ev ?? 0);
       const gone = s.verdict.unsure ? `folding gave up ${cost(s)}` : `calling is worth about ${worth}`;
       const realised = s.span ? '' : ` and realise ${percent(s.likes)}`;
       const short = `You needed ${percent(s.need)} and had about ${hadText(s)}.${stakes(s)}`;

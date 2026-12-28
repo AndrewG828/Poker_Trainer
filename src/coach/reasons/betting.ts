@@ -403,7 +403,7 @@ export const BETTING: readonly Template[] = [
       (isRiver(s) ? !s.facts.inPosition : true),
     headline: (s) => (isRiver(s) ? 'Far ahead: let them bet' : 'Far ahead: let them catch up'),
     body: (s) => {
-      const chases = `a bet makes ${s.solo ? opponent(s) : 'everyone'} fold ${foldsGot(s)} of the time`;
+      const chases = `${theBet(s, s.bet)} makes ${s.solo ? opponent(s) : 'everyone'} fold ${foldsGot(s)} of the time`;
       return isRiver(s)
         ? [
             lead(s, 'Good check', `you win ${chance(s)} of the time, and ${chases}. A check gives the weaker hands a chance to bet.${stakes(s)}`),
