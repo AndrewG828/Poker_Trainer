@@ -129,7 +129,8 @@ fn main() {
             };
             let total = |x: &dyn Fn(usize, usize) -> f64| (0..players).map(|p| average(p, &|h| x(p, h))).sum::<f64>();
             let missing = -total(term);
-            let part = |p: usize, h: usize| burden(term(p, h) as f32, h, as_if, missing as f32) as f64;
+            let averages: Vec<f32> = (0..players).map(|p| average(p, &|h| term(p, h)) as f32).collect();
+            let part = |p: usize, h: usize| burden(term(p, h) as f32, averages[p], h, as_if, missing as f32) as f64;
             let shift = missing / total(&part);
             let (mut sum, mut weight) = (0.0, 0.0);
             for (p, h) in (0..players).flat_map(|p| (0..N).map(move |h| (p, h))) {

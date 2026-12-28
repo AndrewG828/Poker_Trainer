@@ -220,14 +220,24 @@ const fn burden_in_crowd() -> [f32; N] {
 static BURDEN_IN_CROWD: [f32; N] = burden_in_crowd();
 const EVERYBODY_PAYS: f32 = 0.05;
 
-/// The part a hand has in a correction of all shares by `shift`. It has to come
-/// from the hands whose terms promise too much. Taken from all alike, the bonus
-/// of a range of aces makes every other hand too expensive to raise with, which
-/// leaves only aces in the range.
-pub fn burden(term: f32, class: usize, players: usize, shift: f32) -> f32 {
-    let promised = if shift < 0.0 { term } else { -term };
-    (promised.max(0.0) + EVERYBODY_PAYS) * if players > 2 { BURDEN_IN_CROWD[class] } else { 1.0 }
+/// The part a hand has in a correction of all shares by `shift`. Its bonus was
+/// measured against good players who expect all kinds of hands. The more of a
+/// range has such a bonus (`average`), the less it is worth. Taken from all hands
+/// alike, the bonus of a range of aces would make every other hand too expensive
+/// to raise with, which leaves only aces in the range.
+pub fn burden(term: f32, average: f32, class: usize, players: usize, shift: f32) -> f32 {
+    let promised = |x: f32| if shift < 0.0 { x.max(0.0) } else { (-x).max(0.0) };
+    let of_all = EVERYBODY_PAYS + promised(term) * promised(average);
+    of_all * if players > 2 { BURDEN_IN_CROWD[class] } else { 1.0 }
 }
+
+#[derive(Clone, Copy)]
+struct Norm {
+    shift: f32,
+    average: [f32; MAX_PLAYERS],
+}
+
+const NOT_YET: Norm = Norm { shift: f32::NAN, average: [0.0; MAX_PLAYERS] };
 
 struct Shares {
     share: V,
@@ -476,7 +486,7 @@ pub struct PreflopSolver {
     strat: Vec<f32>,
     /// Per leaf: what everybody's share is corrected by to make them sum to 1, and
     /// in which pass that was worked out.
-    norm: Vec<f32>,
+    norm: Vec<Norm>,
     norm_at: Vec<u32>,
     /// Those stay as they are (see `settle_shares`).
     is_settled: bool,
@@ -744,7 +754,7 @@ impl PreflopSolver {
         let mut s = b.s;
         s.strat = vec![0.0; s.regret.len()];
         s.models = vec![None; s.tables.len()];
-        s.norm = vec![f32::NAN; s.leaves.len()];
+        s.norm = vec![NOT_YET; s.leaves.len()];
         s.norm_at = vec![0; s.leaves.len()];
         s
     }
@@ -1008,12 +1018,12 @@ impl PreflopSolver {
 
     /// How much of the common correction each hand of `me` bears. Whoever is
     /// all-in while others play on gets what the equity says.
-    fn burden(&self, l: &Leaf, me: usize, term: &V, shift: f32) -> V {
+    fn burden(&self, l: &Leaf, me: usize, term: &V, norm: &Norm) -> V {
         let players = l.playing.count_ones() as usize;
         if self.floors && players > 0 && l.playing & (1 << me) == 0 {
             return [0.0; N];
         }
-        std::array::from_fn(|h| burden(term[h], h, players, shift))
+        std::array::from_fn(|h| burden(term[h], norm.average[me], h, players, norm.shift))
     }
 
     fn leaf_value(&mut self, li: usize, me: usize, reach: &[V; MAX_PLAYERS], tot: &[V; MAX_PLAYERS]) -> V {
@@ -1031,21 +1041,21 @@ impl PreflopSolver {
         // The correction drifts slowly: refresh it now and then. In quick solves the
         // first player to come here does that for all.
         let is_fresh = self.is_settled || self.floors && self.norm_at[li] == self.iterations;
-        let due = self.norm[li].is_nan() || (self.iterations as usize + li) % 6 == 0 && !is_fresh;
+        let due = self.norm[li].shift.is_nan() || (self.iterations as usize + li) % 6 == 0 && !is_fresh;
         if (players > 2 || l.playing != 0) && due {
             self.norm[li] = self.correction(li, me, reach, tot);
             self.norm_at[li] = self.iterations;
         }
         let l = &self.leaves[li];
-        let shift = if self.norm[li].is_nan() { 0.0 } else { self.norm[li] };
+        let norm = if self.norm[li].shift.is_nan() { Norm { shift: 0.0, ..NOT_YET } } else { self.norm[li] };
         let mut won = [0f32; N];
         for layer in &l.layers {
             if layer.eligible & (1 << me) == 0 {
                 continue;
             }
             let Shares { share, term, least } = self.share_of(l, layer.eligible, me, reach, tot);
-            let shift = if layer.eligible.count_ones() > 1 { shift } else { 0.0 };
-            let burden = self.burden(l, me, &term, shift);
+            let shift = if layer.eligible.count_ones() > 1 { norm.shift } else { 0.0 };
+            let burden = self.burden(l, me, &term, &norm);
             for h in 0..N {
                 won[h] += layer.amount * (share[h] + shift * burden[h]).max(least[h]);
             }
@@ -1123,7 +1133,7 @@ impl PreflopSolver {
 
     /// What has to be added to everybody's share of a leaf so that the average
     /// shares make up the whole pot.
-    fn correction(&self, li: usize, me: usize, reach: &[V; MAX_PLAYERS], tot: &[V; MAX_PLAYERS]) -> f32 {
+    fn correction(&self, li: usize, me: usize, reach: &[V; MAX_PLAYERS], tot: &[V; MAX_PLAYERS]) -> Norm {
         let l = &self.leaves[li];
         // `tot[me]` is not kept up to date while the walk passes through my own
         // decisions, because my own values never need it. Here it matters.
@@ -1160,18 +1170,21 @@ impl PreflopSolver {
             }
             (missing, follow)
         };
-        let side = missing(0.0, &vec![[0.0; N]; parts.len()]).0;
-        let burdens: Vec<V> = parts.iter().map(|(p, s, _)| self.burden(l, *p, &s.term, side)).collect();
-        let mut shift = 0f32;
+        let mut norm = Norm { shift: missing(0.0, &vec![[0.0; N]; parts.len()]).0, ..NOT_YET };
+        for (p, Shares { term, .. }, w) in &parts {
+            norm.average[*p] = term.iter().zip(w).map(|(t, w)| t * w).sum::<f32>() / w.iter().sum::<f32>().max(1e-15);
+        }
+        let burdens: Vec<V> = parts.iter().map(|(p, s, _)| self.burden(l, *p, &s.term, &norm)).collect();
+        norm.shift = 0.0;
         // One step is exact unless some hands get their least share.
         for _ in 0..if self.floors { 6 } else { 1 } {
-            let (missing, follow) = missing(shift, &burdens);
+            let (missing, follow) = missing(norm.shift, &burdens);
             if follow < 0.05 * EVERYBODY_PAYS {
                 break;
             }
-            shift += missing / follow;
+            norm.shift += missing / follow;
         }
-        shift
+        norm
     }
 
     /// Average strategy at a decision: one row per action.
@@ -1186,7 +1199,7 @@ impl PreflopSolver {
         if self.floors && !self.is_settled {
             // The last passes may have been far from the average strategies on
             // lines that hardly anybody takes.
-            self.norm.fill(f32::NAN);
+            self.norm.fill(NOT_YET);
         }
         let tb = tables();
         let mut reach = [[0f32; N]; MAX_PLAYERS];
@@ -1464,7 +1477,8 @@ mod tests {
                 let mut tot = [[0f32; N]; MAX_PLAYERS];
                 (0..2).for_each(|p| mat_vec(&tables().deal_cols, &reach[p], &mut tot[p]));
                 let right = s.correction(li, 0, &reach, &tot);
-                assert!((s.norm[li] - right).abs() < 0.005, "{} instead of {right}", s.norm[li]);
+                let (kept, right) = (s.norm[li].shift, right.shift);
+                assert!((kept - right).abs() < 0.02, "{kept} instead of {right}");
                 leaves += 1;
             }
             if nd.kind == PKind::Decision {

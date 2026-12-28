@@ -52,6 +52,7 @@ pub struct Habits {
     pub versus: Lean,
     /// Facing more than one raise.
     pub deep: Lean,
+    pub call_once_in: f32,
     /// How much this player likes to just call the big blind (None: never).
     pub limp: Option<f32>,
     /// Flop, turn, river (index 0 unused).
@@ -68,6 +69,7 @@ pub fn habits(style: Style) -> Option<Habits> {
             open: [0.10, 0.0, 0.0, 0.0, 0.0],
             versus: [0.20, 0.0, 0.0, 0.0, -0.14],
             deep: [0.14, 0.0, 0.0, 0.0, -0.60],
+            call_once_in: 0.0,
             limp: None,
             post: [z, [0.03, 0.0, 0.0, 0.03, 0.01], [0.03, 0.0, 0.0, 0.0, -0.01], [0.03, 0.0, 0.0, -0.02, -0.03]],
             big: 0.03,
@@ -76,6 +78,7 @@ pub fn habits(style: Style) -> Option<Habits> {
             open: [-0.22, 0.0, 0.0, 0.0, 0.10],
             versus: [-0.15, 0.0, 0.05, 0.0, 0.05],
             deep: [-0.15, 0.0, 0.10, 0.0, -0.45],
+            call_once_in: 0.0,
             limp: None,
             post: [z, [-0.01, 0.0, 0.0, 0.04, 0.03], [-0.02, 0.0, 0.0, 0.04, 0.03], [-0.02, 0.0, 0.0, 0.04, 0.02]],
             big: 0.03,
@@ -84,6 +87,7 @@ pub fn habits(style: Style) -> Option<Habits> {
             open: [0.55, 0.0, 0.0, 0.0, 0.0],
             versus: [0.90, 0.0, 0.0, 0.0, -0.30],
             deep: [1.00, 0.0, 0.0, 0.0, -0.40],
+            call_once_in: 0.0,
             limp: None,
             post: [z, [0.06, 0.02, 0.0, 0.0, -0.03], [0.07, 0.03, 0.0, -0.02, -0.05], [0.08, 0.04, 0.0, -0.05, -0.08]],
             big: 0.0,
@@ -92,6 +96,7 @@ pub fn habits(style: Style) -> Option<Habits> {
             open: [-0.40, 0.0, 0.0, 0.0, -0.40],
             versus: [0.0, 0.0, 0.90, 0.0, -0.30],
             deep: [0.0, 0.0, 0.90, 0.0, -0.60],
+            call_once_in: 0.8,
             limp: Some(0.30),
             post: [z, [0.0, 0.03, 0.12, -0.04, -0.09], [0.0, 0.03, 0.12, -0.05, -0.10], [0.0, 0.04, 0.12, -0.06, -0.11]],
             big: -0.05,
@@ -100,6 +105,7 @@ pub fn habits(style: Style) -> Option<Habits> {
             open: [-0.55, 0.0, 0.0, 0.0, 0.20],
             versus: [-0.60, 0.0, 0.15, 0.0, 0.10],
             deep: [-0.80, 0.0, 0.40, 0.0, -0.10],
+            call_once_in: 0.0,
             limp: Some(-0.20),
             post: [z, [-0.07, -0.02, 0.03, 0.08, 0.07], [-0.08, -0.02, 0.03, 0.08, 0.07], [-0.08, -0.02, 0.03, 0.08, 0.06]],
             big: 0.06,
@@ -186,6 +192,10 @@ impl Style {
     /// The same for a fixed list of options. None for a style without habits.
     pub fn play(self, actions: &[Action], freq: &[f32], ev: &[f32], at: Moment) -> Option<Vec<f32>> {
         let h = habits(self)?;
+        let can_open = actions.iter().any(|a| a.kind.aggressive());
+        if at.street == 0 && at.raises == 0 && !can_open {
+            return None;
+        }
         let (unit, lean, tau) = match (at.street, at.raises) {
             (0, 0) => (at.bb as f32, h.open, 0.15),
             (0, 1) => (at.bb as f32, h.versus, 0.15),
@@ -199,6 +209,9 @@ impl Style {
                 let mut b = lean[a.kind as usize];
                 if at.street == 0 && at.raises == 0 && a.kind == Kind::Call {
                     b += h.limp.unwrap_or(-5.0);
+                }
+                if at.street == 0 && at.raises > 1 && a.kind == Kind::Call && actions[0].to > at.bb {
+                    b += h.call_once_in;
                 }
                 if at.street > 0 && a.kind.aggressive() {
                     let size = (a.to as f32 / at.pot.max(1) as f32).min(2.0);
@@ -217,4 +230,30 @@ pub fn styled(p: Policy, style: Style, at: Moment, limp_to: i32) -> Policy {
     let mut plan = Plan { actions: p.actions, freq: p.freq, ev: p.ev };
     style.bend(&mut plan, at, limp_to, |combo| CLASS_OF[combo] as usize);
     Policy { seat: p.seat, actions: plan.actions, freq: plan.freq, ev: plan.ev, source: p.source }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn often(style: Style, actions: &[Action], freq: &[f32], ev: &[f32], raises: usize) -> Vec<f32> {
+        style.play(actions, freq, ev, Moment { street: 0, raises, pot: 0, bb: 100 }).unwrap_or(freq.to_vec())
+    }
+
+    #[test]
+    fn nobody_folds_half_a_blind_to_somebody_who_is_all_in() {
+        let actions = [Action::new(Kind::Fold, 50), Action::new(Kind::Call, 100)];
+        for style in [Style::Tag, Style::Lag, Style::Nit, Style::Station, Style::Maniac] {
+            assert_eq!(often(style, &actions, &[0.0, 1.0], &[0.0, 20.0], 0), [0.0, 1.0]);
+        }
+    }
+
+    #[test]
+    fn a_station_that_has_called_calls_again() {
+        let spot = |put_in: i32| {
+            let actions = [Action::new(Kind::Fold, put_in), Action::new(Kind::Call, 750), Action::new(Kind::Raise, 2000)];
+            often(Style::Station, &actions, &[1.0, 0.0, 0.0], &[0.0, -100.0, -200.0], 2)[1]
+        };
+        assert!(spot(250) > 0.5 && spot(0) < 0.2, "calls {} after calling, {} from outside", spot(250), spot(0));
+    }
 }
