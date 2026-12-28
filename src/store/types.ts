@@ -96,10 +96,6 @@ export interface SeenPlay {
 export interface TableTotals {
   /** Won or lost by the player. */
   readonly net: Cents;
-  /** What the player's decisions have cost, in big blinds. */
-  readonly lossBb: number;
-  /** Number of the last hand that is part of `lossBb`: the coach needs a moment longer than the money. */
-  readonly rated: number;
   /** By the bot's id. */
   readonly seen: Readonly<Record<string, SeenPlay>>;
 }

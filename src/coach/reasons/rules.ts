@@ -61,7 +61,6 @@ function named(s: Spot, kind: ActionClass): string {
 /** The kinds of play this hand can take, the most frequent first. */
 const byShare = (s: Spot): readonly ActionClass[] => [...CLASSES].sort((a, b) => s.hand[b] - s.hand[a]);
 
-/** What balanced play mostly does instead of the hero's kind of play: one thing, or two where neither reaches half. */
 function usualPlay(s: Spot): string {
   const [first, second] = byShare(s).filter((kind) => kind !== s.did);
   return s.hand[first] >= 0.5 ? named(s, first) : `${named(s, first)} or ${named(s, second)}`;

@@ -68,7 +68,6 @@ export interface SessionState {
   /** Totals since the table was opened. */
   readonly hands: number;
   readonly net: Cents;
-  readonly lossBb: number;
 }
 
 export interface Session {

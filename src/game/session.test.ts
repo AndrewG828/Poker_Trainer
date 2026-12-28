@@ -55,7 +55,7 @@ describe('the end of a hand', () => {
     await page.clock.until(() => page.state.hand!.over);
     expect(savedSession.get()).toMatchObject({ script: null, stacks: [2 * FULL, 0], hands: 1 });
     expect(totalWorth.get()).toBe(START + FULL);
-    expect(page.state).toMatchObject({ phase: 'playing', hands: 0, net: 0, lossBb: 0, seen: {}, review: null, reviewing: null });
+    expect(page.state).toMatchObject({ phase: 'playing', hands: 0, net: 0, seen: {}, review: null, reviewing: null });
     await page.rest();
     expect(page.state).toMatchObject({ phase: 'over', hands: 1, net: FULL });
     expect(page.state.seen[page.state.bots[0].id]).toMatchObject({ hands: 1 });
@@ -87,7 +87,6 @@ describe('the end of a hand', () => {
     await page.clock.until(() => page.state.reviewing === null);
     expect(page.state.review!.decisions.map(({ facts }) => facts.index)).toEqual([0, 1]);
     expect(page.state.review!.lossBb).toBe(3);
-    expect(page.state.lossBb).toBe(3);
     const after = (await getHand(id))!;
     expect(after.review!.decisions).toHaveLength(2);
     expect(after.summary).toMatchObject({ lossBb: 3, time: record.summary.time, reviewed: true });
@@ -99,9 +98,8 @@ describe('the end of a hand', () => {
     page.brain.costOf = () => 3 * BB;
     const seen = page.watch();
     await allIn(page);
-    expect(page.state.lossBb).toBe(3);
-    expect(seen.find(({ state }) => state.lossBb > 0)!.state.view!.over).toBe(true);
-    expect(seen.find(({ state }) => state.review)!.state.phase).toBe('over');
+    expect(page.state.review!.lossBb).toBe(3);
+    expect(seen.find(({ state }) => state.review)!.state).toMatchObject({ phase: 'over', view: { over: true } });
   });
 
   it('is not held up by a coach who fails', async () => {
@@ -110,7 +108,7 @@ describe('the end of a hand', () => {
     await checkDown(page);
     const { review } = page.state;
     expect(review).toMatchObject({ handId: lastId(page), decisions: [], net: page.state.net });
-    expect(page.state).toMatchObject({ phase: 'over', reviewing: null, lossBb: 0 });
+    expect(page.state).toMatchObject({ phase: 'over', reviewing: null });
     // In the history it has none, so that it can still be asked for there.
     expect(await getHand(lastId(page))).toMatchObject({ review: null, summary: { reviewed: false } });
     page.session.next();
@@ -140,8 +138,9 @@ describe('the end of a hand', () => {
     const id = lastId(page);
     await page.rest();
     page.session.next();
-    await page.clock.until(() => page.state.lossBb > 0);
-    expect(page.state).toMatchObject({ lossBb: 2, review: null, reviewing: null, live: [] });
+    await page.clock.pass(9_000);
+    await settle();
+    expect(page.state).toMatchObject({ review: null, reviewing: null, live: [] });
     expect(page.state.hand!.config.number).toBe(2);
     expect((await getHand(id))!.summary.lossBb).toBe(2);
   });
@@ -377,7 +376,7 @@ describe('practice', () => {
     expect(page.brain.asked('sync').at(-1)!.hand).toBe(page.state.hand);
     page.say('a');
     await page.rest();
-    expect(page.state).toMatchObject({ phase: 'over', practice: { decision: 2 }, hands: before.hands, net: before.net, lossBb: before.lossBb });
+    expect(page.state).toMatchObject({ phase: 'over', practice: { decision: 2 }, hands: before.hands, net: before.net });
     expect(page.state.seen).toBe(before.seen);
     expect(savedSession.get()).toBe(saved);
     expect(totalWorth.get()).toBe(worth);
@@ -684,7 +683,7 @@ describe('coming back', () => {
     first.brain.costOf = () => BB;
     await checkDown(first);
     const before = first.state;
-    expect(before.lossBb).toBeGreaterThan(2);
+    expect(before.review!.lossBb).toBeGreaterThan(2);
     const page = await first.reload();
     await page.session.resume();
     await settle();
@@ -729,41 +728,39 @@ describe('coming back', () => {
     const first = await sitDown({}, heroFirst);
     first.brain.lag = slow('review', 60_000);
     await checkDown(first);
-    expect(first.state.lossBb).toBe(0);
+    expect(first.state.review).toBeNull();
     const page = await first.reload();
     page.brain.costOf = () => BB;
     await page.session.resume();
     await settle();
     await settle();
-    const { phase, lossBb, review } = page.state;
+    const { phase, review } = page.state;
     expect(phase).toBe('over');
-    expect(lossBb).toBeGreaterThan(2);
-    expect(lossBb).toBe(review!.lossBb);
+    expect(review!.lossBb).toBeGreaterThan(2);
     const again = await page.reload();
     await again.session.resume();
     await settle();
     await settle();
-    expect(again.state.lossBb).toBe(lossBb);
+    expect(again.state.review!.lossBb).toBeCloseTo(review!.lossBb, 3);
   });
 
-  it('counts what a hand has cost even if the page was closed before its end was on screen', async () => {
+  it('counts a hand and keeps its review even if the page was closed before its end was on screen', async () => {
     const first = await sitDown({}, heroWins);
     first.brain.costOf = () => 3 * BB;
     await first.rest();
     first.say('a');
     await first.clock.until(() => first.state.hand!.over);
     await settle();
-    expect(first.state).toMatchObject({ phase: 'playing', lossBb: 0 });
+    expect(first.state).toMatchObject({ phase: 'playing', hands: 0, net: 0 });
     const page = await first.reload();
     page.brain.fails = failing('init');
     await page.session.resume();
     await settle();
-    // Even without the engine: the coach had finished in time.
-    expect(page.state).toMatchObject({ phase: 'loading', lossBb: 3, hands: 1, net: FULL });
+    expect(page.state).toMatchObject({ phase: 'loading', hands: 1, net: FULL });
     page.brain.fails = () => false;
     await page.session.resume();
     await settle();
-    expect(page.state).toMatchObject({ phase: 'over', lossBb: 3, review: { lossBb: 3 } });
+    expect(page.state).toMatchObject({ phase: 'over', review: { lossBb: 3 } });
   });
 
   it('deals the next hand when the last one is no longer in the history', async () => {
@@ -937,7 +934,7 @@ describe('whatever comes late or twice', () => {
     await page.clock.pass(1_000);
     const { hand, hands, net } = page.state;
     await page.clock.pass(3_999);
-    expect(page.state).toMatchObject({ hands, net, lossBb: 0 });
+    expect(page.state).toMatchObject({ hands, net });
     expect(page.state.hand!.config.id).toBe(hand!.config.id);
     expect(page.state.hand!.config.seats[0].stack).toBe(10_000);
   });

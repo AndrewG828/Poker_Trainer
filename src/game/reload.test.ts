@@ -37,9 +37,9 @@ async function checkDown(page: Page): Promise<void> {
 
 /** Without what is only true for one visit. The history keeps four decimals. */
 const lasting = ({ page }: { readonly page: Page }): unknown => {
-  const { hand, view, bots, setup, seen, hands, net, lossBb, review } = page.state;
+  const { hand, view, bots, setup, seen, hands, net, review } = page.state;
   return JSON.parse(
-    JSON.stringify({ hand, view, bots, setup, seen, hands, net, lossBb: Math.round(lossBb * 1e4) / 1e4, review }, (_, v: unknown) =>
+    JSON.stringify({ hand, view, bots, setup, seen, hands, net, review }, (_, v: unknown) =>
       typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 1e4) / 1e4 : v,
     ),
   );
@@ -51,7 +51,7 @@ it('a table comes back from the storage of the browser, in the middle of a hand 
   await isThere(first.page);
   await checkDown(first.page);
   expect(first.page.state).toMatchObject({ phase: 'over', hands: 1 });
-  expect(first.page.state.lossBb).toBeGreaterThan(0);
+  expect(first.page.state.review!.lossBb).toBeGreaterThan(0);
   first.page.session.next();
   await first.page.rest();
   expect(first.page.state.phase).toBe('your-turn');
@@ -183,15 +183,14 @@ it('two pages that go on from the same table keep their hands apart, and the nex
   void second.page.session.resume();
   await isThere(second.page);
 
-  // The hand of the second page ends last. But then the coach answers on the first one, which saves its table once more.
-  first.page.brain.lag = (question) => (question === 'review' ? 5000 : 0);
   const pages = [first.page, second.page];
   for (const page of pages) {
     page.session.next();
     await checkDown(page);
     expect(page.state.hand!.config.number).toBe(2);
   }
-  await first.page.clock.pass(60_000);
+  // The hand of the second page has ended last. But then chips are bought on the first one, which saves its table once more.
+  first.page.session.rebuy();
   const ids = pages.map(({ state }) => state.hand!.config.id);
   // The disk is a step behind.
   await new Promise((done) => setTimeout(done, 50));

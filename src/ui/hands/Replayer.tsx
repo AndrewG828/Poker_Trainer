@@ -66,7 +66,6 @@ export function Replayer({ record, start, children }: ReplayerProps) {
     const scroller = stage.current?.closest('[data-scroller]');
     if (!isSplit && scroller && scroller.scrollTop > toleratedPx) scroller.scrollTo({ top: 0, behavior: prefersStill() ? 'auto' : 'smooth' });
   };
-  /** Whoever moves the table with a key wants to see it. */
   const showing =
     <A extends readonly unknown[]>(move: (...args: A) => void) =>
     (...args: A) => {

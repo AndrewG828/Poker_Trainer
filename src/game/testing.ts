@@ -2,7 +2,7 @@
 import type { BotDecision, Brain, BrainStatus, BrainTable, ChartIndex, ChartNode, DecisionFacts, Equity, HandFacts, SeatProfile, Tendency } from '@/brain/types';
 import { decision, option } from '@/coach/testing';
 import { seededRng, type Rng } from '@/poker/cards';
-import { legal } from '@/poker/rules';
+import { HERO, legal } from '@/poker/rules';
 import { scriptOf, stateAt } from '@/poker/script';
 import { play } from '@/poker/testing';
 import type { Action, Card, HandState, Hole } from '@/poker/types';
@@ -15,7 +15,6 @@ import { NEW_WALLET } from '@/store/wallet';
 import type { Clock } from './clock';
 import { decisionsIn } from './coaching';
 import { createSession } from './session';
-import { HERO } from './table';
 import type { Session, SessionPhase, SessionState } from './types';
 
 /* ------------------------------------------------------------------ */

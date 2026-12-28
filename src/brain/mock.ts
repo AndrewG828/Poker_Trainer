@@ -36,6 +36,7 @@ import {
   act,
   bigBlindSeat,
   createHand,
+  HERO,
   legal,
   MAX_PLAYERS,
   MIN_PLAYERS,
@@ -71,8 +72,6 @@ interface MockOptions {
 /* ------------------------------------------------------------------ */
 /* Vocabulary                                                          */
 /* ------------------------------------------------------------------ */
-
-const HERO = 0;
 
 /** Rarer than this counts as never. */
 const LIVE = 0.035;

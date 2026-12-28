@@ -6,13 +6,13 @@
 import type { SeatProfile } from '@/brain/types';
 import { flagsOf } from '@/coach/line';
 import { newDeck, shuffle, type Rng } from '@/poker/cards';
+import { HERO } from '@/poker/rules';
 import { replay } from '@/poker/script';
 import type { Card, Cents, HandConfig, HandState, Hole } from '@/poker/types';
 import { pickBots } from '@/store/bots';
 import { stake } from '@/store/session';
 import type { Bot, SavedSession, SeenPlay, TableSetup, TableTotals } from '@/store/types';
 
-export const HERO = 0;
 const HERO_ID = 'hero';
 const HERO_NAME = 'You';
 
@@ -44,14 +44,14 @@ export function newTable(setup: TableSetup, startedAt: number, rng: Rng): Table 
     hands: 0,
     startedAt,
     script: null,
-    totals: { net: 0, lossBb: 0, rated: 0, seen: {} },
+    totals: { net: 0, seen: {} },
     lastHand: null,
   };
 }
 
 /** A table from the store. Without its totals the chips still tell what was won. */
 export function readTable(saved: SavedSession): Table {
-  const { totals = { net: stake(saved) - saved.boughtIn, lossBb: 0, rated: 0, seen: {} } } = saved;
+  const { totals = { net: stake(saved) - saved.boughtIn, seen: {} } } = saved;
   return { ...saved, totals, lastHand: 'lastHand' in saved && typeof saved.lastHand === 'string' ? saved.lastHand : null };
 }
 
@@ -145,10 +145,4 @@ export function settled(table: Table, hand: HandState): Table {
     script: null,
     totals: { ...totals, net: totals.net + (hand.result?.net[HERO] ?? 0), seen: observed(totals.seen, hand) },
   };
-}
-
-/** The table once the coach knows what a hand has cost. */
-export function rated(table: Table, hand: number, lossBb: number): Table {
-  const { totals } = table;
-  return { ...table, totals: { ...totals, lossBb: totals.lossBb + lossBb, rated: Math.max(totals.rated, hand) } };
 }

@@ -159,8 +159,6 @@ export const isScript = (value: unknown): value is HandScript => {
 
 const isTotals = shape<TableTotals>({
   net: isInteger,
-  lossBb: isNumber,
-  rated: isCount,
   seen: recordOf(shape<SeenPlay>({ hands: isCount, entered: isCount, raised: isCount, bets: isCount, calls: isCount })),
 });
 

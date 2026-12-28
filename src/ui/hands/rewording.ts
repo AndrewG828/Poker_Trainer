@@ -4,10 +4,9 @@ import { outcome } from '@/coach/outcome';
 import { readNote } from '@/coach/readNote';
 import type { HandReview, Level } from '@/coach/types';
 import type { Units } from '@/coach/words';
+import { HERO } from '@/poker/rules';
 import type { HandState } from '@/poker/types';
 import { viewAt } from '@/poker/view';
-
-const HERO = 0;
 
 function allInOf({ config, events, players, result }: HandState, { net, allInLuck }: HandReview): HandFacts['allInEv'] {
   if (!result || allInLuck === null) return null;

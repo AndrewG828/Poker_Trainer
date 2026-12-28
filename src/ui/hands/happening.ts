@@ -2,11 +2,9 @@
 import { handName, listed } from '@/coach/words';
 import { formatAmountWithUnit } from '@/poker/format';
 import type { AmountUnits } from '@/poker/format';
-import { positionOf } from '@/poker/rules';
+import { HERO, positionOf } from '@/poker/rules';
 import { SEAT_NAMES } from '@/poker/seatNames';
 import type { ActionKind, Cents, HandConfig, HandEvent } from '@/poker/types';
-
-const HERO = 0;
 
 /** "You raise", "Rook raises" */
 const VERBS: Readonly<Record<ActionKind, readonly [you: string, other: string]>> = {

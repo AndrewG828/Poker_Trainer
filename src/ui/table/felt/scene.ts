@@ -7,8 +7,9 @@
 import { useLayoutEffect, useState } from 'react';
 import type { Pace } from '@/game/pacing';
 import { timeline, type Timeline } from '@/game/timeline';
+import { HERO } from '@/poker/rules';
 import type { TableView } from '@/poker/types';
-import { HERO, shareOfPot } from './looks';
+import { shareOfPot } from './looks';
 
 export interface Scene {
   /** Counts the views. */

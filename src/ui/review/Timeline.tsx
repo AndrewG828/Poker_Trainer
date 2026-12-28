@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import type { HandReview } from '@/coach/types';
 import type { AmountUnits } from '@/poker/format';
+import { HERO } from '@/poker/rules';
 import type { Card, HandConfig, Street } from '@/poker/types';
 import { CardRow } from '@/ui/cards';
 import { prefersStill } from '@/ui/kit';
@@ -17,7 +18,7 @@ interface TimelineProps {
 
 /** The cards that came with a street. Before the flop these are the player's own. */
 function cardsOf({ seats, runout }: HandConfig, street: Street): readonly Card[] {
-  return street === 0 ? seats[0].hole : street === 1 ? runout.slice(0, 3) : [runout[street + 1]];
+  return street === 0 ? seats[HERO].hole : street === 1 ? runout.slice(0, 3) : [runout[street + 1]];
 }
 
 /** The hand from left to right: the streets with their cards, and under them one graded dot per decision. */

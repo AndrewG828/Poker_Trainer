@@ -1,5 +1,6 @@
 /** Puts verdicts, words, prices and the result of a hand together. */
 import type { DecisionFacts, HandFacts } from '@/brain/types';
+import { HERO } from '@/poker/rules';
 import type { HandState } from '@/poker/types';
 import { explain } from './explain';
 import { verdict } from './grade';
@@ -42,7 +43,7 @@ function focusOf(decisions: readonly ReviewedDecision[]): number {
 
 export function reviewHand(state: HandState, facts: HandFacts, level: Level, units: Units = 'bb'): HandReview {
   const decisions = facts.decisions.map((d) => reviewDecision(d, level, units));
-  const net = state.result?.net[0] ?? 0;
+  const net = state.result?.net[HERO] ?? 0;
   return {
     handId: facts.handId,
     decisions,

@@ -1,11 +1,11 @@
 /** Which part has to play what after a new view: the stages of the timeline, spread over the seats and the chips. */
 import type { Stage } from '@/game/timeline';
+import { HERO } from '@/poker/rules';
 import type { Cents, TableView } from '@/poker/types';
 import type { TableFormats } from './amounts';
 import { chipsFor, THICKNESS } from './chipStack';
 import type { Counting } from './Count';
 import type { TableLayout } from './layout';
-import { HERO } from './looks';
 import { appearAfter, dealt, fadeIn, fadeOut, gathered, middleOf, middleOfCard, paidIn, passedOn, pushed, thrown, turnedUp, vanishAfter, type Motion, type Point } from './motion';
 import { betPile, chipRoom, heroParts, potPile, seatParts, type CardPlaces, type PilePlace } from './parts';
 import type { Scene } from './scene';

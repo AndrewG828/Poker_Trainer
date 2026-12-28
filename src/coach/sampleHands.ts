@@ -8,14 +8,13 @@ import type { SpotKind } from '@/brain/types';
 import { classCells, classOf, newDeck, seededRng, shuffle, type Rng } from '@/poker/cards';
 import { equities } from '@/poker/equity';
 import { holding, score } from '@/poker/evaluator';
-import { act, createHand, legal, positionOf, postflopOrder } from '@/poker/rules';
+import { act, createHand, HERO, legal, positionOf, postflopOrder } from '@/poker/rules';
 import type { Action, Card, Cents, HandConfig, HandState, Hole, Legal, Position } from '@/poker/types';
 import { clamp01 } from './facts';
 import { severity } from './grade';
 import { flagsOf, isAggressive, steps } from './line';
 import type { ActionClass, DecisionSummary, HandSummary } from './types';
 
-const HERO = 0;
 const BB: Cents = 1000;
 const NAMES = ['You', 'Kit', 'Mara', 'Theo', 'Ada', 'Nils'];
 /** Monday, 30 November 2026, evening. */

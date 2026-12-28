@@ -1,9 +1,10 @@
 /** The table in words, for those who listen: a summary of every seat, and one short sentence for everything that happens. */
 import { formatAmount, formatAmountWithUnit, formatBb, formatPercent, type AmountUnits } from '@/poker/format';
+import { HERO } from '@/poker/rules';
 import { SEAT_NAMES } from '@/poker/seatNames';
 import type { Card, Cents, Position, TableView } from '@/poker/types';
 import { spokenCard } from '@/ui/cards';
-import { actionShown, chanceOf, holeOf, HERO, lastAction, type LookOptions } from './looks';
+import { actionShown, chanceOf, holeOf, lastAction, type LookOptions } from './looks';
 import type { Scene } from './scene';
 
 const listed = (items: readonly string[]): string => (items.length < 2 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`);

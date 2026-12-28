@@ -1,9 +1,7 @@
 /** Hands as scripts: the starting position plus the actions, from which the rules rebuild everything else. */
 import type { HandScript } from '@/store/types';
-import { act, createHand } from './rules';
+import { act, createHand, HERO } from './rules';
 import type { HandState } from './types';
-
-const HERO = 0;
 
 export const replay = ({ config, actions }: HandScript): HandState => actions.reduce(act, createHand(config));
 

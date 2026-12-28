@@ -1,12 +1,10 @@
 /** The few numbers that are kept about every hand for ever. */
-import { positionOf } from '@/poker/rules';
+import { HERO, positionOf } from '@/poker/rules';
 import type { HandState } from '@/poker/types';
 import { chosenOption, handShares, isInRange, optionClass, played, type Shares } from './facts';
 import { betterAgainstThem } from './grade';
 import { flagsOf } from './line';
 import type { ActionClass, DecisionSummary, HandReview, HandSummary, ReviewedDecision } from './types';
-
-const HERO = 0;
 
 /** Enough for statistics, and much shorter in storage. */
 const short = (x: number): number => Math.round(x * 1000) / 1000;

@@ -40,7 +40,6 @@ export function ending(hand: HandSummary): string {
   return isWalk(hand) ? 'Everyone folded' : `Won ${onStreet(lastStreet(board))}`;
 }
 
-/** What stands in the place of the grade where there is none: "Easy fold", "Not reviewed yet". */
 export function nameWithoutGrade(hand: HandSummary): string {
   if (!hand.reviewed) return 'Not reviewed yet';
   const last = hand.decisions.at(-1);

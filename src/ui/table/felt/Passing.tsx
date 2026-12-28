@@ -1,7 +1,8 @@
 /** Things that are only there while they move: chips on their way to a winner, and the cards of the last hand. */
 import { useMemo } from 'react';
+import { HERO } from '@/poker/rules';
 import type { TableView } from '@/poker/types';
-import { HERO, markIn, seatLook } from './looks';
+import { markIn, seatLook } from './looks';
 import { appearAfter, cleared, useMotion } from './motion';
 import { potStack, winnings, type Drawing } from './moves';
 import { boardPlaces, heroParts, seatParts } from './parts';

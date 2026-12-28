@@ -4,10 +4,9 @@
  * player's own cards at showdown, belong to the frame before them, so that no
  * press on "forward" is ever without effect.
  */
+import { HERO } from '@/poker/rules';
 import type { HandConfig, HandEvent, TableView } from '@/poker/types';
 import { viewAt } from '@/poker/view';
-
-const HERO = 0;
 
 export interface Film {
   readonly config: HandConfig;

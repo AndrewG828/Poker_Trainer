@@ -1,6 +1,7 @@
 /** The choices for a new table, what they cost, and the one that was made last. */
 import { buyInOf } from '@/game/table';
 import { formatMoney } from '@/poker/format';
+import { HERO } from '@/poker/rules';
 import { replay } from '@/poker/script';
 import type { Cents } from '@/poker/types';
 import { stake } from '@/store/session';
@@ -62,7 +63,7 @@ export function payable(wish: TableSetup, money: Cents): TableSetup | null {
 }
 
 /** Chips in the pot of a hand that is still going on. Whoever gets up now leaves them there. */
-export const chipsInPot = (table: SavedSession): Cents => (table.script ? replay(table.script).players[0].total : 0);
+export const chipsInPot = (table: SavedSession): Cents => (table.script ? replay(table.script).players[HERO].total : 0);
 
 /** What the player can sit down with after getting up from the open table. */
 export const moneyFor = (worth: Cents, table: SavedSession | null): Cents => worth - (table ? chipsInPot(table) : 0);

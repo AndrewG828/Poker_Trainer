@@ -5,7 +5,7 @@ import { scriptOf } from '@/poker/script';
 import { play } from '@/poker/testing';
 import type { SavedSession, TableSetup } from '@/store/types';
 import { isSession } from '@/store/validate';
-import { buyInOf, chipsOf, deal, nextStacks, newTable, profilesOf, rated, readTable, settled, withStacks, type Table } from './table';
+import { buyInOf, chipsOf, deal, nextStacks, newTable, profilesOf, readTable, settled, withStacks, type Table } from './table';
 
 const SETUP: TableSetup = { players: 4, bb: 200, depth: 100, opponents: 'mixed', freshStacks: false };
 const FULL = 20_000;
@@ -115,11 +115,6 @@ describe('after a hand', () => {
     });
     expect(settled(after, hand).totals.seen[after.bots[0].id].hands).toBe(2);
   });
-
-  it('the coach adds what it has cost, later and in any order', () => {
-    const later = rated(rated(after, 2, 1.5), 1, 0.25);
-    expect(later.totals).toMatchObject({ lossBb: 1.75, rated: 2, net: after.totals.net });
-  });
 });
 
 describe('the chips to take along', () => {
@@ -133,7 +128,7 @@ describe('the chips to take along', () => {
 });
 
 describe('a table from the store', () => {
-  const totals = { net: -300, lossBb: 2.5, rated: 7, seen: { gus: { hands: 3, entered: 1, raised: 1, bets: 2, calls: 0 } } };
+  const totals = { net: -300, seen: { gus: { hands: 3, entered: 1, raised: 1, bets: 2, calls: 0 } } };
 
   it('keeps its totals and the name of its last hand', () => {
     const kept = table({ totals, lastHand: 'k3-7-abcd' });
@@ -142,7 +137,7 @@ describe('a table from the store', () => {
 
   it('can do without them', () => {
     const { totals: _, lastHand: __, ...bare } = table({ stacks: [26_000, FULL, FULL, FULL] });
-    expect(readTable(bare)).toEqual({ ...bare, totals: { net: 6_000, lossBb: 0, rated: 0, seen: {} }, lastHand: null });
+    expect(readTable(bare)).toEqual({ ...bare, totals: { net: 6_000, seen: {} }, lastHand: null });
   });
 
   it('knows the net result before a running hand', () => {

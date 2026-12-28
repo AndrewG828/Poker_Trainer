@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { pace } from '@/game/pacing';
 import type { Pace } from '@/game/pacing';
 import { timeline } from '@/game/timeline';
+import { HERO } from '@/poker/rules';
 import { shallowEqual, useStore } from '@/store/createStore';
 import { settings } from '@/store/settings';
 import { lastFrame, viewOf } from './film';
@@ -12,8 +13,6 @@ const BEFORE_OTHERS = 350;
 const BEFORE_HERO = 1100;
 /** From "play" on the last frame to the first action of the hand. */
 const BEFORE_RESTART = 700;
-
-const HERO = 0;
 
 interface Position {
   readonly frame: number;

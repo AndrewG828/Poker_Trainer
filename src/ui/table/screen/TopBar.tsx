@@ -1,6 +1,7 @@
-import { buyInOf, HERO } from '@/game/table';
+import { buyInOf } from '@/game/table';
 import type { SessionState } from '@/game/types';
 import { formatBb, formatMoney } from '@/poker/format';
+import { HERO } from '@/poker/rules';
 import type { Cents } from '@/poker/types';
 import { useStore } from '@/store/createStore';
 import { savedSession, stake } from '@/store/session';

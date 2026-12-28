@@ -5,10 +5,8 @@
 import { cardName } from '@/poker/cards';
 import { evaluate } from '@/poker/evaluator';
 import { formatMoney } from '@/poker/format';
-import { positionOf } from '@/poker/rules';
+import { HERO, positionOf } from '@/poker/rules';
 import type { Card, Cents, HandConfig, HandEvent, HandState } from '@/poker/types';
-
-const HERO = 0;
 
 const money = (cents: Cents): string => formatMoney(cents).replaceAll(',', '');
 const inBrackets = (cards: readonly Card[]): string => `[${cards.map(cardName).join(' ')}]`;

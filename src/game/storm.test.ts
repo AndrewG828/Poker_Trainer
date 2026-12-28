@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { createMockBrain } from '@/brain/mock';
 import type { Brain } from '@/brain/types';
 import { seededRng, type Rng } from '@/poker/cards';
-import { legal } from '@/poker/rules';
+import { HERO, legal } from '@/poker/rules';
 import { scriptOf } from '@/poker/script';
 import { randomAction } from '@/poker/testing';
 import type { Action, Cents } from '@/poker/types';
@@ -20,7 +20,6 @@ import type { TableSetup } from '@/store/types';
 import { START } from '@/store/wallet';
 import { decisionsIn } from './coaching';
 import { fits, priceOn } from './queue';
-import { HERO } from './table';
 import { forgetEverything, settle, StandIn, VirtualClock, Visit } from './testing';
 import type { Queued, SessionState } from './types';
 
@@ -227,7 +226,7 @@ class Storm {
     };
     this.giveUp();
     await this.visit.session.open(setup);
-    expect(this.state).toMatchObject({ setup, hands: 0, net: 0, lossBb: 0, seen: {}, practice: null });
+    expect(this.state).toMatchObject({ setup, hands: 0, net: 0, seen: {}, practice: null });
     return 'open';
   }
 
@@ -383,9 +382,6 @@ class Storm {
       expect(state.review).not.toBeNull();
     }
     const hands = await summaries();
-    const table = savedSession.get()?.startedAt.toString(36);
-    const cost = hands.reduce((sum, { id, practice, lossBb }) => sum + (!practice && id.startsWith(`${table}-`) ? lossBb : 0), 0);
-    expect(state.lossBb).toBeCloseTo(cost, 1);
     const practised = hands.filter(({ practice }) => practice).length;
     expect(practised).toBeGreaterThanOrEqual(this.practised.size);
     expect(practised).toBeLessThanOrEqual(this.tally.retries);

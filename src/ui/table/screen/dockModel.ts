@@ -4,8 +4,9 @@
  */
 import type { ReviewedDecision } from '@/coach/types';
 import { canBeAsked, priceOn } from '@/game/queue';
-import { buyInOf, HERO } from '@/game/table';
+import { buyInOf } from '@/game/table';
 import type { Queued, SessionState } from '@/game/types';
+import { HERO } from '@/poker/rules';
 import { betFacts, presets, type BetFacts, type Preset } from '@/poker/sizing';
 import type { Cents, HandState, Legal, Street } from '@/poker/types';
 

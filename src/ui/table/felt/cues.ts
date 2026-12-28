@@ -1,8 +1,9 @@
 /** What is heard at which moment of a movement, in step with what is seen. */
 import type { SoundName } from '@/game/sound';
+import { HERO } from '@/poker/rules';
 import type { TableView } from '@/poker/types';
 import type { TableLayout } from './layout';
-import { HERO, lastAction } from './looks';
+import { lastAction } from './looks';
 import { middleOf } from './motion';
 import type { Scene } from './scene';
 

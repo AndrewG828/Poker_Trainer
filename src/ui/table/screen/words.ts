@@ -1,7 +1,7 @@
 /** The sentences of the table: the quiet line in the dock, and what a screen reader hears from it. */
-import { HERO } from '@/game/table';
 import type { SessionState } from '@/game/types';
 import { formatAmountWithUnit, formatBb, formatPercent, type AmountUnits } from '@/poker/format';
+import { HERO } from '@/poker/rules';
 import type { Cents, HandCategory, HandValue, TableView } from '@/poker/types';
 import type { WatchDock } from './dockModel';
 

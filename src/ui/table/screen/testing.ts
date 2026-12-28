@@ -29,7 +29,6 @@ export function sessionWith(hand: HandState, more: Partial<SessionState> = {}): 
     skipping: false,
     hands: 0,
     net: 0,
-    lossBb: 0,
     ...more,
   };
 }

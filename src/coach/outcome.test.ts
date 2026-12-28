@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BotStyle, DecisionFacts, HandFacts, OptionFacts, Tier } from '@/brain/types';
+import { HERO } from '@/poker/rules';
 import { playHand } from '@/poker/testing';
 import type { HandState, Street } from '@/poker/types';
 import { BAD_BEAT, MISSED_VALUE } from './fixtures';
@@ -11,8 +12,6 @@ import { decision, option, villain } from './testing';
 import type { HandReview, Outcome, OutcomeTone } from './types';
 
 const BB = 200;
-const HERO = 0;
-
 /** What to change about one of the hero's decisions. Without it every decision is the only right one. */
 interface Twist {
   /** Which action of the hero, counted from 0. */

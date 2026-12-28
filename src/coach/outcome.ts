@@ -6,6 +6,7 @@
  */
 import type { DecisionFacts, HandFacts } from '@/brain/types';
 import { holding, score } from '@/poker/evaluator';
+import { HERO } from '@/poker/rules';
 import type { Card, HandState, Hole, Street } from '@/poker/types';
 import { chosenOption, mainVillain, optionClass } from './facts';
 import { lossShare } from './grade';
@@ -14,8 +15,6 @@ import { chanceText, isCloseToPrice, isPlausible, needed, playsLike } from './pr
 import { asTheyPlay } from './reads';
 import type { Outcome, OutcomeTone, ReviewedDecision } from './types';
 import { average, capital, givenUp, handName, isOnePair, listed, madeName, percent, withArticle, type Units } from './words';
-
-const HERO = 0;
 
 /** Win chances when the money went in: from here on a loss is a bad beat, a favourite losing, a coin flip. */
 const BAD_BEAT = 0.8;

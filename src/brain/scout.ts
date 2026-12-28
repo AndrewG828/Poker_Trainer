@@ -4,10 +4,11 @@
  * everybody with a style of their own plays, and looks at each decision of the
  * player when it comes up. Hands without such opponents cost it nothing.
  */
+import { HERO } from '@/poker/rules';
 import type { Action, HandState } from '@/poker/types';
 import { viewAt } from '@/poker/view';
 import type { Engine, RawFacts } from './engine';
-import { Follower, HERO, LEAST_WORK, type Case as BaseCase } from './follower';
+import { Follower, LEAST_WORK, type Case as BaseCase } from './follower';
 import { isSameAction, publicPart } from './hand';
 import { isOffPolicy } from './seats';
 import type { BotStyle, DecisionFacts, ReadFacts, ReadOption, SeatProfile } from './types';

@@ -7,10 +7,8 @@
  * first reveal, or with the award, whichever comes first.
  */
 import { evaluate } from './evaluator';
-import { applyEvent, beforeFirstEvent, positionOf, sidePots, type Pot, type Progress } from './rules';
+import { applyEvent, beforeFirstEvent, HERO, positionOf, sidePots, type Pot, type Progress } from './rules';
 import type { Card, Cents, HandConfig, HandEvent, Hole, SeatView, TableView } from './types';
-
-const HERO = 0;
 
 /** The last thing each seat did since the latest street began. */
 function lastActions(events: readonly HandEvent[]): Map<number, SeatView['last']> {

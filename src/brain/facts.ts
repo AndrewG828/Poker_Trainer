@@ -8,12 +8,11 @@
 import { COMBOS, newDeck, rankOf, suitOf } from '@/poker/cards';
 import { holding, score } from '@/poker/evaluator';
 import { allHands, averageOver, massOf, massWithout, toGrid } from '@/poker/ranges';
-import { act, legal, positionOf, postflopOrder } from '@/poker/rules';
+import { act, HERO, legal, positionOf, postflopOrder } from '@/poker/rules';
 import type { Action, Card, Cents, HandState, Hole } from '@/poker/types';
 import { viewAt } from '@/poker/view';
 import type { DecisionFacts, HandFacts, OptionFacts, RangeClass, SpotKind, Tier, VillainFacts } from './types';
 
-const HERO = 0;
 const [FOUR, TEN, ACE] = [2, 8, 12];
 
 type ByCombo = Float32Array;

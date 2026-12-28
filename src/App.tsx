@@ -47,7 +47,6 @@ const QUIET_MS = 1200;
 /**
  * Everything is small, so it comes while nothing else happens: later taps are then instant. One after the other, because
  * the engine needs the line more. The first one that does not arrive ends it: Safari would never ask for the others again.
- * After that the coach can make up for the reviews that are missing.
  */
 async function fetchAhead(): Promise<void> {
   for (const load of [loadTable, loadHands, loadHand, loadRanges, loadProgress, loadSettings]) await load();

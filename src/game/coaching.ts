@@ -9,12 +9,12 @@ import type { Brain, DecisionFacts, HandFacts } from '@/brain/types';
 import { reviewDecision, reviewHand } from '@/coach/review';
 import { summarize } from '@/coach/summary';
 import type { HandReview, HandSummary } from '@/coach/types';
+import { HERO } from '@/poker/rules';
 import { scriptOf } from '@/poker/script';
 import type { HandState } from '@/poker/types';
 import { saveHand, updateReview } from '@/store/history';
 import { settings } from '@/store/settings';
 import type { Bot, HandRecord, Settings } from '@/store/types';
-import { HERO } from './table';
 import type { SessionState } from './types';
 
 /** A hand that is over. */
@@ -57,11 +57,6 @@ export class Coaching {
     private readonly brain: Brain,
     private readonly wake: () => void,
   ) {}
-
-  /** What the hand has cost, in big blinds. Null if nobody knows yet. */
-  get cost(): number | null {
-    return this.facts && this.review && this.review.lossBb;
-  }
 
   upTo(decision: number): readonly DecisionFacts[] {
     const earlier = this.before.filter(({ index }) => index < (this.from ?? 0));

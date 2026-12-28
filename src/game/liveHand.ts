@@ -10,13 +10,12 @@
  */
 import type { Brain, DecisionFacts } from '@/brain/types';
 import type { Rng } from '@/poker/cards';
-import { act, legal } from '@/poker/rules';
+import { act, HERO, legal } from '@/poker/rules';
 import type { Action, HandState, Legal, TableView } from '@/poker/types';
 import { viewAt } from '@/poker/view';
 import type { Clock } from './clock';
 import { thinkTime, type Pace } from './pacing';
 import { answerWith, canBeAsked, fits, isForOneStreet } from './queue';
-import { HERO } from './table';
 import { isBig } from './thinking';
 import { timeline } from './timeline';
 import type { Queued, SessionState } from './types';

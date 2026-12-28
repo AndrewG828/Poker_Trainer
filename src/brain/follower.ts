@@ -1,10 +1,9 @@
+import { HERO } from '@/poker/rules';
 import type { HandState } from '@/poker/types';
 import type { Engine } from './engine';
 import { continues, startHand, type PublicHand } from './hand';
 import { Loop, Pace } from './loop';
 import { playerNumber } from './seats';
-
-export const HERO = 0;
 
 /** Somebody else's action needs this share of the usual work before the hand can move on (see `bots.ts`). */
 export const LEAST_WORK = 0.4;

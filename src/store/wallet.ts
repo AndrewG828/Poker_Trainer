@@ -40,6 +40,7 @@
  *
  * `bankroll.ts`, `session.ts` and `otherTabs.ts` are the doors to this file.
  */
+import { HERO } from '@/poker/rules';
 import type { Cents } from '@/poker/types';
 import { createStore, type Readable } from './createStore';
 import { createSlot, type TextArea } from './storage';
@@ -83,7 +84,7 @@ export const NEW_WALLET: Wallet = {
 /** The player's chips on a saved table. */
 export function stake(table: SavedSession | null): Cents {
   if (!table) return 0;
-  return table.script ? table.script.config.seats[0].stack : table.stacks[0];
+  return table.script ? table.script.config.seats[HERO].stack : table.stacks[HERO];
 }
 
 export const worth = ({ balance, moving, table }: Wallet): Cents => balance + moving + stake(table);

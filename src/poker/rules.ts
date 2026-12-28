@@ -38,6 +38,7 @@ import type {
 
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 8;
+export const HERO = 0;
 
 const POSITIONS: Readonly<Record<number, readonly Position[]>> = {
   2: ['BTN', 'BB'],

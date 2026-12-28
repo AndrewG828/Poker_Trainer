@@ -9,7 +9,7 @@
 import type { Brain, BrainStatus, DecisionFacts } from '@/brain/types';
 import { secureRng, type Rng } from '@/poker/cards';
 import { formatMoney } from '@/poker/format';
-import { act, createHand, legal } from '@/poker/rules';
+import { act, createHand, HERO, legal } from '@/poker/rules';
 import { replay, scriptOf, stateAt } from '@/poker/script';
 import type { Cents, HandState } from '@/poker/types';
 import { bankroll, buyIn, cashOut } from '@/store/bankroll';
@@ -23,7 +23,7 @@ import { systemClock, type Clock } from './clock';
 import { Coaching, decisionsIn } from './coaching';
 import { checkOrFold, LiveHand } from './liveHand';
 import { pace, type Pace } from './pacing';
-import { buyInOf, chipsOf, deal, HERO, newTable, nextStacks, profilesOf, rated, readTable, settled, withStacks, type Table } from './table';
+import { buyInOf, chipsOf, deal, newTable, nextStacks, profilesOf, readTable, settled, withStacks, type Table } from './table';
 import type { Session, SessionState } from './types';
 
 interface SessionOptions {
@@ -59,7 +59,6 @@ const CLOSED: Omit<SessionState, 'pace'> = {
   skipping: false,
   hands: 0,
   net: 0,
-  lossBb: 0,
 };
 
 const nothing = (): void => {};
@@ -73,8 +72,6 @@ export function createSession({ brain, clock = systemClock, rng = secureRng() }:
   let loading: BrainStatus | null = null;
   /** The totals as the player knows them: a hand counts once its end has been seen. */
   let known: Pick<SessionState, 'hands' | 'net' | 'seen'> = CLOSED;
-  /** Hands of this table that are over, while what they have cost is not part of the totals yet. */
-  const unrated = new Set<Played>();
 
   const current = (): Played | null => practice ?? game;
 
@@ -127,7 +124,6 @@ export function createSession({ brain, clock = systemClock, rng = secureRng() }:
       skipping: live?.isSkipping ?? false,
       hands: known.hands,
       net: known.net,
-      lossBb: table.totals.lossBb,
     };
   }
 
@@ -152,16 +148,9 @@ export function createSession({ brain, clock = systemClock, rng = secureRng() }:
     publish();
   }
 
-  /** The totals follow the picture, and the coach. */
+  /** The totals follow the picture. */
   function count(): void {
-    if (!table) return;
-    if (game?.live.isSeen) known = { hands: table.hands, net: table.totals.net, seen: table.totals.seen };
-    for (const played of unrated) {
-      const { live, coaching } = played;
-      if (!live.isSeen || coaching.cost === null) continue;
-      unrated.delete(played);
-      save(rated(table, live.hand.config.number, coaching.cost));
-    }
+    if (table && game?.live.isSeen) known = { hands: table.hands, net: table.totals.net, seen: table.totals.seen };
   }
 
   /** The table that is on its way to the store. News of other pages may come with it, and then the store changes twice. */
@@ -263,7 +252,6 @@ export function createSession({ brain, clock = systemClock, rng = secureRng() }:
     if (!isOutrun) coaching.keep(before.bots);
     void coaching.examine();
     if (played.practice || isOutrun) return;
-    unrated.add(played);
     // Until the old notes are loaded, the new ones must not replace them.
     if (hasMemory) brain.exportMemory().then(saveMemory, nothing);
   }
@@ -305,7 +293,6 @@ export function createSession({ brain, clock = systemClock, rng = secureRng() }:
     const hand = replay(record.script);
     game = put(hand, 'at-rest');
     game.coaching.recall(hand, record);
-    if (of.totals.rated < of.handNumber) unrated.add(game);
     run();
   }
 
@@ -378,7 +365,6 @@ export function createSession({ brain, clock = systemClock, rng = secureRng() }:
   /** There is no table any more. Whatever is still on its way for it will find nobody. */
   function close(): void {
     table = game = practice = loading = starting = null;
-    unrated.clear();
     known = CLOSED;
     run();
   }

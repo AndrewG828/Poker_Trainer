@@ -8,12 +8,12 @@
  * players the solver keeps the whole street, and all decisions on it are read
  * off once the street is over and the solution is at its best.
  */
-import { act, createHand } from '@/poker/rules';
+import { act, createHand, HERO } from '@/poker/rules';
 import type { Action, Card, HandState, Hole, Street } from '@/poker/types';
 import { viewAt } from '@/poker/view';
 import type { RawFacts } from './engine';
 import { allInValue, decisionFacts } from './facts';
-import { Follower, HERO, LEAST_WORK, type Case as BaseCase } from './follower';
+import { Follower, LEAST_WORK, type Case as BaseCase } from './follower';
 import { isSameAction, publicPart } from './hand';
 import { fromEngineSeat, isOffPolicy, toEngineSeat } from './seats';
 import type { DecisionFacts, Equity, HandFacts, LuckPoint, SeatProfile, Tier } from './types';

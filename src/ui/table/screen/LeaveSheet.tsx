@@ -1,5 +1,5 @@
-import { HERO } from '@/game/table';
 import { formatAmountWithUnit, formatMoney, type AmountUnits } from '@/poker/format';
+import { HERO } from '@/poker/rules';
 import type { HandState } from '@/poker/types';
 import { Button, Sheet } from '@/ui/kit';
 

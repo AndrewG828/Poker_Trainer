@@ -26,7 +26,7 @@ const decision: DecisionSummary = {
 const STACKS = [100_000, 90_000, 80_000];
 const running = sampleSession({ stacks: STACKS, script: sampleScript('h', STACKS) });
 const summary = sampleSummary(1, { decisions: [decision], board: [] });
-const totals: TableTotals = { net: -300, lossBb: 2.5, rated: 7, seen: { bot1: { hands: 3, entered: 1, raised: 1, bets: 2, calls: 0 } } };
+const totals: TableTotals = { net: -300, seen: { bot1: { hands: 3, entered: 1, raised: 1, bets: 2, calls: 0 } } };
 
 const valid: readonly [string, Guard<unknown>, unknown][] = [
   ['bot', isBot, sampleBot(1)],
@@ -127,10 +127,15 @@ describe('what may be read from storage', () => {
     const table = sampleSession({ totals });
     expect(readSession(table)).toBe(table);
     expect(readSession(sampleSession())).toEqual(sampleSession());
-    for (const damaged of [5, null, { ...totals, lossBb: NaN }, { ...totals, seen: { bot1: { hands: 'many' } } }]) {
+    for (const damaged of [5, null, { ...totals, net: NaN }, { ...totals, seen: { bot1: { hands: 'many' } } }]) {
       expect(readSession({ ...table, totals: damaged })).toEqual(sampleSession());
     }
     for (const gone of [null, 'table', { ...table, stacks: [1] }]) expect(readSession(gone)).toBeNull();
+  });
+
+  it('takes a table with the totals of an older version, which also counted what the play had cost', () => {
+    const table = sampleSession({ totals: { ...totals, lossBb: 2.5, rated: 7 } as TableTotals });
+    expect(readSession(JSON.parse(JSON.stringify(table)))?.totals).toMatchObject(totals);
   });
 
   it('accepts only hands the rules can play through', () => {
