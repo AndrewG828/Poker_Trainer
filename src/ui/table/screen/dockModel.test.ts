@@ -72,7 +72,6 @@ describe('while others act', () => {
 });
 
 describe('at any moment of any hand', () => {
-  /** Whether the player gets another turn if all others put in as much as they can. */
   function canHaveATurn(hand: HandState): boolean {
     let state = hand;
     for (let options = legal(state); options && state.toAct !== 0; options = legal(state)) {

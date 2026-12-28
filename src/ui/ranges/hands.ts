@@ -19,7 +19,6 @@ export function usualAction({ freq }: Pick<ChartNode, 'freq'>, hand: number): nu
 export const regularActions = ({ freq }: Pick<ChartNode, 'freq'>, hand: number): readonly number[] =>
   freq.flatMap((row, action) => (row[hand] >= IN_MIX ? [action] : []));
 
-/** The gap between two actions, in big blinds, that the errors of the chart can explain. The coach allows the same at the table. */
 export function toleranceAt(trail: Trail, a: number, b: number): number {
   const { actions } = lastOf(trail);
   const spot = spotAfter(trail);

@@ -133,7 +133,6 @@ const bigPot = '600 c | x 800 c | x 1600 c | x 3200 c';
 /** The opponent bets every street, the hero calls three times. */
 const calledDown = '600 c | 800 c | 1600 c | 3200 c';
 
-/** Balanced play folds the hand, but the raise costs next to nothing. */
 const looseRaise: Twist = { at: 0, better: 'fold', loss: 0.04 };
 
 const check = (tale: Tale, tone: OutcomeTone, label: string, text: RegExp | string): void => {

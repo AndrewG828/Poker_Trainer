@@ -81,7 +81,6 @@ export async function analyse(record: HandRecord): Promise<void> {
   }
 }
 
-/** Stores what the coach of today says about a hand that an older version has judged, so that the lists say the same as the review. */
 export async function broughtUpToDate(record: HandRecord): Promise<HandRecord> {
   const { summary: { id, time, practice }, script, review: stored } = record;
   if (!stored || isJudgedAsToday(stored)) return record;

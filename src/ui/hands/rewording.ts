@@ -34,13 +34,12 @@ export function reworded(hand: HandState, review: HandReview, level: Level, unit
 }
 
 const LEVELS: readonly Level[] = ['beginner', 'standard', 'expert'];
-/** Big blinds. What storage rounds away can move a loss by this much. */
-const ROUNDING = 0.01;
+const STORAGE_ROUNDING_BB = 0.01;
 
 const isSameVerdict = (a: Verdict, b: Verdict): boolean =>
-  a.grade === b.grade && a.best === b.best && a.free === b.free && a.read === b.read && a.unsure === b.unsure && Math.abs(a.lossBb - b.lossBb) < ROUNDING;
+  a.grade === b.grade && a.best === b.best && a.free === b.free && a.read === b.read && a.unsure === b.unsure && Math.abs(a.lossBb - b.lossBb) < STORAGE_ROUNDING_BB;
 
-/** False for the verdicts of an older version. Nobody has stored the level they were given at. */
+/** Any level will do: nobody has stored the one that the verdicts were given at. */
 export const isJudgedAsToday = ({ decisions }: HandReview): boolean =>
   LEVELS.some((level) => decisions.every(({ facts, verdict: given }) => isSameVerdict(given, verdict(facts, level))));
 

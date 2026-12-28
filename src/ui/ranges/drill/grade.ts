@@ -1,5 +1,5 @@
 /** Judges an answer of the drill by the chart, with the measures of the coach. */
-import { CLEARLY_AHEAD, IN_MIX } from '@/coach/grade';
+import { CLEARLY_AHEAD_BB, IN_MIX } from '@/coach/grade';
 import { regularActions, toleranceAt, usualAction } from '../hands';
 import { lastOf, type Trail } from '../line';
 
@@ -30,7 +30,7 @@ export function judge(trail: Trail, hand: number, choice: number): Verdict {
 
   // The best of what balanced play really does here. The value of a play that never happens is only a guess.
   const top = regularActions(node, hand).reduce((a, b) => (node.ev[b][hand] > node.ev[a][hand] ? b : a), usual);
-  const best = node.ev[top][hand] - node.ev[usual][hand] < CLEARLY_AHEAD ? usual : top;
+  const best = node.ev[top][hand] - node.ev[usual][hand] < CLEARLY_AHEAD_BB ? usual : top;
   const cost = node.ev[best][hand] - value;
   return cost <= toleranceAt(trail, top, choice) ? { mark: 'fine', cost: 0, best } : { mark: 'wrong', cost, best };
 }

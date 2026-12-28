@@ -49,12 +49,11 @@ describe('a stored review', () => {
 });
 
 describe('a review by an older version', () => {
-  /** As it comes back from storage. */
-  const kept = (review: HandReview): HandReview => JSON.parse(JSON.stringify(review, (_, value: unknown) => (typeof value === 'number' ? Math.round(value * 1e4) / 1e4 : value)));
+  const fromStorage = (review: HandReview): HandReview => JSON.parse(JSON.stringify(review, (_, value: unknown) => (typeof value === 'number' ? Math.round(value * 1e4) / 1e4 : value)));
 
   it('is told from one of today, whatever the level was then', () => {
     for (const { hand, facts } of HANDS) {
-      for (const level of LEVELS) expect(isJudgedAsToday(kept(reviewHand(hand, facts, level)))).toBe(true);
+      for (const level of LEVELS) expect(isJudgedAsToday(fromStorage(reviewHand(hand, facts, level)))).toBe(true);
     }
   });
 

@@ -75,8 +75,7 @@ function colorsOf(facts: DecisionFacts): readonly string[] {
   });
 }
 
-/** Big blinds. Further behind, only what balanced play does now and then is as good as the best play. */
-const CLOSE = 0.2;
+const CLOSE_BB = 0.2;
 
 interface Judged {
   readonly facts: DecisionFacts;
@@ -94,7 +93,7 @@ export function playsOf({ facts: raw, verdict }: Judged, units: AmountUnits): re
     if (!best || o === best) return 'same';
     const gap = best.ev - o.ev;
     const isLevel = Math.abs(gap) <= balancedTolerance(facts, o, best) * facts.bb;
-    return isLevel && (o.freq >= IN_MIX || gap <= CLOSE * facts.bb) ? 'same' : gap;
+    return isLevel && (o.freq >= IN_MIX || gap <= CLOSE_BB * facts.bb) ? 'same' : gap;
   };
   const uniqueLabel = (o: OptionFacts): string => {
     let label = labelOf(facts, o, units);

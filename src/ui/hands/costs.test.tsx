@@ -27,7 +27,6 @@ function page(ui: ReactNode): HTMLElement {
 }
 const textOf = (el: HTMLElement, selector: string): string => el.querySelector(selector)?.textContent.replace('\u00a0', ' ').trim() ?? '';
 
-/** The same mistake in every place that names its cost, without the words around the number. */
 function everywhere(lossBb: number, { units, bb }: AmountUnits): Record<string, string> {
   changeSettings({ units });
   const money = { units, bb };

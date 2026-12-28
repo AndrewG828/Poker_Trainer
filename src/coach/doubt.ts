@@ -94,15 +94,13 @@ export function gapError(facts: DecisionFacts, a: OptionFacts, b: OptionFacts): 
 }
 
 export interface ChartSpot {
-  /** Big blinds in the middle after a call. */
-  readonly potOnceCalled: number;
+  readonly potBbOnceCalled: number;
   readonly rivals: number;
-  /** Somebody can still bet after a call. */
-  readonly playsOn: boolean;
+  readonly canBetLater: boolean;
 }
 
 /** The engine has the same rule for the decisions of real hands (`facts` in engine/src/session.rs). A test compares the two. */
-export function chartNoise(kind: ActionKind, { potOnceCalled, rivals, playsOn }: ChartSpot): number {
-  if (!playsOn || !(kind === 'call' || kind === 'check')) return CHART_ERROR_BB;
-  return Math.hypot(CHART_ERROR_BB, UNSEEN_FLOP_ERROR[rivals > 1 ? 'several' : 'one'] * potOnceCalled);
+export function chartNoise(kind: ActionKind, { potBbOnceCalled, rivals, canBetLater }: ChartSpot): number {
+  if (!canBetLater || !(kind === 'call' || kind === 'check')) return CHART_ERROR_BB;
+  return Math.hypot(CHART_ERROR_BB, UNSEEN_FLOP_ERROR[rivals > 1 ? 'several' : 'one'] * potBbOnceCalled);
 }

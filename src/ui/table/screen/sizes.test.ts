@@ -8,8 +8,8 @@ import { betFacts, presets, snapAmount, type BetFacts } from '@/poker/sizing';
 import { playHand, randomHand, type DealOptions } from '@/poker/testing';
 import { isBig, stepSize, usualSize } from './sizes';
 
-const TWO = [20_000, 20_000]; // blinds 100/200
-const THREE = [20_000, 20_000, 20_000];
+const TWO = [20_000, 20_000];
+const THREE = [20_000, 20_000, 20_000]; // blinds 100/200
 const usual = (stacks: readonly number[], line: string, deal?: DealOptions) => {
   const hand = playHand(stacks, line, deal);
   const options = presets(hand);
@@ -20,24 +20,23 @@ describe('usualSize', () => {
   it('is the same for every hand of a kind', () => {
     expect(usual(THREE, '')).toBe('2.5 bb');
     expect(usual(THREE, 'c c')).toBe('4.5 bb'); // one more for each limper
-    expect(usual([...THREE, 20_000], '500')).toBe('3x'); // the button against the cutoff
+    expect(usual([...THREE, 20_000], '500'), 'the button against the cutoff').toBe('3x');
     expect(usual(THREE, 'c c x | x x')).toBe('75%');
   });
 
   it('is more against a raise for whoever has to act first after the flop', () => {
     const FOUR = [...THREE, 20_000];
-    expect(usual(FOUR, 'f 500', { button: 3 })).toBe('4x'); // the small blind against the button
-    expect(usual(FOUR, 'f 500 f', { button: 2 })).toBe('4x'); // the big blind against the button
-    expect(usual(FOUR, 'f f 600', { button: 2 })).toBe('3x'); // the big blind acts after the small blind
-    expect(usual(TWO, '500', { button: 1 })).toBe('4x'); // the big blind with two players
-    expect(usual(TWO, 'c 700')).toBe('3x'); // the button with two players
-    expect(usual(FOUR, 'f 500 1500', { button: 2 })).toBe('2.5x'); // from the second re-raise on
-    expect(usual([4_000, 4_000], '400', { button: 1 })).toBe('3x'); // 20 bb
+    expect(usual(FOUR, 'f 500', { button: 3 }), 'the small blind against the button').toBe('4x');
+    expect(usual(FOUR, 'f 500 f', { button: 2 }), 'the big blind against the button').toBe('4x');
+    expect(usual(FOUR, 'f f 600', { button: 2 }), 'the big blind acts after the small blind').toBe('3x');
+    expect(usual(TWO, '500', { button: 1 }), 'the big blind with two players').toBe('4x');
+    expect(usual(TWO, 'c 700'), 'the button with two players').toBe('3x');
+    expect(usual(FOUR, 'f 500 1500', { button: 2 }), 'from the second re-raise on').toBe('2.5x');
+    expect(usual([4_000, 4_000], '400', { button: 1 }), '20 bb').toBe('3x');
   });
 
   it('is the preset nearest to what the charts raise to', async () => {
     const engine = await testEngine('bots');
-    /** Who raises after which folds, and the button. The player is in seat 0. */
     const SPOTS = [
       [2, 'r', 1],
       [4, 'r', 0],

@@ -71,7 +71,6 @@ interface Finding {
   readonly target: number;
   /** All decisions of this kind. */
   readonly chances: readonly DecisionSummary[];
-  /** Most of them came up between two players. */
   readonly isHeadsUp: boolean;
 }
 

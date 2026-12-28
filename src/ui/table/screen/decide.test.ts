@@ -74,11 +74,9 @@ describe('keys', () => {
   it('A changes no size until everything is in: without an answer the next R bets what was chosen before', () => {
     expect(press(FREE, ['all-in', 'back', 'bet'], false).played).toEqual({ kind: 'bet', to: 460 });
     expect(press(FREE, [{ do: 'preset', index: 1 }, 'all-in', 'back', 'bet'], false).played).toEqual({ kind: 'bet', to: 300 });
-    // First the question about the fold, then the one about everything.
     expect(press(FREE, ['fold', 'all-in', 'back']).choice.to).toBe(460);
     expect(press(FREE, ['all-in', 'fold']).choice).toMatchObject({ to: 460, asking: 'fold' });
     expect(press(FREE, ['all-in', 'fold', 'back']).choice.to).toBe(460);
-    // Everything was chosen here, so it stays.
     expect(press(FREE, [{ do: 'preset', index: 5 }, 'bet', 'back']).choice.to).toBe(19_800);
     expect(press(FREE, ['all-in', { do: 'size', direction: -1, big: true }, 'back']).choice.to).toBe(460);
   });

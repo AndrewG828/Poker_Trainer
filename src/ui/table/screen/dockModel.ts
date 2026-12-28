@@ -13,7 +13,6 @@ import type { Cents, HandState, Legal, Street } from '@/poker/types';
 export interface Price {
   /** Share of the pot a call has to win to pay for itself. */
   readonly need: number;
-  /** What a call can win: the chips in the middle that are at stake for the player. */
   readonly prize: Cents;
   readonly allIn: boolean;
 }

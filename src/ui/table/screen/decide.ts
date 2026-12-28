@@ -24,8 +24,7 @@ export interface Choice {
   /** The size to go back to when the slider closes. */
   readonly before: Cents | null;
   readonly asking: Asking | null;
-  /** The size to go back to when the question gets no answer. */
-  readonly unasked: Cents | null;
+  readonly beforeAsking: Cents | null;
   /** The size was chosen by the player, not by us. */
   readonly own: boolean;
 }
@@ -35,7 +34,7 @@ export const startingChoice = ({ sizes, state }: ActDock): Choice => ({
   fine: false,
   before: null,
   asking: null,
-  unasked: null,
+  beforeAsking: null,
   own: false,
 });
 
@@ -46,8 +45,7 @@ export type Change =
   | { readonly t: 'open' | 'close' | 'calm' }
   | { readonly t: 'ask'; readonly about: Asking; readonly to?: Cents };
 
-/** The size without the question that stands: A asks about everything, and nobody has chosen that yet. */
-const chosenSize = ({ asking, to, unasked }: Choice): Cents | null => (asking ? unasked : to);
+const chosenSize = ({ asking, to, beforeAsking }: Choice): Cents | null => (asking ? beforeAsking : to);
 
 export function changed(choice: Choice, change: Change): Choice {
   switch (change.t) {
@@ -60,7 +58,7 @@ export function changed(choice: Choice, change: Change): Choice {
     case 'close':
       return { ...choice, fine: false, to: choice.before, asking: null };
     case 'ask':
-      return { ...choice, to: change.to ?? chosenSize(choice), asking: change.about, unasked: chosenSize(choice) };
+      return { ...choice, to: change.to ?? chosenSize(choice), asking: change.about, beforeAsking: chosenSize(choice) };
     case 'calm':
       return { ...choice, to: chosenSize(choice), asking: null };
   }

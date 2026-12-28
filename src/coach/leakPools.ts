@@ -7,7 +7,6 @@ export interface Words {
   readonly id: string;
   readonly title: string;
   readonly tip: string;
-  /** The tip where most of the decisions came up between two players. */
   readonly headsUp?: string;
   /** Where one habit can have two causes: these words are for the one that such reasons of the coach stand for. */
   readonly reasons?: ReadonlySet<string>;
@@ -68,7 +67,6 @@ const compare = (what: string, where: string): Pick<Pool, 'habit' | 'norm'> => (
 /* Before the flop                                                     */
 /* ------------------------------------------------------------------ */
 
-/** With two players the button is also the small blind, and nobody else can open. */
 const HEADS_UP_OPENS = {
   loose: 'With two players, play nine hands in ten on the button. The folds are offsuit hands of a two and a card up to nine, plus eight-three and seven-three.',
   tight: 'With two players, play nearly every hand on the button: every pair, every two suited cards, and every hand with a jack or higher.',

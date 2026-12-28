@@ -437,7 +437,6 @@ const LEAKS: readonly (readonly [id: string, hands: readonly HandSummary[]])[] =
   ['sizes', habit({ ...canBet(3), gto: bets }, { did: 'aggressive', templateId: 'SIZE_ONLY' }, { did: 'passive' })],
 ];
 
-/** The same hands at a table for two, where everybody who is not in the big blind has the button. */
 const betweenTwo = (hands: readonly HandSummary[]): HandSummary[] =>
   hands.map((hand) => ({ ...hand, players: 2, decisions: hand.decisions.map((d) => ({ ...d, position: d.position === 'BB' ? 'BB' : 'BTN' })) }));
 const tipOf = (hands: readonly HandSummary[]): string => progress(hands).leaks[0].tip;
@@ -453,7 +452,6 @@ describe('each leak', () => {
     expect(Math.abs(leak.you - leak.target)).toBeGreaterThanOrEqual(0.1);
   });
 
-  // Calling the big blind is no leak between two players.
   const DUELS = LEAKS.filter(([id]) => id !== 'limp').map(([id, hands]) => [`${id}, two players,`, betweenTwo(hands)] as const);
 
   it.each([...LEAKS, ...DUELS])('%s is explained in plain words', (_, hands) => {
@@ -478,7 +476,6 @@ describe('a tip', () => {
     expect(tipOf(others)).not.toContain('With two players');
     expect(tipOf([...duels, ...others.slice(0, 57)])).toBe(tipOf(duels));
     expect(tipOf([...duels.slice(0, 57), ...others])).toBe(tipOf(others));
-    // Hands without such a decision do not count.
     expect(tipOf([...duels, ...Array.from({ length: 200 }, () => handWith([]))])).toBe(tipOf(duels));
   });
 
@@ -574,7 +571,6 @@ describe('the hands a tip names', () => {
     readonly says: string;
     readonly act: 'play' | 'raise' | 'fold';
     readonly names: Names;
-    /** The tip for two players is meant. */
     readonly headsUp?: true;
     /** Players at the table, and what happened before it is the hero's turn. */
     readonly at: readonly (readonly [players: number, line: string])[];

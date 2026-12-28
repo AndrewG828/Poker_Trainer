@@ -1,4 +1,3 @@
-/** The drill and the coach at the table judge by the same charts, so they have to agree. */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Analyst } from '@/brain/analyst';
 import { chartNodeOf } from '@/brain/chartNode';
@@ -18,10 +17,8 @@ import { judge } from './grade';
 import { KINDS, plansFor } from './spots';
 
 const BB = 200;
-/** Somebody is all-in, and one who raised less has more behind. */
 const ALL_IN = ['ra', 'fra', 'ffra'] as const;
 
-/** The hand at the end of a trail, with the player to act in the first seat. */
 function handAfter(trail: Trail, hole?: string, answer = ''): HandState {
   const { players, depth, position } = lastOf(trail);
   const button = (players - positions(players).indexOf(position!)) % players;

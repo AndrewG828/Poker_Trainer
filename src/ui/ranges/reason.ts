@@ -16,7 +16,6 @@ const CLOSE = 0.25;
 /**
  * `best` is the play to argue for, the usual one unless it is given. `instead` is
  * what the player did or thought of; without it the best alternative stands in.
- * `isForgiven`: the drill let it pass, although it is worth less.
  */
 export function reasonFor(trail: Trail, hand: number, best = usualAction(lastOf(trail), hand), instead?: number, isForgiven = false): string {
   const node = lastOf(trail);
@@ -30,7 +29,6 @@ export function reasonFor(trail: Trail, hand: number, best = usualAction(lastOf(
   return reasons.length > 0 ? reasons.join(' ') : habit;
 }
 
-/** Big blinds as a player reads them. */
 const bb = (value: number): string => amount(Math.abs(value) * 100, 100);
 
 /** The other regular play of a mixed hand, otherwise whatever would be worth most. */
@@ -41,7 +39,6 @@ function runnerUp(node: ChartNode, hand: number, best: number): number {
   return regular.length > 0 ? top(regular, node.freq) : top(others, node.ev);
 }
 
-/** For a play that is worth less by the chart, but not by more than the chart can be wrong. */
 function tooClose({ actions, ev }: ChartNode, hand: number, best: number, other: number): string | null {
   const more = ev[best][hand] - ev[other][hand];
   if (more < NOTHING) return null;

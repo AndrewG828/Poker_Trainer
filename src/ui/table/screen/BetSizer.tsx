@@ -18,7 +18,6 @@ interface BetSizerProps {
   readonly to: Cents;
   readonly units: AmountUnits;
   readonly guard: Guard;
-  /** For whoever opened it with a key: the slider comes before the buttons that keep the focus otherwise. */
   readonly takesFocus: boolean;
   readonly onSize: (to: Cents) => void;
   readonly onStep: (direction: 1 | -1, big: boolean) => void;

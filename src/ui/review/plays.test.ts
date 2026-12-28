@@ -98,7 +98,6 @@ describe('compare', () => {
     expect(line(river(1, { options }), 1)).toEqual(['You: Bet 6', 'As good: Check']);
   });
 
-  /** An ace-high hand on a paired board that faces a large bet. The solver knows the call to about 1 bb. */
   const priced = (freq: number, ev: number) => decision({ street: 1, pot: 3500, toCall: 1500, options: [option('fold', { freq: 1 - freq }), option('call', { to: 1500, ev, freq, noise: 100 })] });
 
   it('calls nothing as good that loses and that balanced play hardly ever does', () => {

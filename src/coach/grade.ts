@@ -22,6 +22,7 @@ const POT_FLOOR = 12;
 const NOISE_FACTOR = 2.33;
 /** A gap of more than this share of the pot is real, however rough the numbers are. */
 const MOST_NOISE = 0.08;
+export const CLEARLY_AHEAD_BB = 0.05;
 /** Share of an option that counts as "always". */
 const PURE = 0.97;
 /** In big blinds: the smallest amount a text can print. Advice has to be worth that much. */
@@ -151,13 +152,10 @@ export function severity({ loss, excused }: Cost, potBb: number, tier: Tier, lev
  * that look the same in a table of options the most frequent. Between options it
  * mixes, a tiny lead is only what is left of the solver's error.
  */
-/** Big blinds. The best play has to be this far ahead of the usual one to be named instead. */
-export const CLEARLY_AHEAD = 0.05;
-
 function recommended({ options, bb }: DecisionFacts): OptionFacts | undefined {
   const top = highestEv(played(options));
   if (!top) return undefined;
-  return played(options).reduce((best, o) => (top.ev - o.ev < CLEARLY_AHEAD * bb && o.freq > best.freq ? o : best), top);
+  return played(options).reduce((best, o) => (top.ev - o.ev < CLEARLY_AHEAD_BB * bb && o.freq > best.freq ? o : best), top);
 }
 
 const isTop = (share: number, others: readonly number[]): boolean =>
