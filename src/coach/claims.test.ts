@@ -556,9 +556,10 @@ describe('a close call', () => {
   });
 
   it('is no second best for a play the verdict calls the best', () => {
-    const half = (freq: number): DecisionFacts =>
-      facing({ pot: 1200, toCall: 400, had: 0.3, likes: 0.29, did: 'fold', mix: freq });
+    const half = (freq: number, likes = 0.255): DecisionFacts =>
+      facing({ pot: 1200, toCall: 400, had: 0.3, likes, did: 'fold', mix: freq });
     expect(verdict(half(0.45), 'standard').grade).toBe('best');
+    expect(verdict(half(0.45, 0.29), 'standard').grade).toBe('good');
     expect(['PART_OF_MIX', 'RARE_BUT_FINE']).not.toContain(idOf(half(0.45)));
     expect(['PART_OF_MIX', 'RARE_BUT_FINE']).toContain(idOf(half(0.2)));
     const third = half(0.33);

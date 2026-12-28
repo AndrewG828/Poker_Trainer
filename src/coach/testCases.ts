@@ -178,6 +178,13 @@ const rules: readonly Case[] = [
     open({ pot: 1200, had: 0.45, quiet: 0.4, did: 'quiet', mix: 0.2, bet: { to: 300, fold: 0.4, called: 0.35, ev: 540 } }),
     open({ pot: 1200, had: 0.45, quiet: 0.4, did: 'quiet', mix: 0.2, bet: { to: 300, fold: 0.4, called: 0.35, ev: 490 } }),
   ),
+  ...(() => {
+    const crowd = (call: number): DecisionFacts => {
+      const facts = facing({ ...board('Ks7h4c'), hole: hole('Ah5h'), pot: 1600, toCall: 400, had: 0.41, did: 'bet', mix: 1, opponents: 2, tier: 'multiway', villains: [villain({ seat: 1 }), villain({ seat: 2 })], bet: { to: 1600, fold: 0.3, called: 0.3, ev: 170 } });
+      return change(facts, { options: facts.options.map((o) => (o.action.kind === 'call' ? { ...o, ev: call } : o)) });
+    };
+    return [pair('ROUGH_NUMBERS', crowd(370), crowd(200))];
+  })(),
   pair('CLOSE_PRICE', roughCall(0.5), roughCall(1)),
   pair('OPEN_EDGE', firstIn('Kd9c', 'bet', -4), firstIn('Kd9c', 'bet', -40)),
   pair(

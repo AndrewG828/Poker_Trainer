@@ -72,7 +72,7 @@ describe('the 21 reference cases', () => {
     // Calling 7 bb into 21 with half the win chance it needs, where the solver is unsure by 2 bb.
     const base = choice(0, 6.6, 21, { tier: 'multiway' });
     const unsure = { ...base, options: base.options.map((o) => ({ ...o, noise: 200 })) };
-    expect(verdict(unsure, 'standard')).toMatchObject({ grade: 'inaccuracy', free: false, edge: false, unsure: true });
+    expect(verdict(unsure, 'standard')).toMatchObject({ grade: 'mistake', free: false, edge: false, unsure: true });
     // A third of a small pot is as visible.
     const small = choice(0, 0.9, 3, { tier: 'multiway', gapNoise: 0.25 });
     expect(verdict(small, 'standard')).toMatchObject({ free: false, loss: 90 });
@@ -470,7 +470,7 @@ describe('what chance can explain', () => {
     facing({ street: 3, pot: 1800, toCall: 600, had, did: 'quiet', villains: [villain({ beaten: had, grid: FEW })], ...extra });
   const known = { villains: [villain()] };
 
-  it('is no mistake, and counts only for what is certain', () => {
+  it('costs nothing, and beyond that only what is certain counts', () => {
     expect(verdict(call(0.22), 'standard')).toMatchObject({ grade: 'good', loss: 0 });
     const close = verdict(call(0.17), 'standard');
     expect(close).toMatchObject({ grade: 'inaccuracy', free: false, unsure: true });
@@ -478,6 +478,31 @@ describe('what chance can explain', () => {
     expect(close.loss).toBeLessThan(0.6 * 192);
     expect(verdict(call(0.17, known), 'standard')).toMatchObject({ grade: 'blunder', loss: 192 });
     expect(verdict(call(0.17, known), 'standard').unsure).toBeUndefined();
+  });
+
+  it('makes the word one step milder, however much is certain', () => {
+    const certainOf = (had: number): number => verdict(call(had), 'standard').loss / 1800;
+    expect(certainOf(0.12)).toBeGreaterThan(0.025);
+    expect(certainOf(0.12)).toBeLessThan(0.08);
+    expect(verdict(call(0.12), 'standard')).toMatchObject({ grade: 'inaccuracy', unsure: true });
+    expect(certainOf(0.08)).toBeGreaterThan(0.08);
+    expect(verdict(call(0.08), 'standard')).toMatchObject({ grade: 'mistake', unsure: true });
+  });
+
+  it('is little where the folds decide what an all-in on the river is worth', () => {
+    const shove = (ev: number, extra: Partial<DecisionFacts> = {}): Verdict => {
+      const options = [
+        option('fold', { freq: 1 }),
+        option('call', { to: 1000, ev: -900 }),
+        option('raise', { to: 8900, allIn: true, ev, response: { fold: 0.66, equityWhenCalled: 0.02 } }),
+      ];
+      return verdict(decision({ street: 3, pot: 4000, toCall: 1000, equity: 0.05, effective: 8900, stack: 8900, options, chosen: 2, ...extra }), 'standard');
+    };
+    expect(shove(-120)).toMatchObject({ grade: 'good', loss: 0 });
+    expect(shove(-300)).toMatchObject({ grade: 'inaccuracy', unsure: true });
+    expect(shove(-500)).toMatchObject({ grade: 'blunder', loss: 500 });
+    expect(shove(-500, { street: 2 })).toMatchObject({ grade: 'inaccuracy', unsure: true });
+    expect(shove(-300, { opponents: 2 })).toMatchObject({ grade: 'good', loss: 0 });
   });
 
   it('is known before the flop too, where several players go on to it', () => {
@@ -498,7 +523,7 @@ describe('what chance can explain', () => {
 
   it('is most where a few hands decide what a raise on the river means', () => {
     const fold = (had: number, spot: DecisionFacts['spot']): Verdict => verdict(change(call(had, { spot }), { chosen: 0 }), 'standard');
-    expect(fold(0.55, 'vs-raise')).toMatchObject({ grade: 'inaccuracy', unsure: true });
+    expect(fold(0.55, 'vs-raise')).toMatchObject({ grade: 'mistake', unsure: true });
     expect(fold(0.55, 'vs-bet').grade).toBe('blunder');
     expect(fold(0.75, 'vs-raise').grade).toBe('blunder');
   });
@@ -521,7 +546,7 @@ describe('what chance can explain', () => {
     expect(check('8c8s').loss).toBeLessThan(50);
   });
 
-  it('never makes a mistake, nor a loss in full', async () => {
+  it('never makes a blunder, nor a loss in full', async () => {
     let unsure = 0;
     await fc.assert(
       fc.property(anyDecision, anyLevel, (facts, lvl) => {
@@ -531,7 +556,7 @@ describe('what chance can explain', () => {
         const { options, chosen, street, bb } = withSoundCalls(facts);
         const top = highestEv(played(options))!;
         expect(street).toBeGreaterThan(0);
-        expect(v.grade).toBe('inaccuracy');
+        expect(['inaccuracy', 'mistake']).toContain(v.grade);
         expect(v.lossBb).toBeGreaterThanOrEqual(0.05);
         expect(v.lossBb * bb).toBeLessThan(top.ev - options[chosen].ev);
       }),

@@ -20,7 +20,6 @@ const TOP_MARGIN = 0.05;
 const POT_FLOOR = 12;
 /** Allowance for solver error: 2.33 standard errors give about 1% false alarms. */
 const NOISE_FACTOR = 2.33;
-/** A gap of more than this share of the pot is real, however rough the numbers are. */
 const MOST_NOISE = 0.08;
 export const CLEARLY_AHEAD_BB = 0.05;
 /** Share of an option that counts as "always". */
@@ -86,6 +85,12 @@ export function isClearlyBetter(facts: DecisionFacts, a: OptionFacts, b: OptionF
   return gain >= LEAST_GAIN && gain > gapTolerance(facts, a, b) && isBeyondNoise(a, b);
 }
 
+/** The option that is worth clearly more than `me` by the same numbers, even if balanced play never takes it. */
+export function clearlyAhead(facts: DecisionFacts, me: OptionFacts): OptionFacts | null {
+  const top = highestEv(facts.options);
+  return top && (top.ev - me.ev) / facts.bb > gapTolerance(facts, top, me) ? top : null;
+}
+
 /** A cell of the 13x13 chart together with the cells that touch it. */
 function neighbourhood(cell: number): number[] {
   const row = Math.floor(cell / 13);
@@ -146,6 +151,8 @@ export function severity({ loss, excused }: Cost, potBb: number, tier: Tier, lev
   // Values in multiway and estimated spots are too rough for the harshest word, unless a lot of money is gone.
   return tier !== 'solver' && share <= 0.15 && loss < 10 ? 'mistake' : 'blunder';
 }
+
+const oneStepMilder = (grade: Grade): Grade => (grade === 'blunder' ? 'mistake' : 'inaccuracy');
 
 /**
  * The play to recommend: the most valuable one balanced play uses, and of several
@@ -226,10 +233,12 @@ function balancedVerdict(raw: DecisionFacts, level: Level): Verdict {
   const [forClass, forSize] = [charge(facts, rival, me, classLoss), charge(facts, sizeRival, me, sizeLoss)];
   const lossBb = forClass.loss + forSize.loss;
   const certain = forClass.certain + forSize.certain;
+  const isUnsure = certain === 0;
   const free = classFine && sizeFine;
   let grade: Grade;
   if (free) {
     const top =
+      !clearlyAhead(facts, me) &&
       isTop(classShare, Object.values(shares)) &&
       isTop(
         sizeShare,
@@ -241,12 +250,13 @@ function balancedVerdict(raw: DecisionFacts, level: Level): Verdict {
       mixExcuses(classLoss + sizeLoss, rival, sizeRival) &&
       (classFine || classShare >= LIVE) &&
       (sizeFine || me.freq >= LIVE);
-    grade = severity({ loss: certain, excused }, potBb, facts.tier, level);
+    grade = severity({ loss: isUnsure ? lossBb : certain, excused }, potBb, facts.tier, level);
+    if (isUnsure) grade = oneStepMilder(grade);
     // What a raise would have won in an estimated spot rests on a guess about who folds.
     // The harshest word is for what the price alone, or a play without a raise, can prove.
     if (grade === 'blunder' && facts.tier === 'estimate') {
-      const certain = Math.max(0, quietEv(facts) - me.ev) / bb;
-      if (severity({ loss: certain, excused }, potBb, facts.tier, level) !== 'blunder') grade = 'mistake';
+      const provenLoss = Math.max(0, quietEv(facts) - me.ev) / bb;
+      if (severity({ loss: provenLoss, excused }, potBb, facts.tier, level) !== 'blunder') grade = 'mistake';
     }
   }
 
@@ -260,7 +270,7 @@ function balancedVerdict(raw: DecisionFacts, level: Level): Verdict {
     best,
     // An obvious spot that was played wrong is an error like any other.
     trivial: obvious && free,
-    ...(!free && certain === 0 ? { unsure: true } : {}),
+    ...(!free && isUnsure ? { unsure: true } : {}),
   };
 }
 

@@ -2,7 +2,7 @@
 import type { OptionFacts } from '@/brain/types';
 import { CLEAR, equityWhenCalled, getsEnoughFolds, getsSomeFolds, isBlurred, isPreflop, isRiver, playsOn, priceIsGood, worth } from '../conditions';
 import { findKind, highestEv, LIVE, ofClass, optionClass, played } from '../facts';
-import { balancedTolerance, IN_MIX } from '../grade';
+import { balancedTolerance, clearlyAhead, IN_MIX } from '../grade';
 import { against, average, betWord, byLevel, chance, cost, doing, folds, foldsGot, hand, here, isVisible, opponent, playing, sizeOf, winsWhenCalled } from '../phrases';
 import { isPlausible } from '../price';
 import type { Spot } from '../spot';
@@ -244,6 +244,30 @@ export const RULES: readonly Template[] = [
       });
     },
     terms: ['mixed-strategy', 'ev'],
+    topics: ['options'],
+  },
+  {
+    id: 'ROUGH_NUMBERS',
+    play: null,
+    fixes: [],
+    praises: true,
+    when: (s) => s.mode === 'praise' && s.me.freq >= HALF && clearlyAhead(s.facts, s.me) !== null,
+    headline: () => 'Too close to be sure',
+    body: (s) => {
+      const other = doing(s, clearlyAhead(s.facts, s.me) ?? s.best);
+      const often = s.me.freq >= 0.5 ? 'most of the time' : `${percent(s.me.freq)} of the time`;
+      return byLevel(s, {
+        beginner: [
+          `This is a normal play with this hand, although ${other} looks better on paper. The numbers are too rough to tell the two apart.`,
+          `On paper ${other} looks better, but this is a normal play with this hand. The numbers are too rough to say which is right.`,
+        ],
+        standard: [
+          `Balanced play does this ${often}, although ${other} looks better on paper. The numbers are too rough to tell the two apart.`,
+          `On paper ${other} looks better, but balanced play does this ${often}. The numbers are too rough to say which is right.`,
+        ],
+      });
+    },
+    terms: ['mixed-strategy'],
     topics: ['options'],
   },
   {

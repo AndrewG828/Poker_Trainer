@@ -8,6 +8,7 @@ import { addedBy, optionClass } from './facts';
 const GAP_ERROR_BY_STREET = [0, 0.007, 0.011, 0.021] as const;
 const CALL_ERROR_BY_STREET = [0, 0.02, 0.025, 0.01] as const;
 const WAITING_ERROR = 0.02;
+const SHOVE_OR_FOLD_ERROR = 0.007;
 const RARE_LINE = 1.5;
 const FEW_COMBOS = 2;
 const CROWD_GAP_ERROR = 0.03;
@@ -77,6 +78,8 @@ function isAboutWaiting({ street, hole, board }: DecisionFacts, kinds: readonly 
   return street === 1 && kinds.includes('passive') && kinds.includes('aggressive') && STRONG.has(holding(hole, board).made);
 }
 
+const isShove = (option: OptionFacts): boolean => option.allIn && optionClass(option) === 'aggressive';
+
 export function gapError(facts: DecisionFacts, a: OptionFacts, b: OptionFacts): number {
   const { street, pot, toCall, effective, opponents, behind } = facts;
   const sampled = Math.hypot(a.noise, b.noise);
@@ -84,9 +87,11 @@ export function gapError(facts: DecisionFacts, a: OptionFacts, b: OptionFacts): 
   const isCrowd = opponents > 1;
   const noise = isCrowd ? CROWD_NOISE_SHARE * sampled : sampled;
   const kinds = [a, b].map(optionClass);
-  const isPriceAlone = street === 3 && opponents === 1 && behind === 0 && kinds.includes('fold') && kinds.includes('passive');
+  const isFoldOnTheRiver = street === 3 && opponents === 1 && kinds.includes('fold');
+  const isPriceAlone = isFoldOnTheRiver && behind === 0 && kinds.includes('passive');
   const larger = Math.min(effective, Math.max(addedBy(facts, a), addedBy(facts, b)));
   const potOnceCalled = pot + 2 * larger - toCall;
+  if (isFoldOnTheRiver && [a, b].some(isShove)) return Math.hypot(noise, SHOVE_OR_FOLD_ERROR * potOnceCalled);
   const ofGap = isPriceAlone ? 0 : (isCrowd ? CROWD_GAP_ERROR : GAP_ERROR_BY_STREET[street]) * rarity(facts);
   const ofWaiting = isAboutWaiting(facts, kinds) ? WAITING_ERROR : 0;
   const ofCall = kinds.includes('fold') ? Math.hypot(CALL_ERROR_BY_STREET[street] * rarity(facts), chanceError(facts)) : 0;
