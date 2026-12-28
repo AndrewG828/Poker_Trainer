@@ -411,7 +411,7 @@ describe('ReviewBody', () => {
     expect(stack.querySelector('dt')!.textContent).toBe('Stack in play');
     const panel = document.getElementById(stack.querySelector('button')!.getAttribute('popovertarget')!)!;
     act(() => panel.dispatchEvent(Object.assign(new Event('beforetoggle'), { newState: 'open' })));
-    expect(panel.textContent).toContain('your own stack or, if that is smaller, the deepest one against you');
+    expect(panel.textContent).toContain('your own stack or, if that is less, what the deepest opponent can match');
   });
 
   it('has the same percents of a mix in the bar, in the table and in the text', () => {

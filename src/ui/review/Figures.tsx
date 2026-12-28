@@ -18,7 +18,7 @@ type Meaning = (typeof GLOSSARY)[TermKey];
 
 const STACK_IN_PLAY: Meaning = {
   title: 'Stack in play',
-  text: 'The most you can still put at risk: your own stack or, if that is smaller, the deepest one against you.',
+  text: 'The most you can still put at risk: your own stack or, if that is less, what the deepest opponent can match.',
 };
 const STACK_TO_POT: Meaning = { ...GLOSSARY.spr, text: `${GLOSSARY.spr.text} It is measured at the start of the street, before any bets.` };
 
