@@ -56,8 +56,6 @@ fn bot(s: &mut Session, lib: &Library, style: Style) -> Policy {
     if style.is_human_like() { styled(p, style, at, limp_to) } else { p }
 }
 
-/// The hands each opponent holds in turn, and how often they fold them, as long
-/// as everybody else has folded.
 type Answers = Vec<(Vec<f32>, Vec<f32>)>;
 
 fn truth(players: usize, depth: f32, path: &[&str], raise: &str, lib: &Library, styles: &[Style]) -> Answers {
@@ -88,7 +86,6 @@ fn truth(players: usize, depth: f32, path: &[&str], raise: &str, lib: &Library, 
     out
 }
 
-/// How often everybody folds, and what `combo` wins if one does not.
 fn against(answers: &Answers, combo: usize) -> (f32, f32) {
     let (mut still, mut called, mut won) = (1f32, 0f32, 0f32);
     for (held, folds) in answers {
@@ -126,7 +123,6 @@ fn main() {
         let me = table(Limits::play(), players, depth, &part[1], &lib, None).to_act().unwrap();
         for raise in &part[3] {
             for name in part.get(4).unwrap_or(&by_default) {
-                // "gto,station,..." names the style of every seat, small blind first.
                 let list: Vec<Style> = name.split(',').map(find).collect();
                 let styles: Vec<Style> = (0..players).map(|i| if i == me { Style::Gto } else { list[i % list.len()] }).collect();
                 let is_known = styles.iter().any(|s| s.is_human_like());

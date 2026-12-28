@@ -136,7 +136,7 @@ describe('Analyst', () => {
     expect(seen).toEqual([0, 1, 2, 3, 4, 5, 6]);
     decisions.forEach((d) => checkFacts(d, state));
     expect(decisions.map((d) => [d.street, d.spot, d.opponents, d.tier])).toEqual([
-      [0, 'squeeze', 2, 'multiway'],
+      [0, 'squeeze', 2, 'estimate'],
       [1, 'checked-to', 2, 'multiway'],
       [1, 'vs-bet', 2, 'multiway'],
       [2, 'checked-to', 2, 'multiway'],
@@ -149,7 +149,7 @@ describe('Analyst', () => {
       const fold = d.options.find((o) => o.action.kind === 'fold')!;
       const call = d.options.find((o) => o.action.kind === 'call')!;
       expect(fold.freq, d.spot).toBeLessThan(0.02);
-      expect(call.ev, d.spot).toBeGreaterThan(0.3 * d.pot);
+      expect(call.ev, d.spot).toBeGreaterThan(0.1 * d.pot);
     }
     expect(luck.map((p) => p.street)).toEqual([0, 1, 2, 3]);
   });

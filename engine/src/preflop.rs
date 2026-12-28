@@ -220,11 +220,8 @@ const fn burden_in_crowd() -> [f32; N] {
 static BURDEN_IN_CROWD: [f32; N] = burden_in_crowd();
 const EVERYBODY_PAYS: f32 = 0.05;
 
-/// The part a hand has in a correction of all shares by `shift`. Its bonus was
-/// measured against good players who expect all kinds of hands. The more of a
-/// range has such a bonus (`average`), the less it is worth. Taken from all hands
-/// alike, the bonus of a range of aces would make every other hand too expensive
-/// to raise with, which leaves only aces in the range.
+/// Taken from all hands alike, the bonus of a range of aces would make every other
+/// hand too expensive to raise with, which leaves only aces in the range.
 pub fn burden(term: f32, average: f32, class: usize, players: usize, shift: f32) -> f32 {
     let promised = |x: f32| if shift < 0.0 { x.max(0.0) } else { (-x).max(0.0) };
     let of_all = EVERYBODY_PAYS + promised(term) * promised(average);

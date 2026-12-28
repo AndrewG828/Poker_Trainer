@@ -570,7 +570,7 @@ describe('every outcome', () => {
 
   it('fits the two whole hands of the examples', () => {
     const missed = MISSED_VALUE.review;
-    const [, amount] = /^You won, but a bet on the river is worth about ([\d.]+)\sbb more on average\.$/.exec(missed.outcome.text) ?? [];
+    const [, amount] = /^You won, but a bet on the river is worth (?:about|at least) ([\d.]+)\sbb more on average\.$/.exec(missed.outcome.text) ?? [];
     expect(Math.abs(Number(amount) - missed.lossBb)).toBeLessThanOrEqual(0.05 + 1e-9);
     expect(BAD_BEAT.review.outcome.text).toMatch(/^You were 9\d% to win when the money went in: play it the same way next time\.$/);
   });

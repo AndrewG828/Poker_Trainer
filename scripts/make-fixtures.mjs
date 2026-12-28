@@ -28,7 +28,7 @@ import { createServer, createServerModuleRunner } from 'vite';
 const SINGLES = [
   ['open-loose', 'King-eight offsuit raised from the lojack', 6, 'LJ', 'Kh8d', '', '!2.5'],
   ['big-blind-overfold', 'Queen-eight suited folded in the big blind', 6, 'BB', 'Qh8h', '', 'f f f 2.5 f !f'],
-  ['kings-flat', 'Pocket kings only called before the flop', 6, 'BTN', 'KhKd', '', 'f f 2.5 !c'],
+  ['kings-flat', 'Pocket kings only called in the big blind', 6, 'BB', 'KhKd', '', 'f f f 2.5 f !c'],
   ['light-three-bet', 'Ace-five suited re-raised from the small blind', 6, 'SB', 'As5s', '', 'f f f 2.5 !11'],
   ['cold-call', 'King-jack offsuit called with four players behind', 6, 'HJ', 'KhJd', '', '2.5 !c'],
   ['squeeze-missed', 'Pocket tens only called against a raise and a call', 6, 'BB', 'ThTd', '', 'f f 2.5 c f !c'],
@@ -43,7 +43,7 @@ const SINGLES = [
   ['semi-bluff', 'A flush draw bets the turn again', 6, 'BTN', 'QhJh', 'Kh8h3c5d', 'f f f 2.5 f c | x 1.8 c | x !7.3'],
   ['draw-call', 'A small flush draw calls a turn bet', 6, 'BB', '7h6h', 'Kh9h3cQd', 'f f f 2.5 f c | x 1.8 c | x 4.5 !c'],
   ['close-call', 'Second pair calls a pot-sized river bet', 6, 'BTN', 'AsQd', 'Qh8c5h3hKh', 'f f f 2.5 f c | x 1.8 c | x x | 9.1 !c'],
-  ['hero-call', 'Pocket tens call the third big bet', 6, 'BB', 'ThTd', 'Kh8h3c5d2s', 'f f f 2.5 f c | x 1.8 c | x 7.3 c | x 35.6 !c'],
+  ['hero-call', 'Pocket sixes call the third big bet', 6, 'BB', '6c6s', 'Kh8h3c5d2s', 'f f f 2.5 f c | x 1.8 c | x 7.3 c | x 35.6 !c'],
   ['thin-value', 'Pocket queens bet the river for value', 6, 'BTN', 'QcQs', 'Kh8d3c5s2h', 'f f f 2.5 f c | x 1.8 c | x 7.3 c | x !15.6'],
   ['blocker-bluff', 'A small pair turned into a big river bluff', 6, 'BTN', 'Ah5s', 'Kh8h3c5d9h', 'f f f 2.5 f c | x 1.8 c | x 7.3 c | x !35.6'],
   ['small-bet-with-a-set', 'A set bets a third of the pot on the river', 6, 'BTN', '8s8c', 'Kh8d3c5s2h', 'f f f 2.5 f c | x 1.8 c | x 7.3 c | x !7.8'],

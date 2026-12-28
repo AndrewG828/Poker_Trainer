@@ -42,7 +42,7 @@ describe('what the examples show', () => {
     ['light-three-bet', 'right', 'PREFLOP_PRESSURE MIXED PART_OF_MIX 3BET_BLOCKER'],
     ['cold-call', 'wrong', 'COLD_CALL'],
     ['squeeze-missed', 'wrong', '3BET_VALUE_MISSED SQUEEZE_MISSED'],
-    ['all-in-jacks', 'right', 'STACKOFF'],
+    ['all-in-jacks', 'right', 'STACKOFF EDGE'],
     ['continuation-bet', 'right', 'CBET MIXED'],
     ['flop-overfold', 'wrong', 'MDF_TOP OVERFOLD'],
     ['flush-draw-fold', 'wrong', 'DRAW_PRICE DRAW_IMPLIED'],

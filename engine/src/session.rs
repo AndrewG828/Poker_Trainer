@@ -957,8 +957,6 @@ impl Session {
     fn class_weights(&self, p: &ClassPolicy, r: &Row, a: Action) -> Row {
         let near = Self::option_like(p, a);
         if a.kind == Kind::Call && self.line.raises == 0 && near.is_none_or(|i| mean(r, &p.freq[i]) < RARE_LIMP) {
-            // A limp where balanced play hardly ever limps: hands worth playing
-            // but not proud of it. Strong hands mostly raise.
             let raise = (0..p.actions.len()).find(|&i| p.actions[i].kind.aggressive());
             let mut w = [0.5f32; N];
             if let Some(k) = raise {
@@ -1477,12 +1475,11 @@ impl Session {
         let best_of = |ev: &[Row], h: usize| ev.iter().map(|r| r[h]).fold(f32::MIN, f32::max);
         let mut out = p.ev[i];
         for h in 0..N {
-            // Against habits it can be.
             let best = if usual.is_none() { best_of(&p.ev, h) } else { f32::INFINITY };
             let mut gain = new_ev[h] - near_ev[h];
             if let Some(v) = usual.filter(|_| w.kind == Kind::Call) {
-                // What a quick solve finds for a limp beyond that is noise.
-                gain = gain.min(v[new][h] - v[j][h]).min(best_of(&fair.ev, h) - fair.ev[i][h]);
+                let believable = (v[new][h] - v[j][h]).min(best_of(&fair.ev, h) - fair.ev[i][h]);
+                gain = gain.min(believable);
             }
             out[h] = (out[h] + gain).min(best);
         }
@@ -1624,8 +1621,6 @@ impl Session {
         self.while_all_fold(&Tree::Chart(c), c.nodes[node].child[i] as usize, seat).len() == asked
     }
 
-    /// The chart has these players, but maybe not this size. The quick solve has the
-    /// size, but only for the player after them, who holds about as much.
     fn answers_of_left_out(&self, lib: &Library, l: &Live, p: &ClassPolicy, a: Action) -> Vec<Answer> {
         let near = most_like(&a, &p.actions[..p.actions.len() - p.added as usize]);
         let (Some(base), Some(near), true) = (l.base, near, a.kind.aggressive()) else { return vec![] };
@@ -1740,8 +1735,6 @@ impl Tree<'_> {
     }
 }
 
-/// An option both menus have that `w` can be compared with: for a raise or a
-/// limp the closest raise that is made now and then, otherwise folding or checking.
 fn relative(chart: &[Action], live: &[Action], w: Action, is_usual: impl Fn(&Action) -> bool) -> Option<(usize, usize)> {
     let raise = Action::new(Kind::Raise, w.to);
     let others: Vec<Action> = live.iter().map(|a| if *a == w { Action::new(Kind::Check, -1) } else { *a }).collect();
@@ -1838,9 +1831,7 @@ fn habitual(shifts: &[(u8, f32)], kinds: &[Kind], p: &[Row], ev: &[Row], held: &
     Some(in_rows(&tilt.apply(&tilt.fit(&w, &goals))))
 }
 
-/// Balanced play would not do without anything better than what it does. Where a
-/// solve that is not finished values something higher, it is not to be trusted.
-fn as_good_as_used(p: &[Row], mut ev: Vec<Row>) -> Vec<Row> {
+fn never_above_what_is_used(p: &[Row], mut ev: Vec<Row>) -> Vec<Row> {
     for h in 0..N {
         let used: f32 = p.iter().zip(&ev).map(|(p, v)| p[h] * v[h]).sum();
         ev.iter_mut().for_each(|v| v[h] = v[h].min(used));
@@ -1869,7 +1860,7 @@ fn exploit_preflop(l: &mut Live, shifts: &[Shifts], styles: &[Option<Style>], ad
         let me = nd.player as usize;
         let actions = l.solver.actions(id);
         let mut p = l.solver.average(id);
-        let values = as_good_as_used(&p, l.solver.values(id));
+        let values = never_above_what_is_used(&p, l.solver.values(id));
         let (habit, sure) = if let Some(style) = styles[l.seats[me]] {
             // Without a chart only their first reaction can be told. Further on
             // this solve has seen too few hands to know what they would do there,

@@ -93,7 +93,7 @@ function spoken(selector: string): string {
 const title = () => spoken('[role=dialog] h2');
 
 const REVIEW = MISSED_VALUE.review;
-const COST = `costs about ${formatAverageWithUnit(REVIEW.decisions[3].verdict.loss, { units: 'bb', bb: MISSED_VALUE.hand.config.bb })}`;
+const COST = `costs at least ${formatAverageWithUnit(REVIEW.decisions[3].verdict.loss, { units: 'bb', bb: MISSED_VALUE.hand.config.bb })}`;
 const { config } = MISSED_VALUE.hand;
 const handOf = (...decisions: readonly ReviewedDecision[]): HandReview => ({ ...REVIEW, handId: 'one', decisions, focus: 0, luck: [] });
 /** A hand of one decision. */
@@ -110,7 +110,7 @@ function openCard(review: HandReview = REVIEW, change: Partial<ReviewCardProps> 
 describe('ReviewCard', () => {
   it('opens with the decision that cost the most: verdict, street, play, cost', () => {
     openCard();
-    expect(title()).toBe(`BlunderRiverStrong hand: bet${COST}`);
+    expect(title()).toBe(`MistakeRiverStrong hand: bet${COST}`);
     expect(openDot()).toBe(REVIEW.focus);
   });
 
@@ -162,7 +162,7 @@ describe('ReviewCard', () => {
 
   it('tells screen readers what it shows, and again when that changes', () => {
     openCard();
-    expect(find('.rv-card [role=status]').textContent).toBe(`River: Blunder, ${COST}. Strong hand: bet.`);
+    expect(find('.rv-card [role=status]').textContent).toBe(`River: Mistake, ${COST}. Strong hand: bet.`);
     click(dots()[0]);
     expect(find('.rv-card [role=status]').textContent).toMatch(/^Preflop: Best/);
   });
@@ -527,7 +527,7 @@ describe('VerdictPill', () => {
   it('names street, grade and cost, and is a button only where it leads somewhere', () => {
     const onClick = vi.fn();
     show(<VerdictPill decision={REVIEW.decisions[3]} bb={config.bb} />);
-    expect(spoken('.rv-pill')).toBe(`River: Blunder${COST}`);
+    expect(spoken('.rv-pill')).toBe(`River: Mistake${COST}`);
     expect(all('button')).toEqual([]);
     show(<VerdictPill decision={REVIEW.decisions[3]} bb={config.bb} onClick={onClick} />);
     click(find('button'));

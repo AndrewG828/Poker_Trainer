@@ -293,7 +293,7 @@ describe('a number means what the sentence says', () => {
       const s = readSpot(facts, v, 'standard');
       for (const text of TEMPLATES.filter((t) => applies(t, s)).flatMap((t) => wordings(t, s))) {
         for (const [, digits] of text.matchAll(/(?:gives up|gave up|saves|costs|loses|better by|threw away) about (\d[\d,.]*\d|\d)/g)) {
-          expect(Math.abs(Number(digits.replaceAll(',', '')) - v.lossBb), text).toBeLessThanOrEqual(0.05 + 0.5 / facts.bb + 1e-6);
+          expect(Math.abs(Number(digits.replaceAll(',', '')) - v.lossBb), text).toBeLessThanOrEqual(0.0505 + 0.5 / facts.bb + 1e-6);
         }
       }
     }

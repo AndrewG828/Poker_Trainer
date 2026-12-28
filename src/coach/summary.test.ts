@@ -47,7 +47,7 @@ describe('summarize', () => {
       inPosition: true,
       betFaced: 0,
       did: 'passive',
-      grade: 'blunder',
+      grade: 'mistake',
       templateId: 'VALUE_MISSED',
       trivial: false,
     });

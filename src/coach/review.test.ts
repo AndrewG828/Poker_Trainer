@@ -13,7 +13,7 @@ import type { HandReview, Level } from './types';
 const LEVELS: readonly Level[] = ['beginner', 'standard', 'expert'];
 
 /** The two best options are worth nearly the same. */
-const CLOSE = fixture('close-call');
+const CLOSE = fixture('draw-call');
 /** Right, not obvious, and in a small pot. */
 const SMALL = fixture('light-three-bet');
 /** So clear that there is nothing to learn. */
