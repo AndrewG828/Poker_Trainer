@@ -143,7 +143,7 @@ Three slots that never move in row B: Fold (flex 1) | Check or Call (1.25) | Bet
 | hand over | one grade chip per decision | Review · Next hand |
 
 - Presets **select**, only the Bet/Raise button **commits**. A preset shows its size (13px semibold) and the resulting total (11px).
-- `raiseTo(f) = currentBet + f × (pot + toCall)`, rounded to 0.1bb, clamped. Preflop presets: opens in bb (2, 2.5, 3), re-raises as multiples (3x, 4x), then all-in. Selected at first is the size nearest to the charts: 3x, but 4x for a player with a deep stack who acts before the raiser on later streets (`sizes.ts`).
+- `raiseTo(f) = currentBet + f × (pot + toCall)`, rounded to 0.1bb, clamped. Preflop presets: opens in bb (2, 2.5, 3), re-raises as multiples (3x, 4x), then all-in. Selected at first against a raise is the size nearest to the charts: 3x, but 4x with a deep stack for a player who acts before the raiser on later streets, or when somebody has called the raise (`sizes.ts`).
 - Slider uses the power curve in `sizing.ts` (pot-size bet at mid-track), ticks at presets with a 6px snap, 44px hit area, last step snaps to all-in.
 - Second line on Call: price, for example "11 bb · need 31%" (setting: beginner and standard).
 - Ignore taps for 300ms after the dock changes state, 600ms on "Next hand".
@@ -206,7 +206,7 @@ Verdict first, then the reason, then result and luck. Never open with the money.
 ## 8. Accessibility and quality bar
 
 - Contrast 4.5:1 for text (3:1 from 24px, or 18.66px bold). Hit areas at least 44×44, also where the drawing is smaller.
-- Everything reachable by keyboard, visible focus ring, `aria-label` on icon buttons, results announced in a `role="status"` region. At the table the focus stays in the dock from one turn to the next, or goes to the review that covers it. A sheet that was opened with the keyboard gives the focus back to its button. After a click nothing gets it, so that Space deals the next hand. Around a slider only the thumb has a ring.
+- Everything reachable by keyboard, visible focus ring, `aria-label` on icon buttons, results announced in a `role="status"` region. At the table the focus stays in the dock from one turn to the next, or goes to the review that covers it. A sheet that is closed with the keyboard gives the focus back to the button that opened it with a key. As soon as the mouse was used for either, nothing gets it, so that Space deals the next hand. Around a slider only the thumb has a ring.
 - Colour is never the only signal: words, glyphs and positions carry the meaning too.
 - A range grid is one picture, so every hand also lies as unseen text where it is drawn. Name the arrow keys only where there is a keyboard.
 - Where the system chooses the colours (`forced-colors`), `src/styles/forced-colors.css` keeps the drawings, gives every surface an edge and shows a selection in `Highlight`. A new drawing or a new kind of selection belongs in there.

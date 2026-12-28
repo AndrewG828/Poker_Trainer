@@ -35,6 +35,14 @@ describe('usualSize', () => {
     expect(usual([4_000, 4_000], '400', { button: 1 }), '20 bb').toBe('3x');
   });
 
+  it('is more against a raise that somebody has called', () => {
+    const FIVE = [...THREE, 20_000, 20_000];
+    expect(usual(FIVE, '500 f', { button: 0 }), 'the button after a raise and a fold').toBe('3x');
+    expect(usual(FIVE, '500 c', { button: 0 }), 'the button after a raise and a call').toBe('4x');
+    expect(usual(FIVE, 'c 700', { button: 0 }), 'a call before the raise does not count').toBe('3x');
+    expect(usual(Array<number>(5).fill(5_000), '400 c', { button: 0 }), '25 bb').toBe('3x');
+  });
+
   it('is the preset nearest to what the charts raise to', async () => {
     const engine = await testEngine('bots');
     const SPOTS = [
@@ -45,24 +53,32 @@ describe('usualSize', () => {
       [4, 'ffr', 2],
       [6, 'ffr', 0],
       [6, 'rffff', 4],
+      [6, 'rc', 1],
+      [6, 'frc', 0],
+      [8, 'rfffc', 0],
     ] as const;
-    for (const depth of [20, 60, 100, 200]) {
+    let compared = 0;
+    for (const depth of [20, 25, 35, 50, 60, 100, 200]) {
       for (const [players, line, button] of SPOTS) {
         const before = line.slice(0, line.indexOf('r'));
-        const open = chartNodeOf(engine, players, depth, before).actions.find(({ token }) => token === 'r')!.toBb;
+        const open = chartNodeOf(engine, players, depth, before).actions.find(({ token }) => token === 'r')!.toBb * 200;
         const node = chartNodeOf(engine, players, depth, line);
-        const raise = node.actions.find(({ kind, allIn }) => kind === 'raise' && !allIn)!.toBb;
+        const sized = node.actions.find(({ kind, allIn }) => kind === 'raise' && !allIn);
+        if (!sized) continue;
+        compared++;
+        const raise = sized.toBb * 200;
         const stacks = Array<number>(players).fill(depth * 200);
-        const played = [...line].map((token) => (token === 'r' ? open * 200 : 'f')).join(' ');
+        const played = [...line].map((token) => (token === 'r' ? Math.round(open) : token)).join(' ');
         const hand = playHand(stacks, played, { button });
         const where = `${players} players, ${depth} bb, "${line}"`;
         expect(hand.toAct, where).toBe(0);
         expect(positionOf(hand.config, 0), where).toBe(node.position);
         const times = presets(hand).filter(({ kind }) => kind === 'times');
-        const nearest = times.reduce((a, b) => (Math.abs(b.to - raise * 200) < Math.abs(a.to - raise * 200) ? b : a));
+        const nearest = times.reduce((a, b) => (Math.abs(b.to - raise) < Math.abs(a.to - raise) ? b : a));
         expect(usual(stacks, played, { button }), where).toBe(nearest.label);
       }
     }
+    expect(compared).toBeGreaterThan(60);
   });
 
   it('never proposes to go all-in as long as there is anything else', async () => {

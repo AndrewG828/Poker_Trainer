@@ -4,14 +4,23 @@ import { potFraction, snapAmount, type BetFacts, type Preset } from '@/poker/siz
 import type { Cents, HandState } from '@/poker/types';
 
 const USUAL: readonly Preset['label'][] = ['2.5x', '3x', '75%'];
-const USUAL_OUT_OF_POSITION: readonly Preset['label'][] = ['4x', ...USUAL];
-const DEEP_IN_RAISES = 12;
+const USUAL_WHEN_MORE_IS_NEEDED: readonly Preset['label'][] = ['4x', ...USUAL];
+const DEEP_IN_RAISES = { duel: 19, table: 13 } as const;
+
+function hasCaller({ events }: HandState): boolean {
+  const kinds = events.flatMap((e) => (e.t === 'action' ? [e.action.kind] : []));
+  return kinds.lastIndexOf('call') > kinds.lastIndexOf('raise');
+}
+
+function needsMore(state: HandState, most: Cents): boolean {
+  const isDeep = most >= DEEP_IN_RAISES[state.players.length === 2 ? 'duel' : 'table'] * state.currentBet;
+  return isDeep && (actsBeforeRaiser(state) || hasCaller(state));
+}
 
 /** The size every decision of a kind starts with. Always the same one, so that it never says anything about the hand. */
 export function usualSize(options: readonly Preset[], state: HandState): Cents | null {
   const opening = options.filter(({ kind }) => kind === 'bb')[1];
-  const isDeep = (options.at(-1)?.to ?? 0) >= DEEP_IN_RAISES * state.currentBet;
-  const wanted = isDeep && actsBeforeRaiser(state) ? USUAL_OUT_OF_POSITION : USUAL;
+  const wanted = needsMore(state, options.at(-1)?.to ?? 0) ? USUAL_WHEN_MORE_IS_NEEDED : USUAL;
   const usual = opening ?? wanted.flatMap((name) => options.filter(({ label }) => label === name))[0];
   // With a short stack the usual size may not exist: then the largest that is not everything.
   return (usual ?? options.findLast(({ kind }) => kind !== 'all-in') ?? options[0])?.to ?? null;
