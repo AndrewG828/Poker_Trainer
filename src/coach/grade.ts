@@ -29,6 +29,7 @@ const PURE = 0.97;
 const LEAST_GAIN = 0.1;
 
 const LEAST_LOSS_BB = 0.05;
+const EXPENSIVE_BB = 5;
 const ERRORS_BEYOND_CHANCE = 1.5;
 
 /** Loss as a share of the pot up to which a decision is an inaccuracy, then a mistake. */
@@ -168,7 +169,7 @@ export function severity({ loss, excused }: Cost, potBb: number, tier: Tier, lev
   const share = lossShare(loss, potBb);
   if (excused) return 'inaccuracy';
   // A small share of a huge pot can still be a lot of money.
-  if (share <= limits.inaccuracy) return loss >= 5 ? 'mistake' : 'inaccuracy';
+  if (share <= limits.inaccuracy) return loss >= EXPENSIVE_BB ? 'mistake' : 'inaccuracy';
   if ((share <= limits.mistake || loss < 1) && loss < 10) return 'mistake';
   // Values in multiway and estimated spots are too rough for the harshest word, unless a lot of money is gone.
   return tier !== 'solver' && share <= 0.15 && loss < 10 ? 'mistake' : 'blunder';
@@ -278,6 +279,7 @@ function balancedVerdict(raw: DecisionFacts, level: Level): Verdict {
       (sizeFine || me.freq >= LIVE);
     grade = severity({ loss: isUnsure ? lossBb : certain, excused }, potBb, facts.tier, level);
     if (isUnsure) grade = oneStepMilder(grade);
+    if (grade === 'blunder' && facts.street === 0 && classFine && lossBb < EXPENSIVE_BB) grade = 'mistake';
     // What a raise would have won in an estimated spot rests on a guess about who folds.
     // The harshest word is for what the price alone, or a play without a raise, can prove.
     if (grade === 'blunder' && facts.tier === 'estimate') {

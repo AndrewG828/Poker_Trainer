@@ -279,6 +279,26 @@ describe('action first, size second', () => {
     expect(v).toMatchObject({ grade: 'blunder', sizeOnly: true });
   });
 
+  it('never calls the size of a good raise a blunder before the flop, unless it costs a lot', () => {
+    const raise = (loss: number) =>
+      verdict(
+        decision({
+          street: 0,
+          pot: 4 * BB,
+          toCall: 1.5 * BB,
+          options: [
+            option('fold', { ev: 0 }),
+            option('raise', { to: 11 * BB, freq: 1, ev: 12 * BB }),
+            option('raise', { to: 15 * BB, freq: 0, ev: (12 - loss) * BB }),
+          ],
+          chosen: 2,
+        }),
+        'standard',
+      );
+    expect(raise(2.2)).toMatchObject({ grade: 'mistake', sizeOnly: true });
+    expect(raise(6)).toMatchObject({ grade: 'blunder', sizeOnly: true });
+  });
+
   it('compares an unusual size with the best option when it beats the usual sizes', () => {
     const v = verdict(flop(2, [0.94, 0.06, 0], [10, 5, 9]), 'standard');
     expect(v).toMatchObject({ sizeOnly: false, free: false });
