@@ -30,6 +30,11 @@ export const inBbColumn = (bb: number): string => `${bbs(bb, { fixed: true })}\u
 export const missingWords = (missing: number): string =>
   missing === 0 ? '' : `. ${missing.toLocaleString('en-US')} not reviewed yet, so only ${missing === 1 ? 'its' : 'their'} money counts.`;
 
+export const luckWords = (missing: number): string =>
+  `Once somebody is all in, your share of the pot is your win chance at that moment. The second line counts that share, not who won.${
+    missing === 0 ? '' : ` Both lines leave out the ${missing === 1 ? 'one hand that is' : `${missing.toLocaleString('en-US')} hands that are`} not reviewed yet.`
+  }`;
+
 /** In two parts, because the first one is set in bold. */
 export function changeWords({ trend, now, before, hands, isSplit }: Change): readonly [string, string] {
   const [compared, split] = TRENDS[trend];

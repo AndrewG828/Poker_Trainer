@@ -8,7 +8,7 @@ import { counted } from '@/ui/hands/listing';
 import { Section, useWide } from '@/ui/kit';
 import { resultsOf, worthFrom, written, writtenShort } from './money';
 import type { WinRate } from './money';
-import { bbs, winRateWords } from './sentences';
+import { bbs, luckWords, winRateWords } from './sentences';
 import type { Study } from './study';
 import { evenly, named } from './time';
 
@@ -78,7 +78,7 @@ function Worth({ study: { hands, range }, now }: Props) {
   );
 }
 
-function Luck({ study: { reviewed }, now }: Props) {
+function Luck({ study: { hands, reviewed }, now }: Props) {
   const units = useStore(settings, (s) => s.units);
   const { net, expected, times } = useMemo(() => resultsOf(reviewed, units), [reviewed, units]);
   const luck = net[net.length - 1] - expected[expected.length - 1];
@@ -101,7 +101,7 @@ function Luck({ study: { reviewed }, now }: Props) {
         formatTick={(sum) => writtenShort(sum, units)}
         label="Result, and result without all-in luck"
       />
-      <p className="pg-foot">Once somebody is all in, your share of the pot is your win chance at that moment. The second line counts that share, not who won.</p>
+      <p className="pg-foot">{luckWords(hands.length - reviewed.length)}</p>
     </div>
   );
 }
