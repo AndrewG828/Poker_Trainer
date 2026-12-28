@@ -25,25 +25,25 @@ export function HandList({ days, units, hrefOf, totalOf }: HandListProps) {
   const now = Date.now();
   return (
     <div className="hh-days">
-      {days.map((day, i) => (
-        <section key={day.start} className="hh-day">
-          <header className="hh-day-head">
-            <h2>{dayName(day.start, now)}</h2>
-            <span className="num">{totalOf(day.hands)}</span>
-          </header>
-          <div className="hh-card k-surface">
-            {day.blocks.map((block, j) => (
-              <BlockRows key={block.key} block={block} isFirst={i + j < 2} watch={watch} units={units} fixed={hasCents(day.hands, units)} hrefOf={hrefOf} />
-            ))}
-          </div>
-        </section>
-      ))}
+      {days.map((day, i) => {
+        const { fixed } = columnStyle(day.hands.map(({ net }) => net), units);
+        return (
+          <section key={day.start} className="hh-day">
+            <header className="hh-day-head">
+              <h2>{dayName(day.start, now)}</h2>
+              <span className="num">{totalOf(day.hands)}</span>
+            </header>
+            <div className="hh-card k-surface">
+              {day.blocks.map((block, j) => (
+                <BlockRows key={block.key} block={block} isFirst={i + j < 2} watch={watch} units={units} fixed={fixed} hrefOf={hrefOf} />
+              ))}
+            </div>
+          </section>
+        );
+      })}
     </div>
   );
 }
-
-const hasCents = (hands: readonly HandSummary[], units: AmountUnits['units']): boolean =>
-  columnStyle(hands.map(({ net }) => net), units).fixed;
 
 interface BlockRowsProps extends Pick<HandListProps, 'units' | 'hrefOf'> {
   readonly block: Block;

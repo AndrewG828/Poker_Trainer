@@ -82,7 +82,11 @@ describe('the drill', () => {
     const [fold, call] = [0, 1];
     for (const name of ['A2o', 'Q7o', 'K6o']) expect(await said(name, fold), name).toEqual([false, false]);
     expect(await said('T5o', call)).toEqual([false, false]);
-    for (const name of ['AKo', '99', 'KTs', '86o']) expect(await said(name, fold), name).toEqual([true, true]);
+    for (const name of ['AKo', '99', 'KTs', 'T9o']) expect(await said(name, fold), name).toEqual([true, true]);
     expect(await said('72o', call)).toEqual([true, true]);
+    for (const name of ['86o', '97o', 'J5o', 'K4o']) {
+      const [drill, coach] = await said(name, fold);
+      expect(drill, `${name}, close enough to depend on the exact chart`).toBe(coach);
+    }
   });
 });
