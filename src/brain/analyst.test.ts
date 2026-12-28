@@ -154,6 +154,29 @@ describe('Analyst', () => {
     expect(luck.map((p) => p.street)).toEqual([0, 1, 2, 3]);
   });
 
+  it('takes twice the work where one of several opponents has bet, even before the player answers', async () => {
+    const start = playHand([20_000, 20_000, 20_000], '500 c c | x x 600 c', { button: 1, holes: ['Kc 8c'], board: 'Kh 8d 3s' });
+    const before = { ...start, config: { ...start.config, id: 'crowd' } };
+    const played = play(before, 'c | x x x | x x 900 f f');
+    const work: number[] = [];
+    const tell = engine.act.bind(engine);
+    vi.spyOn(engine, 'act').mockImplementation((action) => {
+      work.push(engine.done);
+      tell(action);
+    });
+    const alone = await review(played);
+    expect(work[7]).toBeGreaterThanOrEqual(2);
+    expect(work[7]).toBeLessThan(2.1);
+    // A check with nothing to call, on the flop and on the turn.
+    expect([work[4], work[9]].every((share) => share >= 1 && share < 1.2)).toBe(true);
+
+    coach = new Analyst(engine, () => performance.now());
+    work.length = 0;
+    coach.see(before, profilesOf(before));
+    await vi.waitFor(() => expect(work.length === 7 && engine.done >= 2).toBe(true), { timeout: 10_000 });
+    expect(await review(played)).toEqual(alone);
+  });
+
   it('knows good hands from bad ones when two opponents are all in', async () => {
     const lastDecision = async (hole: string): Promise<DecisionFacts> => {
       const state = playHand([20_000, 20_000, 20_000], '500 c c | x x x | x x x | a c f', { holes: [hole], board: 'Kh 8d 3s 5c 2h' });

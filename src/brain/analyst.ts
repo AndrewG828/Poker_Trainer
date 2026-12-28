@@ -8,7 +8,7 @@
  * players the solver keeps the whole street, and all decisions on it are read
  * off once the street is over and the solution is at its best.
  */
-import { act, createHand, HERO } from '@/poker/rules';
+import { act, createHand, HERO, legal } from '@/poker/rules';
 import type { Action, Card, HandState, Hole, Street } from '@/poker/types';
 import { viewAt } from '@/poker/view';
 import type { RawFacts } from './engine';
@@ -21,6 +21,7 @@ import type { DecisionFacts, Equity, HandFacts, LuckPoint, SeatProfile, Tier } f
 /** After this long a hint shows what is known so far, if this share of the work is done. */
 export const LONGEST_HINT_MS = 1800;
 const LEAST_HINT_WORK = 0.2;
+const WORK_AGAINST_A_BET_IN_A_CROWD = 2;
 
 /** What the engine is told about, in the order of `PublicHand.moves`. */
 type Move =
@@ -135,8 +136,9 @@ export class Analyst extends Follower<Case> {
       this.finish(one, one.review);
     } else {
       // The player is thinking: get ahead.
-      if (engine.toAct < 0 || engine.isReady()) return false;
-      this.pace.slice(engine, engine.enough());
+      const share = workFor(one.state);
+      if (engine.toAct < 0 || (engine.isReady() && engine.done >= share)) return false;
+      this.pace.slice(engine, engine.enough(share));
     }
     return true;
   }
@@ -157,9 +159,10 @@ export class Analyst extends Follower<Case> {
     const isPreflop = before.street === 0;
     const isLastLook = isHero && (isPreflop || engine.focuses);
     const needsAll = isLastLook || (isPreflop && !one.hint);
+    const share = isLastLook ? workFor(before) : needsAll ? 1 : LEAST_WORK;
     const isReady = engine.isReady(isLastLook ? action : null);
-    if (!isReady && (needsAll || engine.done < LEAST_WORK)) {
-      this.pace.slice(engine, engine.enough(needsAll ? 1 : LEAST_WORK));
+    if ((needsAll && !isReady) || engine.done < share) {
+      this.pace.slice(engine, engine.enough(share));
       return;
     }
     one.isRough ||= isPreflop && !isReady;
@@ -270,6 +273,13 @@ export class Analyst extends Follower<Case> {
       (seat) => isOffPolicy(seats.find(({ id }) => id === config.seats[seat].id)?.style ?? 'gto'),
     );
   }
+}
+
+/** Share of the usual work for the decision of the player to act. */
+function workFor(state: HandState): number {
+  const isCrowd = state.players.filter(({ folded }) => !folded).length > 2;
+  const isEarly = state.street === 1 || state.street === 2;
+  return state.toAct === HERO && isCrowd && isEarly && legal(state)!.toCall > 0 ? WORK_AGAINST_A_BET_IN_A_CROWD : 1;
 }
 
 const holeOf = ({ state }: Case): Hole => state.config.seats[HERO].hole;

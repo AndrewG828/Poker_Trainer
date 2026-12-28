@@ -12,6 +12,7 @@ const SHOVE_OR_FOLD_ERROR = 0.007;
 const RARE_LINE = 1.5;
 const FEW_COMBOS = 2;
 const CROWD_GAP_ERROR = 0.03;
+const CROWD_BET_ERROR = 0.1;
 const CROWD_NOISE_SHARE = 0.5;
 
 const ERROR_PER_OPEN_SHARE = 0.7;
@@ -85,6 +86,7 @@ export function gapError(facts: DecisionFacts, a: OptionFacts, b: OptionFacts): 
   const sampled = Math.hypot(a.noise, b.noise);
   if (street === 0) return sampled;
   const isCrowd = opponents > 1;
+  const ofCrowd = toCall > 0 && street < 3 ? CROWD_BET_ERROR : CROWD_GAP_ERROR;
   const noise = isCrowd ? CROWD_NOISE_SHARE * sampled : sampled;
   const kinds = [a, b].map(optionClass);
   const isFoldOnTheRiver = street === 3 && opponents === 1 && kinds.includes('fold');
@@ -92,7 +94,7 @@ export function gapError(facts: DecisionFacts, a: OptionFacts, b: OptionFacts): 
   const larger = Math.min(effective, Math.max(addedBy(facts, a), addedBy(facts, b)));
   const potOnceCalled = pot + 2 * larger - toCall;
   if (isFoldOnTheRiver && [a, b].some(isShove)) return Math.hypot(noise, SHOVE_OR_FOLD_ERROR * potOnceCalled);
-  const ofGap = isPriceAlone ? 0 : (isCrowd ? CROWD_GAP_ERROR : GAP_ERROR_BY_STREET[street]) * rarity(facts);
+  const ofGap = isPriceAlone ? 0 : (isCrowd ? ofCrowd : GAP_ERROR_BY_STREET[street]) * rarity(facts);
   const ofWaiting = isAboutWaiting(facts, kinds) ? WAITING_ERROR : 0;
   const ofCall = kinds.includes('fold') ? Math.hypot(CALL_ERROR_BY_STREET[street] * rarity(facts), chanceError(facts)) : 0;
   return Math.hypot(noise, Math.hypot(ofGap, ofWaiting) * potOnceCalled, ofCall * (pot + toCall));

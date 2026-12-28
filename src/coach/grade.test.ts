@@ -546,6 +546,18 @@ describe('what chance can explain', () => {
     expect(check('8c8s').loss).toBeLessThan(50);
   });
 
+  it('is so much where one of several opponents has bet that a good play does not turn into a blunder', () => {
+    const plays = (gap: number, extra: Partial<DecisionFacts> = {}): Verdict => {
+      const options = [option('fold', { noise: 60 }), option('call', { to: 400, ev: 200, freq: 1, noise: 100 }), option('raise', { to: 1600, ev: 200 - gap, noise: 150 })];
+      return verdict(decision({ ...board('Kh7h4c'), hole: hole('Ah5h'), options, chosen: 2, pot: 1600, toCall: 400, opponents: 2, tier: 'multiway', ...extra }), 'standard');
+    };
+    expect(plays(400)).toMatchObject({ grade: 'good', loss: 0 });
+    expect(plays(700)).toMatchObject({ grade: 'mistake', unsure: true });
+    expect(plays(1300)).toMatchObject({ grade: 'blunder', loss: 1300 });
+    expect(plays(400, { street: 3 }).free).toBe(false);
+    expect(plays(400, { opponents: 1, tier: 'solver' }).free).toBe(false);
+  });
+
   it('never makes a blunder, nor a loss in full', async () => {
     let unsure = 0;
     await fc.assert(
