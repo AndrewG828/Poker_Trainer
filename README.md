@@ -44,8 +44,8 @@ They are not told anybody's cards. Each decision after the flop is solved on the
 | Published solutions of 20 whole flops | 0.46% of the pot away on average |
 | The strongest possible answer to the preflop charts, 100 big blinds | wins 0.001 bb per hand with two players, 0.009 bb with eight |
 | The strongest possible answer to single decisions of the bots | at most 0.002 bb before the flop, 0.08 on the flop, 0.12 on the turn, 0.002 on the river |
-| Adaptive against balanced bots, both playing the same calling station | 28 ± 9 bb more per 100 hands |
-| The same against someone who waits for good cards | 17 ± 6 bb more per 100 hands |
+| Adaptive against balanced bots, both playing the same calling station | 15 ± 8 bb more per 100 hands |
+| The same against someone who waits for good cards | 7 ± 4 bb more per 100 hands |
 | Following the coach's advice against a calling station, compared with balanced play | 53 ± 16 bb more per 100 hands |
 | The same against five opponents with styles of their own | 89 ± 24 bb more per 100 hands |
 

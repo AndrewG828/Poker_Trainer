@@ -239,7 +239,7 @@ A player who always follows the second opinion wins this much, in big blinds per
 | Tight-aggressive | 22 | 17 | 7 | 2.8 | 23 | 41 |
 | Loose-aggressive | 28 | 24 | 9 | 2.4 | 23 | 43 |
 | Tight | 15 | 12 | 4 | 1.9 | 28 | 26 |
-| Calling station | 50 | 7 | 2 | 1.0 | 32 | 33 |
+| Calling station | 50 | 7 | 2 | 1.2 | 28 | 36 |
 | Maniac | 51 | 41 | 17 | 3.2 | 22 | 38 |
 
 ## What it cannot do
