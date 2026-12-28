@@ -130,9 +130,20 @@ Everything here can be measured again with the [tools](#tools). The first group 
 
 | | Chance to win alone | Terms of two players | This engine |
 |---|---|---|---|
-| Raise, call, big blind; 20, 50 and 100 bb | 0.091, 0.109, 0.099 | 0.063, 0.085, 0.078 | 0.057, 0.068, 0.060 |
-| Raise, two loose calls, big blind; 50 and 100 bb | 0.112, 0.112 | 0.100, 0.102 | 0.086, 0.085 |
-| Reraise and two calls, 100 bb | 0.119 | 0.124 | 0.108 |
+| Raise, call, big blind; 20, 50 and 100 bb | 0.091, 0.109, 0.099 | 0.062, 0.084, 0.078 | 0.055, 0.064, 0.058 |
+| Raise, two loose calls, big blind; 50 and 100 bb | 0.102, 0.103 | 0.100, 0.103 | 0.078, 0.077 |
+| Reraise and two calls, 100 bb, two ways to get there | 0.119, 0.103 | 0.118, 0.108 | 0.096, 0.082 |
+
+**Answers before the flop.** `engine/examples/answers.rs` compares how often everybody folds to a raise, and what a hand wins if somebody does not, according to the coach and according to what the bots then do. 502 cases from 22 situations with balanced bots and four styles, average difference in percentage points:
+
+| | Everybody folds | Wins when called |
+|---|---|---|
+| Two players | 2.3 | 0.2 |
+| First to enter the pot | 2.2 | 0.5 |
+| Against one opponent who is in | 1.0 | 0.4 |
+| Against more of them | 5.3 | 0.9 |
+
+The largest gaps are all unusual reraises, where the bots fold less than the coach expects. Over a raise and two calls it expects that all fold 37% of the time, and they do 10% of the time; over a reraise that somebody has called, 45% against 16%; and after a limp and a reraise with two players, 26% against 3%.
 
 **After the flop**, the price of grouping hands on later streets was measured by playing the strategy against an opponent who knows it and has unlimited time: 0.3 to 0.8% of the pot on the flop, 0.02 to 0.4% on the turn. On the river nothing is grouped.
 
@@ -202,25 +213,26 @@ A player who always follows the second opinion wins this much, in big blinds per
 
 | Against | Deals | Balanced play | Second opinion | Difference |
 |---|---|---|---|---|
-| Calling station | 1,000 | +4 | +65 | 61 ± 15 |
-| Tight | 1,000 | −4 | +44 | 47 ± 14 |
-| Maniac | 1,000 | −11 | +108 | 118 ± 23 |
-| Table of six: two calling stations, a maniac, a tight and a loose-aggressive player | 300 | 0 | +88 | 88 ± 25 |
+| Calling station | 1,000 | −3 | +50 | 53 ± 16 |
+| Tight | 1,000 | −2 | +71 | 73 ± 14 |
+| Maniac | 1,000 | +8 | +64 | 55 ± 24 |
+| Table of six: two calling stations, a maniac, a tight and a loose-aggressive player | 300 | +14 | +103 | 89 ± 24 |
 
 **The styles** as they come out, each alone at a table with five balanced players, 100 big blinds deep, in 400 deals that everybody played from every seat:
 
 | | VPIP | PFR | 3-bet | Aggression | To showdown | Folds to a flop bet |
 |---|---|---|---|---|---|---|
-| Balanced | 24 | 17 | 8 | 2.1 | 27 | 40 |
-| Tight-aggressive | 22 | 17 | 7 | 2.6 | 27 | 41 |
-| Loose-aggressive | 29 | 24 | 10 | 2.6 | 23 | 37 |
-| Tight | 15 | 12 | 3 | 2.0 | 30 | 26 |
-| Calling station | 50 | 6 | 1 | 1.0 | 32 | 35 |
-| Maniac | 51 | 39 | 16 | 3.2 | 22 | 44 |
+| Balanced | 25 | 17 | 9 | 2.2 | 25 | 41 |
+| Tight-aggressive | 22 | 17 | 7 | 2.8 | 23 | 41 |
+| Loose-aggressive | 28 | 24 | 9 | 2.4 | 23 | 43 |
+| Tight | 15 | 12 | 4 | 1.9 | 28 | 26 |
+| Calling station | 50 | 7 | 2 | 1.0 | 32 | 33 |
+| Maniac | 51 | 41 | 17 | 3.2 | 22 | 38 |
 
 ## What it cannot do
 
 - Before the flop, the value of later streets is a measured average, not solved hand by hand.
+- After a reraise over several callers, or one by somebody who has limped, the others fold less often than the coach says, so a bluff there looks better than it is.
 - A close decision after the flop has no certain grade. The coach says so, and still about one play in 40 on the river can be fine in one review and a mistake in the next.
 - Next to raising again, calling a raise on the flop with two pair or better looks about 0.5 bb worse than it is, and with a set about 1 bb. Just calling a small bet with a set looks 1 to 2 bb worse than it is on a dry flop, in a pot of 7 bb. The grade allows for that, so it is also mild where raising would really have been better.
 - With several opponents on the river the grade is rough: about one play in five can be fine in one review and a mistake or worse in the next.
