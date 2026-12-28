@@ -2,8 +2,10 @@ import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import type { HandReview } from '@/coach/types';
 import { seededRng } from '@/poker/cards';
+import { act, legal } from '@/poker/rules';
 import type { DealOptions } from '@/poker/testing';
 import { playHand, randomHand } from '@/poker/testing';
+import type { HandState } from '@/poker/types';
 import { dockFor, isQueued, queueOptions, type ActDock, type OverDock } from './dockModel';
 import { judged, sessionWith } from './testing';
 
@@ -20,7 +22,7 @@ const actDock = (stacks: readonly number[], line: string, options?: DealOptions)
 describe('while it is the player’s turn', () => {
   it('names the price, and what share of the pot it needs', () => {
     const { price, sizes } = actDock(THREE, `${FLOP} 600 f`);
-    expect(price).toEqual({ need: 600 / 1800, allIn: false }); // 600 more, for the 600 in the middle, the bet and the call
+    expect(price).toEqual({ need: 600 / 1800, prize: 1200, allIn: false }); // 600 more, for the 600 in the middle, the bet and the call
     expect(sizes?.presets.map(({ label }) => label)).toEqual(['Min', '50%', '75%', '100%', '150%', 'All-in']);
   });
 
@@ -33,9 +35,9 @@ describe('while it is the player’s turn', () => {
 
   it('counts only the chips a short stack can win', () => {
     // 1000 behind against a bet of 5000: most of it is not for this player.
-    expect(actDock([1200, 20_000, 20_000], `${FLOP} 5000 f`).price).toEqual({ need: 1000 / 2600, allIn: true });
+    expect(actDock([1200, 20_000, 20_000], `${FLOP} 5000 f`).price).toEqual({ need: 1000 / 2600, prize: 1600, allIn: true });
     // The big blind is all-in for 60, but the price stays 200. The small blind has 100 in, so 100 are at stake and the rest would come back.
-    expect(actDock([20_000, 20_000, 60], '').price).toEqual({ need: 100 / 260, allIn: false });
+    expect(actDock([20_000, 20_000, 60], '').price).toEqual({ need: 100 / 260, prize: 160, allIn: false });
   });
 
   it('is a new dock for every decision', () => {
@@ -55,6 +57,12 @@ describe('while others act', () => {
     expect(dockFor(raisedBehind)).toEqual({ kind: 'wait', price: 1200, queued: { kind: 'call-any' } });
   });
 
+  it('only watches while the last opponents think about all of their chips', () => {
+    const big = [40_000, 20_000];
+    expect(dockFor(sessionWith(playHand(big, '20000')))).toMatchObject({ kind: 'watch', folded: false });
+    expect(dockFor(sessionWith(playHand(big, '19000')))).toMatchObject({ kind: 'wait' });
+  });
+
   it('only watches after a fold, and when all chips are in', () => {
     expect(dockFor(sessionWith(playHand(THREE, 'f')))).toEqual({ kind: 'watch', folded: true, chance: null });
     const chance = { equity: 0.62, win: 0.6, tie: 0.04 };
@@ -64,13 +72,22 @@ describe('while others act', () => {
 });
 
 describe('at any moment of any hand', () => {
+  /** Whether the player gets another turn if all others put in as much as they can. */
+  function canHaveATurn(hand: HandState): boolean {
+    let state = hand;
+    for (let options = legal(state); options && state.toAct !== 0; options = legal(state)) {
+      const { raise, call, check } = options;
+      state = act(state, raise ? { kind: raise.kind, to: raise.max } : (call ?? check)!);
+    }
+    return state.toAct === 0;
+  }
+
   it('there is exactly one thing to do', async () => {
     await fc.assert(
       fc.property(fc.integer(), (seed) => {
         for (const hand of randomHand(seededRng(seed))) {
           const { kind } = dockFor(sessionWith(hand));
-          const { folded, allIn } = hand.players[0];
-          expect(kind).toBe(hand.over ? 'over' : hand.toAct === 0 ? 'act' : folded || allIn ? 'watch' : 'wait');
+          expect(kind).toBe(hand.over ? 'over' : hand.toAct === 0 ? 'act' : canHaveATurn(hand) ? 'wait' : 'watch');
         }
       }),
       { numRuns: 60 },

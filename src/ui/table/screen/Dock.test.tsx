@@ -82,8 +82,7 @@ const pressByScreenReader = async (name: RegExp) => {
   act(() => button(name).click());
   await wait(0);
 };
-const touch = async (name: RegExp) => {
-  const el = button(name);
+const touch = async (el: HTMLElement) => {
   for (const type of ['pointerdown', 'pointerup', 'click']) act(() => el.dispatchEvent(Object.assign(new MouseEvent(type, { bubbles: true, cancelable: true }), { pointerId: 1 })));
   await wait(0);
 };
@@ -115,7 +114,7 @@ describe('a press that has to be repeated', () => {
 
   it('is forgotten soon after a finger, which may have slipped', async () => {
     await show(FREE);
-    await touch(/^Fold/);
+    await touch(button(/^Fold/));
     expect(said()).not.toBe('');
     await wait(2500);
     expect(said()).toBe('');
@@ -144,6 +143,23 @@ describe('the focus of the keyboard', () => {
     await wait(100);
     expect(played).toEqual([]);
     expect(said()).toBe('');
+  });
+
+  it('goes to the slider that a key or a screen reader opened, not one that a finger did', async () => {
+    const exact = () => document.querySelector<HTMLButtonElement>('.dock-panel:not([data-leaving]) [aria-label="Set the exact size"]')!;
+    await show(FREE);
+    act(() => exact().focus());
+    act(() => exact().click());
+    await wait(0);
+    expect(document.activeElement?.getAttribute('role')).toBe('slider');
+    await wait(1000);
+    await key('Escape');
+    expect(place()).toBe('Your move');
+    await wait(1000);
+    act(() => (document.activeElement as HTMLElement).blur());
+    await touch(exact());
+    expect(document.querySelector('.dock-panel:not([data-leaving]) [role=slider]')).not.toBeNull();
+    expect(document.activeElement).toBe(document.body);
   });
 
   it('goes to the review that covers the buttons, and back', async () => {

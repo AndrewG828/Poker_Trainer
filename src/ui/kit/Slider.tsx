@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import type { CSSProperties, KeyboardEvent, PointerEvent } from 'react';
+import type { CSSProperties, KeyboardEvent, PointerEvent, Ref } from 'react';
 import { cx } from './cx';
 import { clamp01, nextTick, pointToValue, snapToTicks } from './sliderMath';
 
@@ -43,6 +43,7 @@ interface SliderProps {
   readonly fill?: string;
   readonly disabled?: boolean;
   readonly className?: string;
+  readonly ref?: Ref<HTMLDivElement>;
 }
 
 /**
@@ -63,6 +64,7 @@ export function Slider({
   fill,
   disabled = false,
   className,
+  ref,
 }: SliderProps) {
   const drag = useRef<Held | null>(null);
 
@@ -137,6 +139,7 @@ export function Slider({
 
   return (
     <div
+      ref={ref}
       className={cx('k-slider', className)}
       style={{ '--v': clamp01(value), ...(fill && { '--slider-fill': fill }) } as CSSProperties}
       role="slider"

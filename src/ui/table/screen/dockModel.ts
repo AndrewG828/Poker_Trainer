@@ -10,6 +10,14 @@ import { HERO } from '@/poker/rules';
 import { betFacts, presets, type BetFacts, type Preset } from '@/poker/sizing';
 import type { Cents, HandState, Legal, Street } from '@/poker/types';
 
+export interface Price {
+  /** Share of the pot a call has to win to pay for itself. */
+  readonly need: number;
+  /** What a call can win: the chips in the middle that are at stake for the player. */
+  readonly prize: Cents;
+  readonly allIn: boolean;
+}
+
 /** The player has to act. */
 export interface ActDock {
   readonly kind: 'act';
@@ -18,7 +26,7 @@ export interface ActDock {
   readonly state: HandState;
   readonly legal: Legal;
   /** Null when there is nothing to call. */
-  readonly price: { readonly need: number; readonly allIn: boolean } | null;
+  readonly price: Price | null;
   /** Null when the player may only call or fold. */
   readonly sizes: { readonly facts: BetFacts; readonly presets: readonly Preset[] } | null;
 }
@@ -66,16 +74,17 @@ interface LoadingDock {
 export type DockModel = ActDock | WaitDock | WatchDock | OverDock | LoadingDock;
 
 /**
- * Share of the pot a call has to win to pay for itself. Only chips that are at
- * stake count. What one player puts in beyond all others comes back: to an
- * opponent who bets more than the player has, and to the player who calls the
- * full price of a big blind that is all-in for less.
+ * Only chips that are at stake count. What one player puts in beyond all others
+ * comes back: to an opponent who bets more than the player has, and to the player
+ * who calls the full price of a big blind that is all-in for less.
  */
-function neededShare({ players }: HandState, toCall: Cents): number {
-  const { total } = players[HERO];
+function priceOf({ players }: HandState, toCall: Cents): Price {
+  const { total, stack } = players[HERO];
   const others = players.filter((_, seat) => seat !== HERO).map((p) => p.total);
   const mine = Math.min(total + toCall, Math.max(...others));
-  return (mine - total) / others.reduce((sum, theirs) => sum + Math.min(theirs, mine), mine);
+  const prize = others.reduce((sum, theirs) => sum + Math.min(theirs, mine), total);
+  const cost = mine - total;
+  return { need: cost / (cost + prize), prize, allIn: toCall === stack };
 }
 
 function act(state: HandState, legal: Legal): ActDock {
@@ -86,7 +95,7 @@ function act(state: HandState, legal: Legal): ActDock {
     id: `${state.config.id}/${state.events.length}`,
     state,
     legal,
-    price: toCall > 0 ? { need: neededShare(state, toCall), allIn: toCall === state.players[HERO].stack } : null,
+    price: toCall > 0 ? priceOf(state, toCall) : null,
     sizes: facts && { facts, presets: presets(state) },
   };
 }

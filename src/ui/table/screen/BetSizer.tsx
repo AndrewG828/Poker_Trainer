@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { tick } from '@/game/haptics';
 import { sound } from '@/game/sound';
@@ -18,12 +18,19 @@ interface BetSizerProps {
   readonly to: Cents;
   readonly units: AmountUnits;
   readonly guard: Guard;
+  /** For whoever opened it with a key: the slider comes before the buttons that keep the focus otherwise. */
+  readonly takesFocus: boolean;
   readonly onSize: (to: Cents) => void;
   readonly onStep: (direction: 1 | -1, big: boolean) => void;
 }
 
 /** Any size at all: a slider that clicks into place at the usual ones, and two buttons for half a big blind. */
-export function BetSizer({ sizes: { facts, presets }, to, units, guard, onSize, onStep }: BetSizerProps) {
+export function BetSizer({ sizes: { facts, presets }, to, units, guard, takesFocus, onSize, onStep }: BetSizerProps) {
+  const slider = useRef<HTMLDivElement>(null);
+  const isWanted = useRef(takesFocus);
+  useLayoutEffect(() => {
+    if (isWanted.current) slider.current?.focus({ preventScroll: true });
+  }, []);
   const share = potFraction(facts, to);
   return (
     <>
@@ -31,6 +38,7 @@ export function BetSizer({ sizes: { facts, presets }, to, units, guard, onSize, 
         <MinusIcon />
       </StepButton>
       <Slider
+        ref={slider}
         label="Size"
         value={amountToSlider(facts, to)}
         valueText={`${spoken(units)(to)}, ${isAllIn(facts, to) ? 'all-in' : `${formatPercent(share)} of the pot`}`}

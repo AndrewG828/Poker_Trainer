@@ -76,6 +76,13 @@ export const preflopOrder = (config: Table): number[] => seatsAfter(config, bigB
 /** Seats in the order they act on the flop, turn and river. */
 export const postflopOrder = (config: Table): number[] => seatsAfter(config, config.button);
 
+/** Whether the player to act comes before the last one who raised in the order of the flop. */
+export function actsBeforeRaiser({ config, events, toAct }: HandState): boolean {
+  const raise = events.findLast((e) => e.t === 'action' && e.action.kind === 'raise');
+  const order = postflopOrder(config);
+  return raise?.t === 'action' && order.indexOf(toAct) < order.indexOf(raise.seat);
+}
+
 /* ------------------------------------------------------------------ */
 /* Pots                                                                */
 /* ------------------------------------------------------------------ */

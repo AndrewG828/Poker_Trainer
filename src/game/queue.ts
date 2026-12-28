@@ -14,8 +14,8 @@ export function priceOn({ config, street, seats }: TableView): Cents {
 export function canBeAsked(view: TableView): boolean {
   const [hero, ...others] = view.seats;
   if (view.over || hero.folded || hero.stack === 0) return false;
-  // When all others are all-in there is nothing to decide but the last price.
-  return priceOn(view) > 0 || others.some(({ folded, stack }) => !folded && stack > 0);
+  // When all others are all-in, or will be if they call, there is nothing to decide but the last price.
+  return priceOn(view) > 0 || others.some(({ folded, stack, bet }) => !folded && stack > 0 && stack + bet > hero.bet);
 }
 
 /** Checking and calling are meant for the price on screen, the other two for any. */

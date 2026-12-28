@@ -45,6 +45,10 @@ describe('whether the player can still be asked', () => {
   it('ends with a fold, an all-in, and when nobody else has chips and nothing is left to pay', () => {
     expect(canBeAsked(viewOf(playHand([20_000, 20_000, 20_000], 'f')))).toBe(false);
     expect(canBeAsked(viewOf(playHand([20_000, 40_000, 40_000], 'a')))).toBe(false);
+    // The opponents may call, but nobody can raise the player any more.
+    expect(canBeAsked(viewOf(playHand([20_000, 5_000], '5000')))).toBe(false);
+    expect(canBeAsked(viewOf(playHand([20_000, 5_000, 6_000], '6000 c')))).toBe(false);
+    expect(canBeAsked(viewOf(playHand([20_000, 5_000, 6_020], '6000 c')))).toBe(true);
     // The opponent is all-in: one more price to pay …
     const shoved = playHand([20_000, 20_000], 'c a');
     expect(canBeAsked(viewOf(shoved))).toBe(true);

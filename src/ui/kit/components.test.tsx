@@ -85,6 +85,18 @@ describe('Sheet', () => {
     expect(document.querySelector('[role=dialog]')).toBeNull();
   });
 
+  it('gives the focus back to nobody after a mouse, so that Space does not open it again', () => {
+    show(<Dialog />);
+    const opener = byText('Open');
+    // jsdom takes every focus for a visible one.
+    vi.spyOn(opener, 'matches').mockImplementation((selector: string) => selector !== ':focus-visible');
+    opener.focus();
+    act(() => opener.click());
+    press('Escape');
+    wait(400);
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it('keeps its content while it slides away', () => {
     show(<Dialog />);
     act(() => byText('Open').click());

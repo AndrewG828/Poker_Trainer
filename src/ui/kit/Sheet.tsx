@@ -52,6 +52,7 @@ interface PanelProps extends SheetProps {
 function Panel({ open, panel, onClose, title, label, detents = ['large'], modal = true, wide = 'center', trailing, footer, className, children }: PanelProps) {
   const head = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
+  /** Where the keyboard was. After a mouse or a finger nobody sees a focus, and Space would open the sheet once more. */
   const opener = useRef<Element | null>(null);
   const glass = useGlass<HTMLDivElement>({ lens: false }); // under this much blur nobody would see it, and it costs a pass over the whole screen
   const ref = useMergedRef(glass, panel);
@@ -63,7 +64,7 @@ function Panel({ open, panel, onClose, title, label, detents = ['large'], modal 
   useLayoutEffect(() => {
     const el = panel.current;
     if (!open || !el) return;
-    opener.current = document.activeElement;
+    opener.current = document.activeElement?.matches(':focus-visible') ? document.activeElement : null;
     const close = openOverlay(el, modal);
     if (modal) el.focus({ preventScroll: true });
     return close;

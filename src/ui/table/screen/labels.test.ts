@@ -52,6 +52,10 @@ describe('the button on the right', () => {
   it('is not there when nobody could call', () => {
     expect(betLabel(SHORT, choose(SHORT), BB)).toBeNull();
     expect(potLine(SHORT, BB)).toBe('Call 40 bb to win 42 bb');
+    // One bet 25 bb and one called. The player has 5 bb left, so most of that is not for them.
+    const shortest = at('c c x | 5000 c', [1_200, 20_000, 20_000]);
+    expect(callLabel(shortest, choose(shortest), BB, 'standard').detail).toEqual(['All-in', 'need 28%']);
+    expect(potLine(shortest, BB)).toBe('Call 5 bb to win 13 bb');
     expect(potLine(FREE, BB)).toBe('3 bb in the pot');
   });
 });

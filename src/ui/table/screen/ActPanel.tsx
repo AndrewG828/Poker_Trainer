@@ -69,9 +69,27 @@ export function ActPanel({ dock, units }: ActPanelProps) {
         {!sizes || to === null || sizes.presets.length < 2 ? (
           <p className="dock-note">{potLine(dock, units)}</p>
         ) : fine ? (
-          <BetSizer sizes={sizes} to={to} units={units} guard={guard} onSize={(size) => change({ t: 'resize', to: size })} onStep={(direction, big) => perform({ do: 'size', direction, big }, 'pointer')} />
+          <BetSizer
+            sizes={sizes}
+            to={to}
+            units={units}
+            guard={guard}
+            takesFocus={pressedBy === 'key'}
+            onSize={(size) => change({ t: 'resize', to: size })}
+            onStep={(direction, big) => perform({ do: 'size', direction, big }, 'pointer')}
+          />
         ) : (
-          <SizeRow sizes={sizes} to={to} units={units} guard={guard} onPick={(size) => change({ t: 'pick', to: size })} onOpen={() => change({ t: 'open' })} />
+          <SizeRow
+            sizes={sizes}
+            to={to}
+            units={units}
+            guard={guard}
+            onPick={(size) => change({ t: 'pick', to: size })}
+            onOpen={(by) => {
+              setPressedBy(by);
+              change({ t: 'open' });
+            }}
+          />
         )}
       </div>
       <MainRow label="Your move">
@@ -141,11 +159,11 @@ interface SizeRowProps {
   readonly units: AmountUnits;
   readonly guard: Guard;
   readonly onPick: (to: Cents) => void;
-  readonly onOpen: () => void;
+  readonly onOpen: (by: PressedBy) => void;
 }
 
 function SizeRow({ sizes, to, units, guard, onPick, onOpen }: SizeRowProps) {
-  const open = usePress((pressedAt) => guard.lets(pressedAt) && onOpen());
+  const open = usePress((pressedAt, by) => guard.lets(pressedAt) && onOpen(by));
   const haptic = useHapticTap();
   return (
     <>

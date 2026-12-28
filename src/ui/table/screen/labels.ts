@@ -91,5 +91,6 @@ export const presetLabel = ({ kind, label, to }: Preset, units: AmountUnits): La
 });
 
 /** What there is to win, for the place of the sizes when there are none to choose from. */
-export const potLine = ({ legal: { toCall }, state }: ActDock, units: AmountUnits): string =>
-  toCall > 0 ? `Call ${formatAmountWithUnit(toCall, units)} to win ${formatAmountWithUnit(state.pot, units)}` : `${formatAmountWithUnit(state.pot, units)} in the pot`;
+export function potLine({ legal: { toCall }, price, state }: ActDock, units: AmountUnits): string {
+  return price ? `Call ${formatAmountWithUnit(toCall, units)} to win ${formatAmountWithUnit(price.prize, units)}` : `${formatAmountWithUnit(state.pot, units)} in the pot`;
+}
