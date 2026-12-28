@@ -18,7 +18,7 @@ export const TENDENCY_KEYS: readonly TendencyKey[] = [
 /** The largest deviation from balanced play that the engine believes in. */
 const LARGEST_SHIFT = 0.25;
 
-/** A bot has decided after this long, on however slow a device. */
+/** A bot that has caught up with the hand has decided after this long, on however slow a device. */
 const LONGEST_THOUGHT_MS = 1000;
 /**
  * What an action says about a player's cards depends on how balanced play would
@@ -42,7 +42,8 @@ interface Question {
   readonly hand: PublicHand;
   readonly hole: Hole;
   readonly asked: number;
-  isPrepared: boolean;
+  /** When the bot had caught up with the hand and could begin to think. */
+  began: number | null;
   readonly resolve: (decision: BotDecision) => void;
   readonly reject: (error: unknown) => void;
 }
@@ -89,7 +90,7 @@ export class Bots {
   decide(hand: PublicHand, hole: Hole): Promise<BotDecision> {
     this.drop();
     const answer = new Promise<BotDecision>((resolve, reject) => {
-      this.question = { hand, hole, asked: this.clock.now(), isPrepared: false, resolve, reject };
+      this.question = { hand, hole, asked: this.clock.now(), began: null, resolve, reject };
     });
     this.see(hand);
     return answer;
@@ -198,11 +199,11 @@ export class Bots {
   private answer(question: Question): void {
     const { engine, clock } = this;
     if (engine.toAct < 0) throw new Error('Nobody has to act.');
-    if (!question.isPrepared) {
+    if (question.began === null) {
       engine.look(question.hole);
-      question.isPrepared = true;
+      question.began = clock.now();
     }
-    const spent = (clock.now() - question.asked) / (this.care * LONGEST_THOUGHT_MS);
+    const spent = (clock.now() - question.began) / (this.care * LONGEST_THOUGHT_MS);
     if (!this.hasWorked(1) && spent < 1) {
       this.work(1, spent);
       return;

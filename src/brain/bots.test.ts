@@ -210,6 +210,18 @@ describe('Bots', () => {
     expect(clock.now() - started).toBeLessThan(6000);
   });
 
+  it('thinks before it acts, however long it took to catch up', async () => {
+    const state = playHand([20_000, 20_000, 20_000], '500 c c | x x 500 c c | x x 1500 c c |', { button: 0 });
+    engine = await testEngine('bots', 100);
+    const clock = hastyClock(SLICE_MS, () => 0.5);
+    bots = new Bots(engine, clock);
+    const started = clock.now();
+    const { ms } = await ask(state, profilesOf(state.config));
+    expect(engine.iterations).toBeGreaterThan(0);
+    expect(ms).toBeGreaterThan(1000);
+    expect(clock.now() - started).toBeLessThan(6000);
+  });
+
   it('hurries once the player has folded', async () => {
     const watched = playHand([20_000, 20_000, 20_000], '500 c c | x', { button: 0, board: 'Kh 7c 2d' });
     const alone = playHand([20_000, 20_000, 20_000], 'f 600 c | x', { button: 0, board: 'Kh 7c 2d' });
