@@ -48,6 +48,11 @@ type Direction = 1 | -1;
 export const usualGain = ({ s: { facts }, play, other }: Comparison): Cents => facts.options[play].ev - facts.options[other].ev;
 export const realGain = ({ real, play, other }: Comparison): Cents => real.options[play].ev - real.options[other].ev;
 
+/** In cents: results this close are about the same to a reader who sees both of them. */
+export const closeness = ({ real }: Comparison): number => Math.max(0.02 * real.pot, 0.1 * real.bb);
+export const isAhead = (c: Comparison): boolean => realGain(c) > closeness(c);
+export const isBehind = (c: Comparison): boolean => realGain(c) < -closeness(c);
+
 /** An option in balanced play and against these players. */
 interface Pair {
   readonly usual: OptionFacts;

@@ -44,13 +44,14 @@ describe('the words', () => {
       options: [option('fold', { freq: 1 }), option('call', { to: 650, ev: -150, noise: 100 })],
       chosen: 1,
     });
-    const noteAt = (quiet: number): readonly string[] => {
-      const reads = noteOn(against('station', call, { had: 0.2, quiet, noise: 150 }));
+    const noteAt = (quiet: number, noise = 150): readonly string[] => {
+      const reads = noteOn(against('station', call, { had: 0.2, quiet, noise }));
       return [plain(reads!.headline), plain(reads!.body)];
     };
     expect(noteAt(0.33)).toEqual(['Better here', expect.stringMatching(/looks better than folding here\.$/)]);
     expect(noteAt(0.26)).toEqual(['Looks better here', expect.not.stringMatching(/fine|right|mistake/)]);
     expect(noteAt(0.23)).toEqual(['No clear mistake here either', expect.not.stringMatching(/fine|right|better/)]);
+    expect(noteAt(0.1, 250)).toEqual(['Looks worse here', expect.stringMatching(/The numbers are too rough to put folding ahead of calling\.$/)]);
   });
 
   const faultsIn = ({ text, reads }: ReviewedDecision, level: Level): readonly string[] => [...faults(text, level), ...(reads ? faults({ ...reads, points: [] }, level) : [])];

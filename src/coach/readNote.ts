@@ -1,6 +1,6 @@
 /** What the opponents' own way of playing makes of a decision: what earns most against them, why, and how much more. */
 import type { DecisionFacts, OptionFacts } from '@/brain/types';
-import { betAt, comesTo, difference, realGain, results, usualGain, type Comparison, type Difference } from './differences';
+import { betAt, closeness, comesTo, difference, isAhead, isBehind, realGain, results, usualGain, type Comparison, type Difference } from './differences';
 import { chosenOption, foldsAreKnown, highestEv, optionClass } from './facts';
 import { comparedWithUsual, earnsMore } from './goodRead';
 import { betterAgainstThem, gapTolerance, IN_MIX, isClearlyBetter, looksWorse } from './grade';
@@ -89,23 +89,21 @@ const KEPT = {
 } as const;
 const KEPT_IN_DOUBT = { same: 'No clear mistake here either', better: 'Better here', closer: 'Closer here' } as const;
 
-/** In cents: results this close are about the same to a reader who sees both of them. */
-const closeness = ({ real }: Comparison): number => Math.max(0.02 * real.pot, 0.1 * real.bb);
-
 const isUsual = ({ s: { verdict }, play }: Comparison): boolean => play === verdict.best || verdict.grade === 'best';
 const isDoubtful = ({ s: { facts, verdict } }: Comparison): boolean => looksWorse(facts, verdict);
-const isAhead = (c: Comparison): boolean => realGain(c) > closeness(c);
 
 function kept(c: Comparison, how: keyof typeof KEPT): string {
   if (isUsual(c)) return KEPT[how][0];
   if (!isDoubtful(c)) return KEPT[how][1];
-  return how === 'same' && isAhead(c) ? 'Looks better here' : KEPT_IN_DOUBT[how];
+  if (how === 'same' && isAhead(c)) return 'Looks better here';
+  if (how === 'closer' && Math.abs(realGain(c)) >= Math.abs(usualGain(c))) return isBehind(c) ? 'Looks worse here' : KEPT_IN_DOUBT.same;
+  return KEPT_IN_DOUBT[how];
 }
 
 function standing(c: Comparison): string {
   if (isDoubtful(c)) return isAhead(c) ? `looks better than ${doing(c.s, c.real.options[c.other])} here` : 'is no clear mistake';
   // Where another play is ahead, by less than the numbers can tell, this one is fine, but nobody knows whether it is the right one.
-  return `stays ${isUsual(c) && realGain(c) >= -closeness(c) ? 'right' : 'fine'}`;
+  return `stays ${isUsual(c) && !isBehind(c) ? 'right' : 'fine'}`;
 }
 
 /** The number that decides the play, where it is about the same against balanced opponents and against these. */
