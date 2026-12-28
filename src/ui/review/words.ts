@@ -77,6 +77,7 @@ export function solutionNote(facts: DecisionFacts): string {
   if (tier === 'estimate') return 'A rough estimate from a simplified model.';
   if (facts.street === 0) return 'Measured against solved charts for play before the flop.';
   if (tier === 'solver') return 'Solved for two players, with a small error.';
+  if (facts.opponents === 1) return 'A good approximation: this street began with more than two players.';
   return `A good approximation: with ${count(facts.opponents + 1)} players there is no exact solution.`;
 }
 

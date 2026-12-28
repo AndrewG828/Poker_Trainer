@@ -50,6 +50,10 @@ describe('solutionNote', () => {
     expect(note({ tier: 'none' })).toMatch(/nothing was solved/);
   });
 
+  it('does not blame the two players who are left for a street that began with more', () => {
+    expect(note({ tier: 'multiway', opponents: 1 })).toBe('A good approximation: this street began with more than two players.');
+  });
+
   it('knows that charts before the flop are better than their mark', () => {
     expect(note({ tier: 'multiway', street: 0 })).toMatch(/solved charts/);
     expect(note({ tier: 'estimate', street: 0 })).toMatch(/rough estimate/);
