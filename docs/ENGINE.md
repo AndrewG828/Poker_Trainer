@@ -83,9 +83,9 @@ The hand on the table always comes first. When there is nothing to do for it, th
 
 The grade depends on what the decision cost compared with the best option, measured against the size of the pot (`src/coach/grade.ts`). An action that balanced play takes at least 10% of the time costs nothing, unless it lags further behind than the solver can be wrong. The reasons in the text are picked from what can be checked in the numbers: each one has its conditions, and it is only used where they hold.
 
-**How sure the numbers are.** After the flop no two calculations of a decision agree completely, and the grade knows by how much they usually differ (`src/coach/doubt.ts`, measured [below](#how-good-is-it)). That depends on the street, on the plays that are compared, and on the river above all on how many of the other hands are neither certainly there nor certainly gone. Waiting with a strong hand on the flop gets a further 2% of the pot to come, because the look-ahead still makes a little too little of it. A set that just calls there gets 8%, or 5% if two cards on the board share a suit, because then raising at once really earns more. With several opponents the error is about 3% of the pot to come, and 10% where one of them has bet and cards are still to come. The review of such a decision takes twice the usual work, even while the player still thinks. Whether an all-in on the river is better than a fold depends above all on how often the other one folds, and that is known to 0.7% of the pot to come.
+**How sure the numbers are.** After the flop no two calculations of a decision agree completely, and the grade knows by how much they usually differ (`src/coach/doubt.ts`, measured [below](#how-good-is-it)). That depends on the street, on the plays that are compared, and on the river above all on how many of the other hands are neither certainly there nor certainly gone. Waiting with a strong hand on the flop gets a further 2% of the pot to come, because the look-ahead still makes a little too little of it. A set that just calls there gets 8%, or 5% if two cards on the board share a suit, because then raising at once really earns more. With several opponents the error is about 3% of the pot to come, and 10% where one of them has bet and cards are still to come. A set that just calls such a bet gets a further 25%. The review of such a decision takes twice the usual work, even while the player still thinks. Whether an all-in on the river is better than a fold depends above all on how often the other one folds, and that is known to 0.7% of the pot to come.
 
-A difference within this error costs nothing. If it is larger, but at most two and a half times as large as the error, only what the error leaves of it counts as given up, the review says "at least", and the word is one step milder than for a loss that is certain: a mistake where that would be a blunder, and an inaccuracy where it would be a mistake. Everything beyond that counts in full, so folding the best hand or calling with nothing stays a mistake or a blunder.
+A difference within this error costs nothing. If it is larger, but at most two and a half times as large as the error, only what the error leaves of it counts as given up, the review says "at least", and the word is one step milder than for a loss that is certain: a mistake where that would be a blunder, and an inaccuracy where it would be a mistake. Everything beyond that counts in full, so folding the best hand or calling with nothing stays a mistake or a blunder. What a play gives up is measured against the option that is ahead of it by most after its own error is taken off, so one option with rough numbers cannot hide a loss against another.
 
 Before the flop a call that leads to more betting is known to 1.6% of the pot against one opponent and to 4% against several. There the coach allows for more: a difference costs nothing up to about 2.3 times this error, or twice against several, where the allowance ends at 8% of the pot. The milder word holds up to about 3.8 times the error, or 3.5 times against several.
 
@@ -183,11 +183,22 @@ With several opponents it was far worse. In ten such hands with five reviews eac
 | | Facing a bet, before the river | All |
 |---|---|---|
 | Fine in one review and a mistake or worse in another, before | 34.0% | 34.6% |
-| Now | 6.9% | 9.4% |
+| Now | 7.8% | 9.7% |
 | Fine in one review and a blunder in another, before | 21.9% | 15.4% |
-| Now | 2.3% | 7.2% |
+| Now | 3.3% | 7.5% |
 
-The price is that some large errors get a milder word there: a play that gives up more than 30% of the pot is called a mistake or worse in 74% of these reviews, and at least an inaccuracy in 94%. The river is what still changes most, above all bets with a weak hand: with several opponents, 18% of all plays there are fine in one review and a blunder in another.
+The price is that some large errors get a milder word there: a play that gives up more than 30% of the pot is called a mistake or worse in 72% of these reviews, and at least an inaccuracy in 91%. The river is what still changes most, above all bets with a weak hand: with several opponents, 18% of all plays there are fine in one review and a blunder in another.
+
+A set that faces a bet from one of several opponents is the roughest case of all. Four such decisions were solved three times each with six times the usual work of such a review:
+
+| Just calling with a set | Truly costs, of the pot to come | The coach sees |
+|---|---|---|
+| K94, bet of half the pot | 19% | 39% |
+| J72, bet of half the pot | 2% | 22% |
+| A83, bet of 3 bb into 8 | 18% | 27% |
+| 962 J, bet of 5 bb into 8 | 26% | 30% |
+
+Even the long solves are 9% to 19% apart (standard deviation), so the first column is rough too. A usual review is off by about 26% (root mean square), and that is what the grade allows for. Of 19 different sets reviewed 4 to 15 times each, the call was fine in one review and a blunder in another with 6 before this allowance and with 1 now. With 7 of them it is still fine in one review and a mistake in another.
 
 `engine/examples/spread.rs` measures how far the reviews themselves are apart. In 60 hands between two bots, the chance to win differed by 0.6 points on the flop, 1.4 on the turn and 3.1 on the river (standard deviation), and the gap between two plays by 0.8%, 0.5% and 1.3% of the pot to come.
 
@@ -235,6 +246,7 @@ A player who always follows the second opinion wins this much, in big blinds per
 - After a reraise over several callers, or one by somebody who has limped, the others fold less often than the coach says, so a bluff there looks better than it is.
 - A close decision after the flop has no certain grade. The coach says so, and still about one play in 40 on the river can be fine in one review and a mistake in the next.
 - Next to raising again, calling a raise on the flop with two pair or better looks about 0.5 bb worse than it is, and with a set about 1 bb. Just calling a small bet with a set looks 1 to 2 bb worse than it is on a dry flop, in a pot of 7 bb. The grade allows for that, so it is also mild where raising would really have been better.
+- With several opponents, just calling a bet with a set before the river is mostly called fine or gets a mild word, also where raising would really have been better.
 - With several opponents on the river the grade is rough: about one play in five can be fine in one review and a mistake or worse in the next.
 - With three or more players the strategy is strong, but there is no proof how strong.
 - There is no rake, and there are no tournament prizes: every chip is worth the same.

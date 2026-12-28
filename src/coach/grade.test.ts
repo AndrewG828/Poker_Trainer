@@ -505,6 +505,24 @@ describe('what chance can explain', () => {
     expect(shove(-300, { opponents: 2 })).toMatchObject({ grade: 'good', loss: 0 });
   });
 
+  it('hides no loss against one option because another one with rougher numbers looks better still', () => {
+    const river = (ev: number): Verdict => {
+      const options = [
+        option('fold', { freq: 0.34 }),
+        option('call', { to: 1800, freq: 0.66 }),
+        option('raise', { to: 8920, allIn: true, ev, response: { fold: 0.7, equityWhenCalled: 0.02 } }),
+      ];
+      return verdict(decision({ street: 3, pot: 4010, toCall: 1800, equity: 0.3115, effective: 8920, stack: 8920, options, chosen: 2 }), 'standard');
+    };
+    expect(river(-100)).toMatchObject({ grade: 'good', loss: 0 });
+    expect(river(-250)).toMatchObject({ grade: 'inaccuracy', unsure: true });
+    expect(river(-500)).toMatchObject({ grade: 'blunder', loss: 510 });
+
+    const options = [option('fold'), option('call', { to: 1300, ev: 2070, freq: 0.2 }), option('raise', { to: 4520, ev: 2230, freq: 0.8 })];
+    const fold = verdict(decision({ street: 2, pot: 3300, toCall: 1300, equity: 0.8, opponents: 2, tier: 'multiway', options, chosen: 0 }), 'standard');
+    expect(fold).toMatchObject({ grade: 'blunder', loss: 2230 });
+  });
+
   it('is known before the flop too, where several players go on to it', () => {
     const overcall = (ev: number, noise: number): Verdict => {
       const options = [option('fold', { noise: 6, freq: 1 }), option('call', { to: 250, ev, noise })];
@@ -558,6 +576,33 @@ describe('what chance can explain', () => {
     expect(justCalls('4h4c', 'Qh8h4d', 300)).toMatchObject({ grade: 'blunder', loss: 300 });
     expect(justCalls('Qd8d', 'Qc8h4d', 160)).toMatchObject({ grade: 'blunder', loss: 160 });
     expect(justCalls('4h4c', 'Qc8h4dKs', 160)).toMatchObject({ grade: 'blunder', loss: 160 });
+  });
+
+  it('covers a set that just calls, but not one that raises where a call is worth more', () => {
+    const raises = (cards: string, extra: Partial<DecisionFacts> = {}): Verdict => {
+      const options = [option('fold'), option('call', { to: 800, ev: 6000, freq: 1 }), option('raise', { to: 3140, ev: 5600 })];
+      return verdict(decision({ ...board('Qh8c3d'), hole: hole(cards), options, chosen: 2, pot: 3100, toCall: 800, equity: 0.9, ...extra }), 'standard');
+    };
+    expect(raises('8s8d')).toMatchObject({ grade: 'inaccuracy', unsure: true });
+    expect(raises('8s8d')).toEqual(raises('Qs8d'));
+  });
+
+  it('is most of all where a set just calls against several opponents, before the river', () => {
+    const plays = (chosen: number, on: string, extra: Partial<DecisionFacts> = {}, callEv = 3260): Verdict => {
+      const options = [option('fold'), option('call', { to: 400, ev: callEv }), option('raise', { to: 1600, ev: 4260, freq: 1 })];
+      return verdict(decision({ ...board(on), hole: hole('4h4c'), options, chosen, pot: 1600, toCall: 400, equity: 0.8, opponents: 2, tier: 'multiway', ...extra }), 'standard');
+    };
+    for (const on of ['Kd9s4d', 'Kd9s4d7h']) {
+      expect(plays(1, on)).toMatchObject({ grade: 'good', loss: 0 });
+      expect(plays(0, on)).toMatchObject({ grade: 'blunder', loss: 4260 });
+      expect(plays(1, on, {}, 2260)).toMatchObject({ grade: 'mistake', unsure: true });
+      const certain = plays(1, on, {}, 1000);
+      expect(certain).toMatchObject({ grade: 'blunder', loss: 3260 });
+      expect(certain.unsure).toBeUndefined();
+    }
+    expect(plays(1, 'Kd9s4d7h2c')).toMatchObject({ grade: 'blunder', loss: 1000 });
+    expect(plays(1, 'Kd9s4d7h', { opponents: 1, tier: 'solver' })).toMatchObject({ grade: 'blunder', loss: 1000 });
+    expect(plays(1, 'Kd9s4d', { hole: hole('Kh9h') }).free).toBe(false);
   });
 
   it('is so much where one of several opponents has bet that a good play does not turn into a blunder', () => {

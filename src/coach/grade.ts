@@ -66,9 +66,14 @@ interface Charge {
   readonly certain: number;
 }
 
-function charge(facts: DecisionFacts, a: OptionFacts, b: OptionFacts, gap: number): Charge {
-  if (gap > certainGap(facts, a, b)) return { loss: gap, certain: gap };
+function charge(facts: DecisionFacts, a: OptionFacts, b: OptionFacts, gap: number, loss = gap): Charge {
+  if (gap > certainGap(facts, a, b)) return { loss, certain: gap };
   return { loss: Math.max(0, gap - gapError(facts, a, b) / facts.bb), certain: 0 };
+}
+
+function surelyAhead(facts: DecisionFacts, rivals: readonly OptionFacts[], me: OptionFacts): OptionFacts {
+  const atLeast = (o: OptionFacts): number => o.ev - gapError(facts, o, me);
+  return rivals.filter((o) => o !== me).reduce((top, o) => (top === me || atLeast(o) > atLeast(top) ? o : top), me);
 }
 
 /**
@@ -210,12 +215,13 @@ function balancedVerdict(raw: DecisionFacts, level: Level): Verdict {
 
   // Each step has its own tolerance: the noise of a check says nothing about two bet sizes.
   const bestOf = (rivals: readonly OptionFacts[]): OptionFacts => highestEv(rivals.filter((o) => o !== me)) ?? me;
-  const rival = bestOf(played(options));
+  const rival = surelyAhead(facts, played(options), me);
   const sizeRival = classShare >= LIVE ? bestOf(played(peers)) : rival;
   const tol = balancedTolerance(facts, rival, me);
   const sizeTol = balancedTolerance(facts, sizeRival, me);
 
-  const classGap = Math.max(0, bestOption.ev - classEv) / bb;
+  const behind = (other: OptionFacts): number => Math.max(0, other.ev - classEv) / bb;
+  const [classGap, rivalGap] = [behind(bestOption), behind(rival)];
   const sizeGap = Math.max(0, classEv - me.ev) / bb;
   const sizeShare = classShare > 0 ? me.freq / classShare : 0;
   // Frequencies of a hand that balanced play never brings here only excuse small gaps.
@@ -225,11 +231,12 @@ function balancedVerdict(raw: DecisionFacts, level: Level): Verdict {
     isKnownMix || gap <= 3 * Math.max(...others.map(noiseOf));
   // What balanced play does often has more to say for it than a play it never makes.
   const mixIsFree = (gap: number, other: OptionFacts): boolean => gap <= mostNoise(potBb, 1) && mixExcuses(gap, other);
-  const classFine = classGap <= tol || (classShare >= IN_MIX && mixIsFree(classGap, rival));
+  const classFine = rivalGap <= tol || (classShare >= IN_MIX && mixIsFree(classGap, rival));
   const sizeFine = sizeGap <= sizeTol || (me.freq >= LIVE && sizeShare >= IN_MIX && mixIsFree(sizeGap, sizeRival));
 
   const [classLoss, sizeLoss] = [classFine ? 0 : classGap, sizeFine ? 0 : sizeGap];
-  const [forClass, forSize] = [charge(facts, rival, me, classLoss), charge(facts, sizeRival, me, sizeLoss)];
+  const forClass = charge(facts, rival, me, classFine ? 0 : rivalGap, classLoss);
+  const forSize = charge(facts, sizeRival, me, sizeLoss);
   const lossBb = forClass.loss + forSize.loss;
   const certain = forClass.certain + forSize.certain;
   const isUnsure = certain === 0;

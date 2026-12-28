@@ -8,7 +8,7 @@ import { addedBy, optionClass } from './facts';
 const GAP_ERROR_BY_STREET = [0, 0.007, 0.011, 0.021] as const;
 const CALL_ERROR_BY_STREET = [0, 0.02, 0.025, 0.01] as const;
 const WAITING_ERROR = 0.02;
-const JUST_CALLING_A_SET = { threeSuits: 0.08, fewerSuits: 0.05 } as const;
+const JUST_CALLING_A_SET = { threeSuits: 0.08, fewerSuits: 0.05, inACrowd: 0.25 } as const;
 const SHOVE_OR_FOLD_ERROR = 0.007;
 const RARE_LINE = 1.5;
 const FEW_COMBOS = 2;
@@ -76,13 +76,19 @@ export function chanceSpan(facts: DecisionFacts): readonly [number, number] | nu
   return [Math.max(0, at(-SPAN_IN_ERRORS)), Math.min(1, at(SPAN_IN_ERRORS))];
 }
 
-function waitingError({ street, toCall, hole, board }: DecisionFacts, kinds: readonly string[]): number {
-  if (street !== 1 || !kinds.includes('passive') || !kinds.includes('aggressive')) return 0;
+function justCallingError({ opponents, board }: DecisionFacts): number {
+  if (opponents > 1) return JUST_CALLING_A_SET.inACrowd;
+  if (board.length > 3) return 0;
+  return new Set(board.map(suitOf)).size === 3 ? JUST_CALLING_A_SET.threeSuits : JUST_CALLING_A_SET.fewerSuits;
+}
+
+function waitingError(facts: DecisionFacts, a: OptionFacts, b: OptionFacts): number {
+  const { street, toCall, hole, board } = facts;
+  const [quiet, bet] = (['passive', 'aggressive'] as const).map((kind) => [a, b].find((o) => optionClass(o) === kind));
+  if (!quiet || !bet || street === 3) return 0;
   const { made } = holding(hole, board);
-  if (made === 'set' && toCall > 0) {
-    return new Set(board.map(suitOf)).size === 3 ? JUST_CALLING_A_SET.threeSuits : JUST_CALLING_A_SET.fewerSuits;
-  }
-  return STRONG.has(made) ? WAITING_ERROR : 0;
+  if (made === 'set' && toCall > 0 && quiet.ev < bet.ev) return justCallingError(facts);
+  return street === 1 && STRONG.has(made) ? WAITING_ERROR : 0;
 }
 
 const isShove = (option: OptionFacts): boolean => option.allIn && optionClass(option) === 'aggressive';
@@ -102,7 +108,7 @@ export function gapError(facts: DecisionFacts, a: OptionFacts, b: OptionFacts): 
   if (isFoldOnTheRiver && [a, b].some(isShove)) return Math.hypot(noise, SHOVE_OR_FOLD_ERROR * potOnceCalled);
   const ofGap = isPriceAlone ? 0 : (isCrowd ? ofCrowd : GAP_ERROR_BY_STREET[street]) * rarity(facts);
   const ofCall = kinds.includes('fold') ? Math.hypot(CALL_ERROR_BY_STREET[street] * rarity(facts), chanceError(facts)) : 0;
-  return Math.hypot(noise, Math.hypot(ofGap, waitingError(facts, kinds)) * potOnceCalled, ofCall * (pot + toCall));
+  return Math.hypot(noise, Math.hypot(ofGap, waitingError(facts, a, b)) * potOnceCalled, ofCall * (pot + toCall));
 }
 
 export interface ChartSpot {
