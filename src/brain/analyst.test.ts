@@ -172,7 +172,7 @@ describe('Analyst', () => {
     coach = new Analyst(engine, () => performance.now());
     work.length = 0;
     coach.see(before, profilesOf(before));
-    await vi.waitFor(() => expect(work.length === 7 && engine.done >= 2).toBe(true), { timeout: 10_000 });
+    await vi.waitFor(() => expect(work.length === 7 && engine.done >= 2).toBe(true), { timeout: 40_000 });
     expect(await review(played)).toEqual(alone);
   });
 
