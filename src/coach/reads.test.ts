@@ -78,6 +78,23 @@ describe('numbers that no habit explains', () => {
     expect(isBelieved('nit', betting(0.9, 0.1), answer(0.98, 0.9))).toBe(true);
   });
 
+  it('are raises before the flop that suddenly win many times the pot', () => {
+    // Ace-jack suited behind a raise and a call at 100 bb. Someone who calls too much does not make a raise worth 43 bb.
+    const squeeze = (ev: number): boolean =>
+      isBelieved(
+        'station',
+        facing({ street: 0, spot: 'squeeze', pot: 650, toCall: 250, had: 0.45, did: 'quiet', opponents: 2, villains: [villain({ seat: 1 }), villain({ seat: 2 })], bet: { to: 1000, fold: 0.56, called: 0.45, ev: 120 } }),
+        { answers: [{ fold: 0.02, called: 0.59, ev }] },
+      );
+    expect(squeeze(4290)).toBe(false);
+    expect(squeeze(900)).toBe(true);
+    // In a large pot as many big blinds are nothing special.
+    const fourBet = facing({ street: 0, spot: 'vs-3bet', pot: 2000, toCall: 1000, had: 0.6, did: 'quiet', bet: { to: 3000, fold: 0.5, called: 0.6, ev: 1700 } });
+    expect(isBelieved('station', fourBet, { answers: [{ fold: 0.05, called: 0.7, ev: 2900 }] })).toBe(true);
+    // After the flop everything hangs on what they call with.
+    expect(isBelieved('station', betting(0.4, 0.5), { answers: [{ fold: 0.4, called: 0.6, ev: 1900 }] })).toBe(true);
+  });
+
   it('excuse nothing, advise nothing and are not told', () => {
     // Three kings are checked: they say that a maniac would call with better hands only.
     const checked = against('maniac', betting(0.3, 0.97), { ...answer(0.7, 0.4), had: 0.6 });
