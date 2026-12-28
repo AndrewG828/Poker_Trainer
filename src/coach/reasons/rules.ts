@@ -2,7 +2,7 @@
 import type { OptionFacts } from '@/brain/types';
 import { CLEAR, equityWhenCalled, getsEnoughFolds, getsSomeFolds, isBlurred, isPreflop, isRiver, playsOn, priceIsGood, worth } from '../conditions';
 import { findKind, highestEv, LIVE, ofClass, optionClass, played } from '../facts';
-import { balancedTolerance, clearlyAhead, IN_MIX } from '../grade';
+import { balancedTolerance, clearlyAhead, IN_MIX, looksWorse } from '../grade';
 import { against, average, betWord, byLevel, chance, cost, doing, folds, foldsGot, hand, hardToTell, here, isVisible, often, opponent, playing, sizeOf, winsWhenCalled } from '../phrases';
 import { isPlausible } from '../price';
 import type { Spot } from '../spot';
@@ -190,6 +190,32 @@ export const RULES: readonly Template[] = [
     },
     terms: ['pot-odds', 'equity'],
     topics: ['price', 'folds'],
+  },
+  {
+    id: 'ROUGH_EDGE',
+    play: null,
+    fixes: [],
+    praises: true,
+    when: (s) => looksWorse(s.facts, s.verdict),
+    headline: (s) => (optionClass(s.best) === s.did ? 'Right idea, unusual size' : `Unusual, and ${playing(s, optionClass(s.best))} looks better`),
+    body: (s) => {
+      const [choice, best, size] = [itsChoice(s), doing(s, s.best), sizeOfItsBets(s)];
+      const better = `looks better by about ${average(s, s.behindBest)}, but the numbers are too rough to call this a mistake.`;
+      if (size && s.hand.aggressive >= LIVE && s.hand.aggressive < HALF) {
+        const bets = often(s, ofClass(s.facts.options, 'aggressive'));
+        return byLevel(s, {
+          beginner: [`The normal choice here is ${choice}, and a ${betWord(s)} is usually ${size}. ${capital(best)} ${better}`],
+          standard: [`Balanced play prefers ${choice} with this hand and ${betWord(s)}s ${bets} of the time, but ${size}. ${capital(best)} ${better}`],
+        });
+      }
+      const but = `${choice === best ? 'That' : capital(best)} ${better}`;
+      return byLevel(s, {
+        beginner: [`The normal choice here is ${choice}. ${but}`],
+        standard: [`Balanced play almost never does this: its choice is ${choice}. ${but}`, `Balanced play prefers ${choice} with this hand. ${but}`],
+      });
+    },
+    terms: ['ev'],
+    topics: ['options'],
   },
   {
     id: 'MIXED',

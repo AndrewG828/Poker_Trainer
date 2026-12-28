@@ -3,7 +3,7 @@ import type { DecisionFacts, OptionFacts } from '@/brain/types';
 import { betAt, comesTo, difference, realGain, results, usualGain, type Comparison, type Difference } from './differences';
 import { chosenOption, foldsAreKnown, highestEv, optionClass } from './facts';
 import { comparedWithUsual, earnsMore } from './goodRead';
-import { betterAgainstThem, gapTolerance, IN_MIX, isClearlyBetter } from './grade';
+import { betterAgainstThem, gapTolerance, IN_MIX, isClearlyBetter, looksWorse } from './grade';
 import { named, playersOf, say } from './people';
 import { average, doing } from './phrases';
 import { evenHeadline, headlineOf, sameAdvice } from './readHeadline';
@@ -87,12 +87,26 @@ const KEPT = {
   better: ['Same play, even better', 'Even better here'],
   closer: ['Same play, but closer', 'Still fine, but closer'],
 } as const;
+const KEPT_IN_DOUBT = { same: 'No clear mistake here either', better: 'Better here', closer: 'Closer here' } as const;
 
 /** In cents: results this close are about the same to a reader who sees both of them. */
 const closeness = ({ real }: Comparison): number => Math.max(0.02 * real.pot, 0.1 * real.bb);
 
 const isUsual = ({ s: { verdict }, play }: Comparison): boolean => play === verdict.best || verdict.grade === 'best';
-const kept = (c: Comparison, how: keyof typeof KEPT): string => KEPT[how][isUsual(c) ? 0 : 1];
+const isDoubtful = ({ s: { facts, verdict } }: Comparison): boolean => looksWorse(facts, verdict);
+const isAhead = (c: Comparison): boolean => realGain(c) > closeness(c);
+
+function kept(c: Comparison, how: keyof typeof KEPT): string {
+  if (isUsual(c)) return KEPT[how][0];
+  if (!isDoubtful(c)) return KEPT[how][1];
+  return how === 'same' && isAhead(c) ? 'Looks better here' : KEPT_IN_DOUBT[how];
+}
+
+function standing(c: Comparison): string {
+  if (isDoubtful(c)) return isAhead(c) ? `looks better than ${doing(c.s, c.real.options[c.other])} here` : 'is no clear mistake';
+  // Where another play is ahead, by less than the numbers can tell, this one is fine, but nobody knows whether it is the right one.
+  return `stays ${isUsual(c) && realGain(c) >= -closeness(c) ? 'right' : 'fine'}`;
+}
 
 /** The number that decides the play, where it is about the same against balanced opponents and against these. */
 function likeness(c: Comparison): string | null {
@@ -127,9 +141,8 @@ function unmoved(c: Comparison): Words {
   const [now, usual] = [real.options[play], s.facts.options[play]];
   const isWorthMore = isClearlyBetter(real, now, usual);
   const headline = kept(c, isWorthMore ? 'better' : 'same');
-  // Where another play is ahead, by less than the numbers can tell, this one is fine, but nobody knows whether it is the right one.
-  const stays = `stays ${isUsual(c) && realGain(c) >= -closeness(c) ? 'right' : 'fine'}`;
-  const isNotEnough = 'that is not enough to play it differently';
+  const stays = standing(c);
+  const isNotEnough = isDoubtful(c) ? `${doing(s, now)} ${stays}` : 'that is not enough to play it differently';
   const [helps, hurts] = [difference(c), difference(c, -1)];
   const [reason, doubt] = [helps, hurts].map(habitOf);
   if (reason) {

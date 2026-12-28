@@ -10,7 +10,7 @@ import { against, READ_CASES } from './readCases';
 import { asTheyPlay } from './reads';
 import { reviewDecision } from './review';
 import { change, facing } from './testCases';
-import { option, villain } from './testing';
+import { decision, option, villain } from './testing';
 import type { Level, ReadNote, ReviewedDecision } from './types';
 import { percent, type Units } from './words';
 
@@ -32,6 +32,25 @@ describe('the words', () => {
     expect(reads && [plain(reads.headline), plain(reads.body)]).toEqual(note);
     expect(v.read ?? false).toBe(praise !== undefined);
     if (praise) expect([plain(text.headline), plain(text.body)]).toEqual(praise);
+  });
+
+  it('say how a play that looks worse in balanced play stands here, and never that it is fine', () => {
+    const call = decision({
+      street: 2,
+      pot: 2180,
+      toCall: 650,
+      equity: 0.2,
+      villains: [villain({ seat: 1 })],
+      options: [option('fold', { freq: 1 }), option('call', { to: 650, ev: -150, noise: 100 })],
+      chosen: 1,
+    });
+    const noteAt = (quiet: number): readonly string[] => {
+      const reads = noteOn(against('station', call, { had: 0.2, quiet, noise: 150 }));
+      return [plain(reads!.headline), plain(reads!.body)];
+    };
+    expect(noteAt(0.33)).toEqual(['Better here', expect.stringMatching(/looks better than folding here\.$/)]);
+    expect(noteAt(0.26)).toEqual(['Looks better here', expect.not.stringMatching(/fine|right|mistake/)]);
+    expect(noteAt(0.23)).toEqual(['No clear mistake here either', expect.not.stringMatching(/fine|right|better/)]);
   });
 
   const faultsIn = ({ text, reads }: ReviewedDecision, level: Level): readonly string[] => [...faults(text, level), ...(reads ? faults({ ...reads, points: [] }, level) : [])];

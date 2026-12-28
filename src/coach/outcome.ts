@@ -8,8 +8,8 @@ import type { DecisionFacts, HandFacts } from '@/brain/types';
 import { holding, score } from '@/poker/evaluator';
 import { HERO } from '@/poker/rules';
 import type { Card, HandState, Hole, Street } from '@/poker/types';
-import { chosenOption, mainVillain, optionClass } from './facts';
-import { lossShare } from './grade';
+import { chosenOption, mainVillain, optionClass, withSoundCalls } from './facts';
+import { looksWorse, lossShare } from './grade';
 import { isAggressive, steps, type Step } from './line';
 import { chanceText, isCloseToPrice, isPlausible, needed, playsLike } from './price';
 import { asTheyPlay } from './reads';
@@ -97,6 +97,8 @@ function missed({ decisions, units }: Pick<Story, 'decisions' | 'units'>): { rea
   const top = most(decisions, missedBy);
   return top?.reads ? { who: top.reads.who, more: `about ${average(missedBy(top) * top.facts.bb, top.facts.bb, units)} more` } : null;
 }
+
+const isDoubtful = ({ facts, verdict }: ReviewedDecision): boolean => looksWorse(facts, verdict);
 
 const kindOf = (facts: DecisionFacts): string | undefined => chosenOption(facts)?.action.kind;
 
@@ -280,7 +282,7 @@ function describeLuck(s: Story): Outcome | null {
 
   if (stake && stake.equity >= BAD_BEAT) {
     // A hand with a small slip in it, or with something better to do, is no model for the next one.
-    const isClean = errorsIn(s.decisions).length === 0 && !missed(s);
+    const isClean = errorsIn(s.decisions).length === 0 && !s.decisions.some(isDoubtful) && !missed(s);
     const lesson = isClean ? ': play it the same way next time' : ', and only the cards decided the rest';
     return say('neutral', 'Bad beat', `You were ${chance} to win when the money went in${lesson}.`);
   }
@@ -305,6 +307,12 @@ function describeLuck(s: Story): Outcome | null {
 const isUnusual = ({ verdict }: ReviewedDecision): boolean => verdict.edge;
 
 function describeFold(s: Story, decision: ReviewedDecision): Outcome {
+  if (isDoubtful(decision)) {
+    const { options, chosen, bb } = withSoundCalls(decision.facts);
+    const best = options[decision.verdict.best];
+    const gap = average(best.ev - options[chosen].ev, bb, s.units);
+    return say('good', 'Unusual fold', `Balanced play almost never folds this hand. ${optionClass(best) === 'passive' ? 'Calling' : 'Raising'} looks better by about ${gap}, but the numbers are too rough to call that a mistake.`);
+  }
   if (isUnusual(decision)) return say('good', 'Unusual, but fine', 'Balanced play almost never folds this hand, but it is too close to call that a mistake.');
   const { read, trivial } = decision.verdict;
   const facts = factsBehind(decision);
@@ -343,13 +351,15 @@ function describeClean(s: Story): Outcome {
   if (better) return say('good', 'Clean', `Balanced play ${praise} here, but against ${better.who} there was ${better.more} in it.`);
   if (kindOf(last.facts) === 'fold') return describeFold(s, last);
   if (state.players[HERO].total < SMALL_POT * state.config.bb) return say('good', 'Clean', 'A small pot, played without a mistake.');
-  if (!state.result?.showdown) return say('good', 'Well played', 'Every decision was right, and nobody wanted to see your cards.');
-  if (s.ending === 'shared') return say('neutral', 'Split pot', 'Every decision was right, and the pot was shared.');
+  const isSure = !decisions.some(isDoubtful);
+  const [praised, right] = isSure ? ['Well played', 'Every decision was right'] : ['Clean', 'No decision was a clear mistake'];
+  if (!state.result?.showdown) return say('good', praised, `${right}, and nobody wanted to see your cards.`);
+  if (s.ending === 'shared') return say('neutral', 'Split pot', `${right}, and the pot was shared.`);
   const call = describeCall(s);
   if (call) return call;
-  if (net > 0) return say('good', 'Well played', 'Every decision was right, and your hand was the best one.');
+  if (net > 0) return say('good', praised, `${right}, and your hand was the best one.`);
   const names = listed(state.result.winners.map((seat) => state.config.seats[seat].name));
-  return say('neutral', 'Second best', `This time ${names} had the better hand, and the play was still right.`);
+  return say('neutral', 'Second best', `This time ${names} had the better hand, and ${isSure ? 'the play was still right' : 'no decision was a clear mistake'}.`);
 }
 
 /* ------------------------------------------------------------------ */

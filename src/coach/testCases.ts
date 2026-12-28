@@ -186,6 +186,18 @@ const rules: readonly Case[] = [
     return [pair('ROUGH_NUMBERS', crowd(370), crowd(200))];
   })(),
   pair('CLOSE_PRICE', roughCall(0.5), roughCall(1)),
+  (() => {
+    const call = (ev: number, freq: number): DecisionFacts =>
+      decision({
+        street: 2,
+        pot: 2180,
+        toCall: 650,
+        equity: 0.27,
+        options: [option('fold', { freq: 1 - freq }), option('call', { to: 650, freq, ev, noise: 100 }), option('raise', { to: 2100, ev: -900 })],
+        chosen: 1,
+      });
+    return pair('ROUGH_EDGE', call(-150, 0), call(-15, 0));
+  })(),
   pair('OPEN_EDGE', firstIn('Kd9c', 'bet', -4), firstIn('Kd9c', 'bet', -40)),
   pair(
     'EDGE',

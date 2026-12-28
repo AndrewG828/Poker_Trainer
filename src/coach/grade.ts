@@ -70,6 +70,12 @@ export function isAsGood(facts: DecisionFacts, o: OptionFacts, best: OptionFacts
   return o === best || (mayBeEqual(facts, o, best) && !facts.options.some((other) => isSurelyWorse(other) && shown(other) >= shown(o)));
 }
 
+export function looksWorse(raw: DecisionFacts, { edge, best }: Verdict): boolean {
+  const facts = withSoundCalls(raw);
+  const [me, top] = [facts.options[facts.chosen], facts.options[best]];
+  return edge && top.ev - me.ev >= LEAST_LOSS_BB * facts.bb && !isAsGood(facts, me, top);
+}
+
 export function certainGap(facts: DecisionFacts, a: OptionFacts, b: OptionFacts): number {
   return balancedTolerance(facts, a, b) + (ERRORS_BEYOND_CHANCE * gapError(facts, a, b)) / facts.bb;
 }

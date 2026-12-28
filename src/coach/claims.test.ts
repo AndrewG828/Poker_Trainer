@@ -1,10 +1,12 @@
 /** A text may only claim what the facts show. Every case here once read wrong. */
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import type { DecisionFacts, VillainFacts } from '@/brain/types';
+import { anyDecision, anyLevel, anyReadDecision } from './arbitrary';
 import { applies, wordings } from './explain';
 import { optionClass } from './facts';
 import { BAD_BEAT, FIXTURES, MISSED_VALUE } from './fixtures';
-import { verdict } from './grade';
+import { looksWorse, verdict } from './grade';
 import { chanceText, priceBar } from './price';
 import { reviewDecision } from './review';
 import { firstPoints } from './points';
@@ -414,7 +416,8 @@ describe('a mix', () => {
         ],
         chosen,
       });
-      expect(idOf(facts)).toBe('RARE_BUT_FINE');
+      expect(idOf(facts)).toBe(chosen === 2 && large === 0 ? 'ROUGH_EDGE' : 'RARE_BUT_FINE');
+      expect(bodies(facts).join(' ')).not.toMatch(/(?:smaller|larger)\. That/);
       return bodies(facts).join(' ');
     };
     const never = turn(2, [0.69, 0.31, 0]);
@@ -504,13 +507,14 @@ describe('the stacks', () => {
 describe('a close call', () => {
   const TINY = /too small to matter|worth about the same|costs? nothing|gives nothing away|just as well|nothing is lost/i;
   const CLOSE = /too close to tell apart/;
+  const ROUGH = /looks better by about [\d.]+\u00a0bb, but the numbers are too rough to call this a mistake\.$/;
 
   it('is no nothing when everybody can see the gap', () => {
-    // 0.45 bb in a pot of 6, forgiven only because the numbers are not exact.
+    // 0.15 bb in a pot of 6, forgiven only because the numbers are not exact.
     const edge = (gap: number, noise: number): DecisionFacts => withEv(caseOf('EDGE'), 1, 210 - gap, noise);
     expect(bodies(edge(3, 0)).join(' ')).toMatch(TINY);
-    expect(idOf(edge(45, 50))).toBe('EDGE');
-    for (const text of bodies(edge(45, 50))) {
+    expect(idOf(edge(15, 50))).toBe('EDGE');
+    for (const text of bodies(edge(15, 50))) {
       expect(text).toMatch(CLOSE);
       expect(text).not.toMatch(TINY);
     }
@@ -519,12 +523,48 @@ describe('a close call', () => {
     expect(bodies(rare).join(' ')).not.toMatch(TINY);
   });
 
+  it('is none where the table of options shows a loss, although the numbers are too rough for a mistake', () => {
+    const call = decision({
+      street: 2,
+      pot: 2700,
+      toCall: 650,
+      equity: 0.2,
+      options: [option('fold', { freq: 1 }), option('call', { to: 650, ev: -200, noise: 100 }), option('raise', { to: 2100, ev: -900 })],
+      chosen: 1,
+    });
+    expect(verdict(call, 'standard')).toMatchObject({ grade: 'good', lossBb: 0, edge: true });
+    expect(textOf(call).headline).toBe('Unusual, and folding looks better');
+    for (const facts of [call, withEv(caseOf('EDGE'), 1, 165, 50)]) {
+      expect(LEVELS.map((level) => textOf(facts, level).headline).join()).not.toMatch(/fine/i);
+      for (const text of bodies(facts)) {
+        expect(text).toMatch(ROUGH);
+        expect(text).not.toMatch(CLOSE);
+        expect(text).not.toMatch(TINY);
+      }
+    }
+  });
+
+  it('is never made of a play that looks worse, whatever else is said about it', async () => {
+    let seen = 0;
+    await fc.assert(
+      fc.property(fc.oneof(anyDecision, anyReadDecision), anyLevel, (facts, level) => {
+        const { verdict: v, text, reads } = reviewDecision(facts, level);
+        if (!looksWorse(facts, v)) return;
+        seen += 1;
+        const said = [text.headline, text.body, ...text.points, reads?.headline, reads?.body].join(' ');
+        expect(said).not.toMatch(/\bfine\b|too close|too small|well played/i);
+      }),
+      { numRuns: 6000 },
+    );
+    expect(seen).toBeGreaterThan(20);
+  });
+
   it('is not called close where one play looks far better and only the numbers are rough', () => {
     const set = facing({ ...board('Kd9s4d'), hole: hole('4h4c'), pot: 1600, toCall: 400, had: 0.8, did: 'quiet', mix: 0, opponents: 2, tier: 'multiway', villains: [villain({ seat: 1 }), villain({ seat: 2 })], bet: { to: 1600, fold: 0.3, called: 0.7, ev: 4260 } });
     const justCalls = change(set, { options: set.options.map((o) => (o.action.kind === 'call' ? { ...o, ev: 3260 } : o)) });
     expect(verdict(justCalls, 'standard')).toMatchObject({ grade: 'good', loss: 0 });
     for (const text of bodies(justCalls)) {
-      expect(text).toMatch(/the numbers are too rough to tell the two apart/i);
+      expect(text).toMatch(ROUGH);
       expect(text).not.toMatch(CLOSE);
     }
   });
@@ -535,13 +575,13 @@ describe('a close call', () => {
     expect(idOf(better)).toBe('SIZE_EDGE');
     for (const text of bodies(better)) expect(text).toMatch(TINY);
     const weaker = withEv(facts, 1, 355, 60);
-    expect(idOf(weaker)).toBe('SIZE_EDGE');
-    for (const text of bodies(weaker)) expect(text).toMatch(CLOSE);
+    expect(textOf(weaker)).toMatchObject({ id: 'ROUGH_EDGE', headline: 'Right idea, unusual size' });
+    for (const text of bodies(weaker)) expect(text).toMatch(/betting 4\.5\u00a0bb.*\. That looks better by about 0\.5\u00a0bb/);
     // The check that is part of the mix looks better than both sizes.
     const mixed = withEv(facts, 0, 460, 60);
     const both = change(mixed, { options: mixed.options.map((o, i) => ({ ...o, freq: [0.3, 0, 0.7][i] })) });
-    expect(idOf(both)).toBe('SIZE_EDGE');
-    for (const text of bodies(both)) expect(text).toMatch(TINY);
+    expect(textOf(both)).toMatchObject({ id: 'ROUGH_EDGE', headline: 'Unusual, and checking looks better' });
+    for (const text of bodies(both)) expect(text).toMatch(/betting 4\.5\u00a0bb.*\. Checking looks better by about 0\.6\u00a0bb/);
   });
 
   it('is on the edge of the range only when the question is whether to play', () => {
@@ -653,7 +693,10 @@ describe('a win chance that nobody can know exactly', () => {
   it('is no reason to say what another play would have gained', () => {
     const call = rough(0.2, 'quiet');
     expect(verdict(call, 'standard').free).toBe(true);
-    for (const text of bodies(call)) expect(text).not.toMatch(/saves|gives up|better by/);
+    for (const text of bodies(call)) {
+      expect(text).toMatch(/looks better by about [\d.]+\u00a0bb, but the numbers are too rough/);
+      expect(text).not.toMatch(/saves|gives up|is better/);
+    }
   });
 });
 

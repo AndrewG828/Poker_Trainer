@@ -30,6 +30,7 @@ interface Twist {
   readonly folds?: number;
   readonly rank?: number;
   readonly tier?: Tier;
+  readonly noise?: number;
   readonly spot?: DecisionFacts['spot'];
   /** The opponent has a style of their own, and this is what changes with it. */
   readonly really?: Parameters<typeof against>[2] & { readonly style: BotStyle };
@@ -83,7 +84,7 @@ function factsOf({ before, action, street, event }: Step, index: number, twist: 
   };
   const rare = isWrong && twist?.isRare ? 0.05 : 0;
   const freqOf = (i: number): number => (i === best ? 1 - rare : i === chosen ? rare : 0);
-  const options = all.map((o, i) => ({ ...o, freq: freqOf(i), rangeFreq: freqOf(i), ev: valueOf(o, i) }));
+  const options = all.map((o, i) => ({ ...o, freq: freqOf(i), rangeFreq: freqOf(i), ev: valueOf(o, i), noise: i === chosen ? (twist?.noise ?? 0) * BB : 0 }));
   const facts = decision({
     index,
     event,
@@ -430,6 +431,17 @@ describe('a clean hand', () => {
     check({ stacks: [20_000, 20_000, 20_000], line: 'f c x | x x | x x | x x', twists: [nearlyWorthACall] }, 'good', 'Unusual, but fine', 'Balanced play almost never folds this hand, but it is too close to call that a mistake.');
     check({ stacks: two, line: '600 2400 f' }, 'good', 'Clean', 'A clean fold, with nothing to improve.');
     check({ stacks: two, line: '600 2400 f', twists: [looseRaise] }, 'good', 'Clean', 'A clean fold.');
+  });
+
+  it('claims no more than the numbers show where another play looks better', () => {
+    const roughFold: Twist = { at: 0, better: 'quiet', likes: 0.6, tier: 'estimate', noise: 1 };
+    check({ stacks: [20_000, 20_000, 20_000], line: 'f c x | x x | x x | x x', twists: [roughFold] }, 'good', 'Unusual fold', /^Balanced play almost never folds this hand\. Calling looks better by about 0\.5\u00a0bb, but the numbers are too rough to call that a mistake\.$/);
+    const roughBet: Twist = { at: 1, better: 'quiet', loss: 0.8, tier: 'estimate', noise: 1 };
+    const doubtful = (line: string, cards: Partial<Tale>): Outcome => outcomeOf({ stacks: two, line, ...cards, twists: [roughBet] });
+    expect(doubtful(bigPot, winner)).toMatchObject({ label: 'Clean', text: 'No decision was a clear mistake, and your hand was the best one.' });
+    expect(doubtful(bigPot, loser)).toMatchObject({ label: 'Second best', text: 'This time Bot 1 had the better hand, and no decision was a clear mistake.' });
+    expect(doubtful('600 c | x 800 c | x 3200 c | x x', { ...loser, chances: [0.85, 0.9, 0.92, 0] })).toMatchObject({ label: 'Bad beat', text: expect.stringMatching(/only the cards decided the rest/) });
+    expect(doubtful('600 c | x 800 c | x 1600 f', winner)).toMatchObject({ label: 'Clean', text: 'No decision was a clear mistake, and nobody wanted to see your cards.' });
   });
 
   it('gives the numbers of a good fold later on', () => {
