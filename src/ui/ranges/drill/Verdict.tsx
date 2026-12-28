@@ -33,7 +33,7 @@ export function Verdict({ deal, answer, isRoomy }: VerdictProps) {
       </GradeBadge>
       <StrategyBar mix={range.actions.map((action, i) => ({ ...action, share: range.freq[i][hand] }))} chosen={range.source.indexOf(choice)} legend={!isRoomy} />
       {isRoomy && <Numbers node={node} hand={hand} />}
-      <p>{reasonFor(trail, hand, best, choice === best ? undefined : choice)}</p>
+      <p>{reasonFor(trail, hand, best, choice === best ? undefined : choice, mark === 'fine')}</p>
     </div>
   );
 }

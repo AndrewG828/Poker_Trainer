@@ -4,6 +4,7 @@
  * turn it is, so nothing has to be loaded to know that.
  */
 import type { ChartNode, Line } from '@/brain/types';
+import type { ChartSpot } from '@/coach/doubt';
 import { positions } from '@/poker/rules';
 import type { ActionKind, Position } from '@/poker/types';
 
@@ -80,6 +81,21 @@ export function betsAfter(trail: Trail): Bets {
   const bets: Partial<Record<Position, number>> = { [trail[0].players === 2 ? 'BTN' : 'SB']: 0.5, BB: 1 };
   for (const { seat, kind, toBb } of stepsOf(trail)) if (kind !== 'fold') bets[seat] = toBb;
   return bets;
+}
+
+export function spotAfter(trail: Trail): ChartSpot {
+  const { players, position, depth } = lastOf(trail);
+  const did = new Map(stepsOf(trail).map(({ seat, kind }) => [seat, kind]));
+  const bets = betsAfter(trail);
+  const others = orderOf(players).filter((seat) => seat !== position && did.get(seat) !== 'fold');
+  const entered = others.filter((seat) => did.has(seat));
+  const rivals = entered.length > 0 ? entered : others;
+  const price = Math.max(...Object.values(bets));
+  return {
+    potOnceCalled: potAfter(trail) + price - ((position && bets[position]) ?? 0),
+    rivals: rivals.length,
+    playsOn: price < depth && rivals.some((seat) => (bets[seat] ?? 0) < depth),
+  };
 }
 
 /** Big blinds in the middle and in front of the players. */

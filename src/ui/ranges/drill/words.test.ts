@@ -8,7 +8,7 @@ describe('verdictText', () => {
   it('says how it was and what it cost', () => {
     expect(say({})).toBe('Right');
     expect(say({ mark: 'fine' })).toBe('Fine, part of the mix');
-    expect(say({ mark: 'fine', best: 1 })).toBe('Fine, costs next to nothing');
+    expect(say({ mark: 'fine', best: 1 })).toBe('Fine, worth about the same');
     expect(say({ mark: 'wrong', cost: 0.84, best: 1 })).toBe('Wrong, costs about 0.8 bb');
   });
 

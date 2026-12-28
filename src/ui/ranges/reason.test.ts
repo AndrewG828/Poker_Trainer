@@ -37,6 +37,13 @@ describe('reasonFor', () => {
     expect(explain(node, classFromName('KQo'), call, raise)).toBe('Calling and raising are worth about the same.');
   });
 
+  it('does not hold a small gap against a play that the drill let pass', () => {
+    const node = chartOf('fcr', { KQo: { mix: [0, 1, 0], ev: [0, 0.2, -1] } });
+    const text = (isForgiven: boolean) => plain(reasonFor(afterRaise(node), classFromName('KQo'), call, fold, isForgiven));
+    expect(text(true)).toBe('Calling looks about 0.2 bb better than folding, but the two are too close to tell apart.');
+    expect(text(false)).toContain('Calling earns about 0.2 bb more than folding.');
+  });
+
   it('explains a mix by how close its parts are', () => {
     const mixed = (callEv: number, mix: readonly number[] = [0.4, 0.6, 0]) => {
       const node = chartOf('fcr', { KQo: RAISE, KJo: { mix, ev: [0, callEv, -1] } });

@@ -2,6 +2,7 @@ import type { DecisionFacts, OptionFacts, VillainFacts } from '@/brain/types';
 import { CLASS_COUNT, COMBO_CLASS, COMBOS } from '@/poker/cards';
 import { holding, score, type MadeHand } from '@/poker/evaluator';
 import { allHands } from '@/poker/ranges';
+import type { ActionKind } from '@/poker/types';
 import { addedBy, optionClass } from './facts';
 
 const GAP_ERROR_BY_STREET = [0, 0.007, 0.011, 0.021] as const;
@@ -16,6 +17,9 @@ const ERROR_PER_OPEN_SHARE = 0.7;
 const MOST_CHANCE_ERROR = 0.09;
 const TOLD_AS_SPAN = 0.03;
 const SPAN_IN_ERRORS = 1.28;
+
+const CHART_ERROR_BB = 0.03;
+const UNSEEN_FLOP_ERROR = { one: 0.016, several: 0.04 } as const;
 
 const STRONG: ReadonlySet<MadeHand> = new Set<MadeHand>(['two-pair', 'trips', 'set', 'straight', 'flush', 'full-house', 'quads', 'straight-flush']);
 
@@ -87,4 +91,18 @@ export function gapError(facts: DecisionFacts, a: OptionFacts, b: OptionFacts): 
   const ofWaiting = isAboutWaiting(facts, kinds) ? WAITING_ERROR : 0;
   const ofCall = kinds.includes('fold') ? Math.hypot(CALL_ERROR_BY_STREET[street] * rarity(facts), chanceError(facts)) : 0;
   return Math.hypot(noise, Math.hypot(ofGap, ofWaiting) * potOnceCalled, ofCall * (pot + toCall));
+}
+
+export interface ChartSpot {
+  /** Big blinds in the middle after a call. */
+  readonly potOnceCalled: number;
+  readonly rivals: number;
+  /** Somebody can still bet after a call. */
+  readonly playsOn: boolean;
+}
+
+/** The engine has the same rule for the decisions of real hands (`facts` in engine/src/session.rs). A test compares the two. */
+export function chartNoise(kind: ActionKind, { potOnceCalled, rivals, playsOn }: ChartSpot): number {
+  if (!playsOn || !(kind === 'call' || kind === 'check')) return CHART_ERROR_BB;
+  return Math.hypot(CHART_ERROR_BB, UNSEEN_FLOP_ERROR[rivals > 1 ? 'several' : 'one'] * potOnceCalled);
 }

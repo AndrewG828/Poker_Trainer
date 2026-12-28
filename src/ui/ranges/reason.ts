@@ -16,16 +16,22 @@ const CLOSE = 0.25;
 /**
  * `best` is the play to argue for, the usual one unless it is given. `instead` is
  * what the player did or thought of; without it the best alternative stands in.
+ * `isForgiven`: the drill let it pass, although it is worth less.
  */
-export function reasonFor(trail: Trail, hand: number, best = usualAction(lastOf(trail), hand), instead?: number): string {
+export function reasonFor(trail: Trail, hand: number, best = usualAction(lastOf(trail), hand), instead?: number, isForgiven = false): string {
   const node = lastOf(trail);
   const potBb = potAfter(trail);
   const habit = `Balanced play ${habitWithIt(node.actions[best])} ${percentsOf(node, hand)[best]} of the time.`;
   // Said openly, because its numbers stand right above.
   if (!isSound(node, hand, potBb)) return `${habit} Its EV numbers are only rough estimates here.`;
+  const forgiven = isForgiven && instead !== undefined ? tooClose(node, hand, best, instead) : null;
+  if (forgiven) return forgiven;
   const reasons = [worth(node, hand, best, instead ?? runnerUp(node, hand, best)), border(node, hand, best, instead, roughness(potBb))].filter((text) => text !== null);
   return reasons.length > 0 ? reasons.join(' ') : habit;
 }
+
+/** Big blinds as a player reads them. */
+const bb = (value: number): string => amount(Math.abs(value) * 100, 100);
 
 /** The other regular play of a mixed hand, otherwise whatever would be worth most. */
 function runnerUp(node: ChartNode, hand: number, best: number): number {
@@ -35,11 +41,17 @@ function runnerUp(node: ChartNode, hand: number, best: number): number {
   return regular.length > 0 ? top(regular, node.freq) : top(others, node.ev);
 }
 
+/** For a play that is worth less by the chart, but not by more than the chart can be wrong. */
+function tooClose({ actions, ev }: ChartNode, hand: number, best: number, other: number): string | null {
+  const more = ev[best][hand] - ev[other][hand];
+  if (more < NOTHING) return null;
+  return `${capital(doing(actions[best]))} looks about ${bb(more)} better than ${doing(actions[other])}, but the two are too close to tell apart.`;
+}
+
 /** What the better play is worth. Null when the numbers say nothing clear. */
 function worth({ actions, freq, ev }: ChartNode, hand: number, best: number, other: number): string | null {
   const [mine, theirs] = [doing(actions[best]), doing(actions[other])];
   const more = ev[best][hand] - ev[other][hand];
-  const bb = (value: number) => amount(Math.abs(value) * 100, 100);
   const same = Math.abs(more) < NOTHING ? `${capital(mine)} and ${theirs} are worth about the same` : null;
 
   if (freq[best][hand] >= IN_MIX && freq[other][hand] >= IN_MIX) {

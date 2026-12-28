@@ -10,6 +10,10 @@ const trail = afterRaise(
     KTs: { mix: [0, 0.48, 0.52], ev: [0, 0.3, 0.3] },
     QQ: { mix: [0, 0, 1], ev: [0, 2, 3.2] },
     '98s': { mix: [1, 0, 0], ev: [0, -0.02, -0.9] },
+    A2o: { mix: [0.01, 0.99, 0], ev: [0, 0.2, -0.4] },
+    K9o: { mix: [0, 0.3, 0.7], ev: [0, 0.3, 0.1] },
+    '86o': { mix: [0, 0.78, 0.22], ev: [0, 0.11, 0.115] },
+    '54s': { mix: [0.89, 0, 0.11], ev: [0, -0.34, 0.01] },
     '77': { mix: [0, 0.96, 0.04], ev: [0, 0.6, 5] },
   }),
 );
@@ -33,6 +37,17 @@ describe('judge', () => {
 
   it('is fine when it is worth the same', () => {
     expect(answer('98s', call)).toEqual({ mark: 'fine', cost: 0, best: fold });
+  });
+
+  it('allows a call as much as the value of a call can be wrong, and other plays less', () => {
+    expect(answer('A2o', fold)).toEqual({ mark: 'fine', cost: 0, best: call });
+    expect(answer('A2o', raise).mark).toBe('wrong');
+  });
+
+  it('names the usual play unless another one is clearly ahead', () => {
+    expect(answer('86o', fold)).toEqual({ mark: 'wrong', cost: 0.11, best: call });
+    expect(answer('54s', call)).toEqual({ mark: 'wrong', cost: 0.34, best: fold });
+    expect(answer('K9o', fold)).toMatchObject({ best: call });
   });
 
   it('says what a mistake costs compared with the best play', () => {

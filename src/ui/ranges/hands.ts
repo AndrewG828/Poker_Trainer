@@ -1,6 +1,8 @@
 /** Small readers over one chart and one hand, a cell of its grid. */
 import type { ChartNode } from '@/brain/types';
-import { IN_MIX } from '@/coach/grade';
+import { chartNoise } from '@/coach/doubt';
+import { IN_MIX, tolerance } from '@/coach/grade';
+import { lastOf, potAfter, spotAfter, type Trail } from './line';
 
 /** Hands that come to a decision less often than this do not count: nobody meets them, and their numbers are rough. */
 export const SELDOM = 0.03;
@@ -16,6 +18,13 @@ export function usualAction({ freq }: Pick<ChartNode, 'freq'>, hand: number): nu
 /** The actions that are a regular part of the mix. */
 export const regularActions = ({ freq }: Pick<ChartNode, 'freq'>, hand: number): readonly number[] =>
   freq.flatMap((row, action) => (row[hand] >= IN_MIX ? [action] : []));
+
+/** The gap between two actions, in big blinds, that the errors of the chart can explain. The coach allows the same at the table. */
+export function toleranceAt(trail: Trail, a: number, b: number): number {
+  const { actions } = lastOf(trail);
+  const spot = spotAfter(trail);
+  return tolerance(potAfter(trail), Math.hypot(...[a, b].map((i) => chartNoise(actions[i].kind, spot))), 'solver');
+}
 
 /** How far the numbers of one hand may lie apart in big blinds, and still count as the same. */
 export const roughness = (potBb: number): number => Math.max(0.15, 0.04 * potBb);

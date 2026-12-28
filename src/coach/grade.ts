@@ -151,10 +151,13 @@ export function severity({ loss, excused }: Cost, potBb: number, tier: Tier, lev
  * that look the same in a table of options the most frequent. Between options it
  * mixes, a tiny lead is only what is left of the solver's error.
  */
+/** Big blinds. The best play has to be this far ahead of the usual one to be named instead. */
+export const CLEARLY_AHEAD = 0.05;
+
 function recommended({ options, bb }: DecisionFacts): OptionFacts | undefined {
   const top = highestEv(played(options));
   if (!top) return undefined;
-  return played(options).reduce((best, o) => (top.ev - o.ev < 0.05 * bb && o.freq > best.freq ? o : best), top);
+  return played(options).reduce((best, o) => (top.ev - o.ev < CLEARLY_AHEAD * bb && o.freq > best.freq ? o : best), top);
 }
 
 const isTop = (share: number, others: readonly number[]): boolean =>
@@ -175,11 +178,11 @@ function balancedVerdict(raw: DecisionFacts, level: Level): Verdict {
   }
 
   if (me.action.kind === 'fold' && facts.toCall === 0) {
-    const given = Math.max(0, bestOption.ev - me.ev);
+    const lossBb = Math.max(0, bestOption.ev - me.ev) / bb;
     return {
       grade: 'blunder',
-      loss: Math.round(given),
-      lossBb: given / bb,
+      loss: lossIn(lossBb, bb),
+      lossBb,
       free: false,
       edge: false,
       sizeOnly: false,

@@ -1,7 +1,7 @@
 /** Judges an answer of the drill by the chart, with the measures of the coach. */
-import { IN_MIX, tolerance } from '@/coach/grade';
-import { regularActions, usualAction } from '../hands';
-import { lastOf, potAfter, type Trail } from '../line';
+import { CLEARLY_AHEAD, IN_MIX } from '@/coach/grade';
+import { regularActions, toleranceAt, usualAction } from '../hands';
+import { lastOf, type Trail } from '../line';
 
 /** right: what balanced play does most. fine: a regular part of the mix, or worth the same. wrong: it costs something. */
 export type Mark = 'right' | 'fine' | 'wrong';
@@ -29,7 +29,8 @@ export function judge(trail: Trail, hand: number, choice: number): Verdict {
   if (share >= IN_MIX) return { mark: 'fine', cost: 0, best: choice };
 
   // The best of what balanced play really does here. The value of a play that never happens is only a guess.
-  const best = regularActions(node, hand).reduce((a, b) => (node.ev[b][hand] > node.ev[a][hand] ? b : a), usual);
+  const top = regularActions(node, hand).reduce((a, b) => (node.ev[b][hand] > node.ev[a][hand] ? b : a), usual);
+  const best = node.ev[top][hand] - node.ev[usual][hand] < CLEARLY_AHEAD ? usual : top;
   const cost = node.ev[best][hand] - value;
-  return cost <= tolerance(potAfter(trail), 0, 'solver') ? { mark: 'fine', cost: 0, best } : { mark: 'wrong', cost, best };
+  return cost <= toleranceAt(trail, top, choice) ? { mark: 'fine', cost: 0, best } : { mark: 'wrong', cost, best };
 }
