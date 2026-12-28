@@ -97,6 +97,10 @@ Luck is kept apart from skill: all-in pots are also counted with their average r
 
 A hand is stored before it is reviewed. If the page is closed in between, it stays marked as not reviewed: it counts for the money, but for no number about the play. The coach makes up for it on a later visit, one hand at a time, while nothing is being played (`src/ui/hands/catchUp.ts`).
 
+A stored review keeps the facts of its decisions. If the coach of today judges them differently from the version that wrote the review, the hand is judged anew when it is opened, and the new verdicts are stored with their costs, so the review, its row in the list and the statistics always agree (`src/ui/hands/analysis.ts`). Hands that nobody opens keep their old numbers.
+
+The drill on the Ranges page has no measure of its own. It allows for the same error of the charts as the review does (`chartNoise` in `src/coach/doubt.ts`), and it names the usual play unless another one is worth at least 0.05 bb more.
+
 ## How good is it?
 
 Everything here can be measured again with the [tools](#tools). The first group is also part of the engine's tests.

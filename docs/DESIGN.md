@@ -101,6 +101,7 @@ Hash routes: `#play` (lobby), `#table`, `#hands`, `#hands/<id>`, `#ranges`, `#pr
 
 - The first view looks finished although a button floats over it. On an upright phone the rows are laid out for that: money, table, number of players, opponents, stakes and buy-in, in this order. The drawn table takes the height the rows leave, and never less than eight chairs need (120px). At 390 × 664 the stakes are the last row above the button, at 440 × 763 the buy-in.
 - Up to a height of 600px no row has room any more. There the view ends with the number of players, and the rows begin behind the button.
+- A message never lies on the money. On phones it stands below the bankroll (`--toast-top`), elsewhere below the header.
 - The list ends in the page just above the button: a short fade, then the solid colour of the page. No line is cut in two, and nothing shows between the button and the tab bar.
 - A row says in one line what is chosen; what the choice is good for is said in its menu, where the choice is made.
 - An open table comes first and has the primary button. The button for a new one steps back; on phones up to 600px high it waits below the seats.
@@ -142,14 +143,14 @@ Three slots that never move in row B: Fold (flex 1) | Check or Call (1.25) | Bet
 | hand over | one grade chip per decision | Review · Next hand |
 
 - Presets **select**, only the Bet/Raise button **commits**. A preset shows its size (13px semibold) and the resulting total (11px).
-- `raiseTo(f) = currentBet + f × (pot + toCall)`, rounded to 0.1bb, clamped. Preflop presets: opens in bb (2, 2.5, 3), re-raises as multiples (3x, 4x), then all-in.
+- `raiseTo(f) = currentBet + f × (pot + toCall)`, rounded to 0.1bb, clamped. Preflop presets: opens in bb (2, 2.5, 3), re-raises as multiples (3x, 4x), then all-in. Selected at first is the size nearest to the charts: 3x, but 4x for a player with a deep stack who acts before the raiser on later streets (`sizes.ts`).
 - Slider uses the power curve in `sizing.ts` (pot-size bet at mid-track), ticks at presets with a 6px snap, 44px hit area, last step snaps to all-in.
 - Second line on Call: price, for example "11 bb · need 31%" (setting: beginner and standard).
 - Ignore taps for 300ms after the dock changes state, 600ms on "Next hand".
-- Folding for free: first tap says "Checking is free", a second within 2s folds. All-ins and bets above 2× pot confirm in place ("Confirm all-in 89"), 2.5s, no dialog, can be turned off. After a key or a screen reader the question stands for 10s, and it is always read out.
+- Folding for free: first tap says "Checking is free", a second within 2s folds. All-ins and bets above 2× pot confirm in place ("Confirm all-in 89"), 2.5s, no dialog, can be turned off. After a key or a screen reader the question stands for 10s, and it is always read out. A size that was only asked about is not kept: without an answer, or after another play, the size from before is back.
 - Commit on pointer-up inside the button; sliding off cancels.
 - Desktop: same dock, 640px wide, centred, key hints on buttons. Sideways phone: 146px column on the right.
-- Keyboard: F fold, C check/call, R bet/raise at the selected size, 1–5 presets, ↑↓ size by 0.5bb (Shift 5bb), A all-in, Enter confirms, Esc back, Space next hand, V review, H hint. Ignore repeats and modifiers.
+- Keyboard: F fold, C check/call, R bet/raise at the selected size, 1–5 presets, ↑↓ size by 0.5bb (Shift 5bb) with the focus on the slider, A all-in, Enter confirms, Esc back, Space next hand, V review, H hint. Ignore repeats and modifiers.
 
 ### Motion (ms at normal speed; fast ×0.6, turbo ×0.3, relaxed ×1.35)
 
@@ -193,7 +194,7 @@ Winning five rise 4px with a 2px gold ring and a soft glow; those at an opponent
 - An error that is right against them is "Good" with a small eye, and "Good read" in words.
 - If there are no such numbers, nothing is shown, and the hint says that its numbers assume balanced play.
 
-Verdict first, then the reason, then result and luck. Never open with the money. Whole percents, 0.1bb. The percents of one mix always add up to 100, in the bar, in the ring and in its legend (`mixPercents`).
+Verdict first, then the reason, then result and luck. Never open with the money. Whole percents, 0.1bb. In dollars a cost is rounded to the same tenth of a big blind, by one rule for the chip, the lists, the card and the review (`costOf`). A column of dollars has two decimals everywhere as soon as one amount in it needs them. The percents of one mix always add up to 100, in the bar, in the ring and in its legend (`mixPercents`).
 
 ## 7. Voice
 
@@ -205,7 +206,7 @@ Verdict first, then the reason, then result and luck. Never open with the money.
 ## 8. Accessibility and quality bar
 
 - Contrast 4.5:1 for text (3:1 from 24px, or 18.66px bold). Hit areas at least 44×44, also where the drawing is smaller.
-- Everything reachable by keyboard, visible focus ring, `aria-label` on icon buttons, results announced in a `role="status"` region. At the table the focus stays in the dock from one turn to the next, or goes to the review that covers it.
+- Everything reachable by keyboard, visible focus ring, `aria-label` on icon buttons, results announced in a `role="status"` region. At the table the focus stays in the dock from one turn to the next, or goes to the review that covers it. A sheet that was opened with the keyboard gives the focus back to its button. After a click nothing gets it, so that Space deals the next hand. Around a slider only the thumb has a ring.
 - Colour is never the only signal: words, glyphs and positions carry the meaning too.
 - A range grid is one picture, so every hand also lies as unseen text where it is drawn. Name the arrow keys only where there is a keyboard.
 - Where the system chooses the colours (`forced-colors`), `src/styles/forced-colors.css` keeps the drawings, gives every surface an edge and shows a selection in `Highlight`. A new drawing or a new kind of selection belongs in there.
