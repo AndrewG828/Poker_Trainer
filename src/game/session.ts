@@ -148,7 +148,6 @@ export function createSession({ brain, clock = systemClock, rng = secureRng() }:
     publish();
   }
 
-  /** The totals follow the picture. */
   function count(): void {
     if (table && game?.live.isSeen) known = { hands: table.hands, net: table.totals.net, seen: table.totals.seen };
   }

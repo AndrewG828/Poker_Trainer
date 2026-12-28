@@ -11,7 +11,6 @@ import { betFacts, presets, type BetFacts, type Preset } from '@/poker/sizing';
 import type { Cents, HandState, Legal, Street } from '@/poker/types';
 
 export interface Price {
-  /** Share of the pot a call has to win to pay for itself. */
   readonly need: number;
   readonly prize: Cents;
   readonly allIn: boolean;

@@ -24,7 +24,6 @@ export interface Play {
   /** The same over the whole range. */
   readonly rangeShare: number;
   readonly ev: Cents;
-  /** How much less it is worth than the best play. 'same' when the two are as good as each other. */
   readonly behind: Cents | 'same';
   /** Chance that everybody folds. Null where that is no question. */
   readonly folds: number | null;
