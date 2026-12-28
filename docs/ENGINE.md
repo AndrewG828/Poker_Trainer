@@ -79,7 +79,7 @@ The coach follows the hand from the player's seat, first of all against balanced
 - the price of a call, and what the hand *plays like* once later betting is taken into account,
 - what every option is worth on average, and how often balanced play takes it.
 
-The hand on the table always comes first. When there is nothing to do for it, the reviews of earlier hands go on where they were left, so a hint does not have to wait for them. And a decision that is tried again for practice keeps the numbers it had the first time.
+The hand on the table always comes first. When there is nothing to do for it, the reviews of earlier hands go on where they were left, so a hint does not have to wait for them. While a hint waits, what the others did before the flop is looked at with 40% of the usual work, and once the hint is there all of it is worked out again in full for the review. And a decision that is tried again for practice keeps the numbers it had the first time.
 
 The grade depends on what the decision cost compared with the best option, measured against the size of the pot (`src/coach/grade.ts`). An action that balanced play takes at least 10% of the time costs nothing, unless it lags further behind than the solver can be wrong. The reasons in the text are picked from what can be checked in the numbers: each one has its conditions, and it is only used where they hold.
 

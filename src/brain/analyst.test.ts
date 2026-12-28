@@ -188,6 +188,60 @@ describe('Analyst', () => {
     later.options.forEach((o, i) => expect(Math.abs(o.ev - hint.options[i].ev), JSON.stringify([o, hint.options[i]])).toBeLessThan(120));
   });
 
+  describe('asked early behind a limp, which no chart knows', () => {
+    const before = (id: string): HandState => {
+      const played = playHand(Array(6).fill(20_000), 'c f f', { button: 0, holes: ['9h 9d'] });
+      return { ...played, config: { ...played.config, id } };
+    };
+
+    it('has thought about the decision', async () => {
+      let time = 0;
+      coach = new Analyst(engine, () => (time += 1000));
+      const done: number[] = [];
+      const read = engine.facts.bind(engine);
+      vi.spyOn(engine, 'facts').mockImplementation((...asked) => {
+        done.push(engine.done);
+        return read(...asked);
+      });
+      const hint = await coach.hint(before('early'), profilesOf(before('early')));
+      expect(hint.tier).toBe('estimate');
+      expect(done.at(-1)).toBeGreaterThanOrEqual(0.2);
+      expect(new Set(hint.options.map((o) => o.freq.toFixed(3))).size).toBeGreaterThan(1);
+    });
+
+    it('comes from less work on the others, but the review does all of it', async () => {
+      const work: number[] = [];
+      const tell = engine.act.bind(engine);
+      vi.spyOn(engine, 'act').mockImplementation((action) => {
+        work.push(engine.done);
+        tell(action);
+      });
+      const state = before('thorough');
+      const played = play(state, 'c f x | x x 400 f f');
+      const alone = await review(played);
+      expect(Math.min(...work.slice(0, 6))).toBeGreaterThanOrEqual(1);
+
+      coach = new Analyst(engine, () => performance.now());
+      work.length = 0;
+      await coach.hint(state, profilesOf(state));
+      expect(Math.min(...work)).toBeLessThan(1);
+      work.length = 0;
+      expect(await review(played)).toEqual(alone);
+      expect(Math.min(...work.slice(0, 6))).toBeGreaterThanOrEqual(1);
+    });
+
+    it('leaves no rough work behind if the player acts before it comes', async () => {
+      const state = before('hasty');
+      const played = play(state, 'f f x');
+      const alone = await review(played);
+      coach = new Analyst(engine, () => performance.now());
+      const hint = coach.hint(state, profilesOf(state));
+      const late = review(played);
+      await expect(hint).rejects.toThrow('not the player');
+      expect(await late).toEqual(alone);
+    });
+  });
+
   it('refuses a hint when it is not the player’s turn', async () => {
     const state = playHand([20_000, 20_000], '500');
     await expect(coach.hint(state)).rejects.toThrow('not the player');

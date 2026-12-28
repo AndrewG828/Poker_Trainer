@@ -53,6 +53,8 @@ interface Case extends BaseCase {
   readonly luck: { readonly street: Street; readonly rivals: readonly number[]; readonly vsRange: number }[];
   /** The player has folded, or everybody else has. */
   isDecided: boolean;
+  /** For a hint somebody's action before the flop got less than the usual work. No review may rest on that. */
+  isRough: boolean;
   review: (Answer<HandFacts> & { readonly onDecision: OnDecision }) | null;
   hint: (Answer<DecisionFacts> & { readonly asked: number }) | null;
 }
@@ -99,7 +101,7 @@ export class Analyst extends Follower<Case> {
     const known = this.find(hand);
     const now = { state, hand, moves: movesOf(state), seats: seats ?? known?.seats ?? [] };
     if (known) return Object.assign(known, now);
-    return this.add({ ...now, seen: -1, inStreet: 0, decisions: [], open: [], luck: [], isDecided: false, review: null, hint: null });
+    return this.add({ ...now, seen: -1, inStreet: 0, decisions: [], open: [], luck: [], isDecided: false, isRough: false, review: null, hint: null });
   }
 
   protected isWanted({ review, hint }: Case): boolean {
@@ -109,7 +111,7 @@ export class Analyst extends Follower<Case> {
   protected override rewind(one: Case): void {
     super.rewind(one);
     one.inStreet = 0;
-    one.isDecided = false;
+    one.isDecided = one.isRough = false;
     one.open.length = one.luck.length = 0;
   }
 
@@ -154,11 +156,13 @@ export class Analyst extends Follower<Case> {
     const isHero = before.toAct === HERO;
     const isPreflop = before.street === 0;
     const isLastLook = isHero && (isPreflop || engine.focuses);
-    const needsAll = isPreflop || isLastLook;
-    if (!engine.isReady(isLastLook ? action : null) && (needsAll || engine.done < LEAST_WORK)) {
+    const needsAll = isLastLook || (isPreflop && !one.hint);
+    const isReady = engine.isReady(isLastLook ? action : null);
+    if (!isReady && (needsAll || engine.done < LEAST_WORK)) {
       this.pace.slice(engine, engine.enough(needsAll ? 1 : LEAST_WORK));
       return;
     }
+    one.isRough ||= isPreflop && !isReady;
     if (isHero) {
       const decision = decisionAt(one, move);
       if (isLastLook) this.explain(one, decision, () => engine.facts(holeOf(one), null, action));
@@ -185,7 +189,7 @@ export class Analyst extends Follower<Case> {
   }
 
   private explain(one: Case, decision: Decision, read: () => RawFacts | null): void {
-    if (decision.facts) return;
+    if (decision.facts || one.isRough) return;
     const raw = read();
     if (!raw) throw new Error('The engine does not know this decision.');
     const { before, event, action } = decision;
@@ -197,19 +201,25 @@ export class Analyst extends Follower<Case> {
     const { engine } = this;
     const { state } = one;
     if (state.toAct !== HERO) {
-      one.hint = null;
+      this.endHint(one);
       hint.reject(new Error('It is not the player who has to act.'));
       return;
     }
+    const isReady = engine.isReady();
     const isLate = this.now() - hint.asked > LONGEST_HINT_MS && engine.done >= LEAST_HINT_WORK;
-    if (!engine.isReady() && !isLate) {
+    if (!isReady && !isLate) {
       this.pace.slice(engine, engine.enough());
       return;
     }
     const raw = engine.facts(holeOf(one), null, null);
     if (!raw) throw new Error('The engine does not know this decision.');
-    one.hint = null;
+    this.endHint(one);
     hint.resolve(this.translate(one, state, raw, { index: one.decisions.length, event: state.events.length, chosen: -1 }));
+  }
+
+  private endHint(one: Case): void {
+    one.hint = null;
+    if (one.isRough) this.rewind(one);
   }
 
   private finish(one: Case, review: NonNullable<Case['review']>): void {
