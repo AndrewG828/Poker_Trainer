@@ -198,7 +198,7 @@ A set that faces a bet from one of several opponents is the roughest case of all
 | A83, bet of 3 bb into 8 | 18% | 27% |
 | 962 J, bet of 5 bb into 8 | 26% | 30% |
 
-Even the long solves are 9% to 19% apart (standard deviation), so the first column is rough too. A usual review is off by about 26% (root mean square), and that is what the grade allows for. Of 19 different sets reviewed 4 to 15 times each, the call was fine in one review and a blunder in another with 6 before this allowance and with 1 now. With 7 of them it is still fine in one review and a mistake in another.
+Even the long solves are 9% to 19% apart (standard deviation), so the first column is rough too. A usual review is off by about 26% (root mean square), and that is what the grade allows for. Of 19 different sets reviewed 4 to 15 times each, the call was fine in one review and a blunder in another with 8 before this allowance and with 1 now. With 7 of them it is still fine in one review and a mistake or worse in another.
 
 `engine/examples/spread.rs` measures how far the reviews themselves are apart. In 60 hands between two bots, the chance to win differed by 0.6 points on the flop, 1.4 on the turn and 3.1 on the river (standard deviation), and the gap between two plays by 0.8%, 0.5% and 1.3% of the pot to come.
 
