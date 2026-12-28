@@ -1,5 +1,6 @@
 import { formatPercent } from '@/poker/format';
 import type { AmountUnits } from '@/poker/format';
+import { formatMix } from '@/poker/percents';
 import type { Cents } from '@/poker/types';
 import { Badge } from '@/ui/kit';
 import { Swatch } from './PlayBars';
@@ -19,6 +20,7 @@ export function PlayTable({ plays, units }: PlayTableProps) {
     const style = { sign: true, ...averageStyle(column, units) };
     return (amount: Cents) => formatAverage(amount, units, style).replace('$', '');
   };
+  const often = formatMix(plays.map(({ share }) => share));
   const worth = writer(plays.map(({ ev }) => ev));
   const gap = writer(plays.flatMap(({ behind }) => (behind === 'same' ? [] : [behind])));
   return (
@@ -46,7 +48,7 @@ export function PlayTable({ plays, units }: PlayTableProps) {
               </span>
               {play.folds !== null && <small>They fold {formatPercent(play.folds)}</small>}
             </th>
-            <td>{formatPercent(play.share)}</td>
+            <td>{often[plays.indexOf(play)]}</td>
             <td>{worth(play.ev)}</td>
             <td>{play.best ? <b className="rv-best">best</b> : play.behind === 'same' ? 'same' : gap(-play.behind)}</td>
           </tr>

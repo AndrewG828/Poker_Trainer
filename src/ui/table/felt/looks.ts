@@ -3,9 +3,10 @@
  * is different. Nothing here gives away a card that is still lying face down.
  */
 import { evaluate } from '@/poker/evaluator';
+import { mixPercents } from '@/poker/percents';
 import { HERO } from '@/poker/rules';
 import type { Card, HandCategory, HandValue, Hole, SeatView, TableView } from '@/poker/types';
-import { actionColor, mixPercents } from '@/ui/charts';
+import { actionColor } from '@/ui/charts';
 import type { Scene } from './scene';
 
 export type Chances = Readonly<Record<number, { readonly equity: number; readonly tie: number }>>;

@@ -1,7 +1,7 @@
 /** Amounts as they are written at the table, where every pixel counts. */
 import { formatAmount, formatMoney, type AmountUnits } from '@/poker/format';
+import { apportion } from '@/poker/percents';
 import type { Cents } from '@/poker/types';
-import { apportion } from '@/ui/charts';
 
 export interface TableFormats {
   /** Bets and pots: "6", "12.5", "$24.50". */

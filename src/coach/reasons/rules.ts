@@ -3,7 +3,7 @@ import type { OptionFacts } from '@/brain/types';
 import { CLEAR, equityWhenCalled, getsEnoughFolds, getsSomeFolds, isBlurred, isPreflop, isRiver, playsOn, priceIsGood, worth } from '../conditions';
 import { findKind, highestEv, LIVE, ofClass, optionClass, played } from '../facts';
 import { balancedTolerance, clearlyAhead, IN_MIX } from '../grade';
-import { against, average, betWord, byLevel, chance, cost, doing, folds, foldsGot, hand, hardToTell, here, isVisible, opponent, playing, sizeOf, winsWhenCalled } from '../phrases';
+import { against, average, betWord, byLevel, chance, cost, doing, folds, foldsGot, hand, hardToTell, here, isVisible, often, opponent, playing, sizeOf, winsWhenCalled } from '../phrases';
 import { isPlausible } from '../price';
 import type { Spot } from '../spot';
 import type { ActionClass } from '../types';
@@ -25,6 +25,11 @@ interface Halves {
   readonly gap: number;
 }
 
+interface Half {
+  readonly name: string;
+  readonly options: readonly OptionFacts[];
+}
+
 /** Two kinds of play, or two sizes of one, that balanced play uses at least 35% each and that are worth the same. */
 function mixedHalves(s: Spot): Halves | null {
   if (s.mode === 'correct') return null;
@@ -32,21 +37,23 @@ function mixedHalves(s: Spot): Halves | null {
   const isEqual = (o: OptionFacts): boolean => Math.abs(o.ev - s.me.ev) <= balancedTolerance(s.facts, s.me, o) * s.facts.bb;
   /** Whoever hears that a kind of play is fine takes its usual size, so that one has to be. */
   const isFine = (kind: ActionClass): boolean => ofClass(options, kind).every((o) => o.freq < HALF || isEqual(o));
-  const halves = (mine: string, myShare: number, its: string, itsShare: number, other: OptionFacts, isSize: boolean): Halves => ({
-    mine,
-    its,
+  const halves = (mine: Half, its: Half, other: OptionFacts, isSize: boolean): Halves => ({
+    mine: mine.name,
+    its: its.name,
     isSize,
-    shares: `${mine} ${percent(myShare)} of the time and ${its} ${percent(itsShare)}`,
+    shares: `${mine.name} ${often(s, mine.options)} of the time and ${its.name} ${often(s, its.options)}`,
     gap: Math.abs(other.ev - s.me.ev),
   });
+  const kindHalf = (kind: ActionClass): Half => ({ name: playing(s, kind), options: ofClass(options, kind) });
+  const sizeHalf = (o: OptionFacts): Half => ({ name: doing(s, o), options: [o] });
 
   for (const kind of CLASSES) {
     const top = kind !== s.did && s.hand[kind] >= HALF && s.hand[s.did] >= HALF ? highestEv(played(ofClass(options, kind))) : undefined;
-    if (top && isEqual(top) && isFine(kind) && isFine(s.did)) return halves(playing(s, s.did), s.hand[s.did], playing(s, kind), s.hand[kind], top, false);
+    if (top && isEqual(top) && isFine(kind) && isFine(s.did)) return halves(kindHalf(s.did), kindHalf(kind), top, false);
   }
 
   const size = ofClass(options, s.did).find((o) => o !== s.me && o.freq >= HALF && s.me.freq >= HALF && isEqual(o));
-  return size ? halves(doing(s, s.me), s.me.freq, doing(s, size), size.freq, size, true) : null;
+  return size ? halves(sizeHalf(s.me), sizeHalf(size), size, true) : null;
 }
 
 const mostFrequent = (options: readonly OptionFacts[]): OptionFacts | null =>
@@ -242,8 +249,8 @@ export const RULES: readonly Template[] = [
           `Not a mistake, but ${more} on average.`,
         ],
         standard: [
-          `Balanced play does this ${percent(s.me.freq)} of the time with this hand, so it is no mistake. ${capital(more)}.`,
-          `Part of the mix: balanced play is ${doing(s, s.me)} ${percent(s.me.freq)} of the time. ${capital(more)}, so lean towards that.`,
+          `Balanced play does this ${often(s, [s.me])} of the time with this hand, so it is no mistake. ${capital(more)}.`,
+          `Part of the mix: balanced play is ${doing(s, s.me)} ${often(s, [s.me])} of the time. ${capital(more)}, so lean towards that.`,
         ],
       });
     },
@@ -259,15 +266,15 @@ export const RULES: readonly Template[] = [
     headline: () => 'Too close to be sure',
     body: (s) => {
       const other = doing(s, clearlyAhead(s.facts, s.me) ?? s.best);
-      const often = s.me.freq >= 0.5 ? 'most of the time' : `${percent(s.me.freq)} of the time`;
+      const share = s.me.freq >= 0.5 ? 'most of the time' : `${often(s, [s.me])} of the time`;
       return byLevel(s, {
         beginner: [
           `This is a normal play with this hand, although ${other} looks better on paper. The numbers are too rough to tell the two apart.`,
           `On paper ${other} looks better, but this is a normal play with this hand. The numbers are too rough to say which is right.`,
         ],
         standard: [
-          `Balanced play does this ${often}, although ${other} looks better on paper. The numbers are too rough to tell the two apart.`,
-          `On paper ${other} looks better, but balanced play does this ${often}. The numbers are too rough to say which is right.`,
+          `Balanced play does this ${share}, although ${other} looks better on paper. The numbers are too rough to tell the two apart.`,
+          `On paper ${other} looks better, but balanced play does this ${share}. The numbers are too rough to say which is right.`,
         ],
       });
     },
@@ -347,7 +354,7 @@ export const RULES: readonly Template[] = [
     headline: () => 'Less common, still fine',
     body: (s) => {
       const usual = usualPlay(s);
-      const share = percent(s.hand[s.did]);
+      const share = often(s, ofClass(s.facts.options, s.did));
       const size = sizeOfItsBets(s);
       if (size) {
         const fine = `Still, ${whyFine(s, s.behindBest)}.`;

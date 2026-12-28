@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { classFromName } from '@/poker/cards';
-import { formatMix } from '@/ui/charts';
+import { formatMix } from '@/poker/percents';
 import { lookOf, percentsOf } from './look';
 import { chartOf } from './testing';
 

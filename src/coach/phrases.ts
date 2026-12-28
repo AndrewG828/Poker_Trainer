@@ -1,6 +1,8 @@
 /** Building blocks for sentences about one decision. */
 import type { OptionFacts, SpotKind } from '@/brain/types';
+import { mixPercents } from '@/poker/percents';
 import type { Position } from '@/poker/types';
+import { byAggression, ofClass } from './facts';
 import { chanceText, isPlausible } from './price';
 import { callPrice, potShare, type Spot } from './spot';
 import type { ActionClass, Level } from './types';
@@ -18,6 +20,7 @@ import {
   isPair,
   madeName,
   percent,
+  percentAs,
   sizeNoun,
 } from './words';
 
@@ -175,6 +178,17 @@ export function sizeOf(s: Spot, o: OptionFacts): string {
 /* ------------------------------------------------------------------ */
 
 export const chance = (s: Spot): string => chanceText(s.facts);
+
+/** How often balanced play takes one of these options, out of the same percents that the bars and the tables of the review show. */
+export function often({ facts: { options } }: Spot, some: readonly OptionFacts[], share = (o: OptionFacts): number => o.freq): string {
+  const all = [...options].sort(byAggression);
+  const percents = mixPercents(all.map(share));
+  const total = (read: (o: OptionFacts, i: number) => number): number => all.reduce((sum, o, i) => sum + (some.includes(o) ? read(o, i) : 0), 0);
+  return percentAs(total((_, i) => percents[i]), total(share));
+}
+
+/** The same with all hands of the range. */
+export const oftenInRange = (s: Spot, kind: ActionClass): string => often(s, ofClass(s.facts.options, kind), (o) => o.rangeFreq);
 
 export const cost = (s: Spot): string => givenUp(s.verdict, s.facts.bb, s.units);
 

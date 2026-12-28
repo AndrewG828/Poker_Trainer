@@ -1,6 +1,7 @@
 /** One chart in the colours, words and numbers of the app. */
 import type { ChartNode } from '@/brain/types';
-import { formatMix, type RangeData, rangeFromChart } from '@/ui/charts';
+import { formatMix } from '@/poker/percents';
+import { type RangeData, rangeFromChart } from '@/ui/charts';
 import { gridColor } from '@/ui/charts/palette';
 import { SELDOM } from './hands';
 

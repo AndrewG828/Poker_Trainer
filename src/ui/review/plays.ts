@@ -1,6 +1,6 @@
 /** The options of a decision as the review shows them: name, colour, how often, what they are worth. */
 import type { DecisionFacts, OptionFacts } from '@/brain/types';
-import { addedBy, inFront, optionClass, withSoundCalls } from '@/coach/facts';
+import { addedBy, byAggression, inFront, optionClass, withSoundCalls } from '@/coach/facts';
 import { balancedTolerance, IN_MIX } from '@/coach/grade';
 import type { Verdict } from '@/coach/types';
 import { formatAmount } from '@/poker/format';
@@ -32,9 +32,6 @@ export interface Play {
   readonly mine: boolean;
   readonly best: boolean;
 }
-
-/** From aggressive to passive: the order in which every chart draws actions from left to right. */
-const RANK = { aggressive: 0, passive: 1, fold: 2 } as const;
 
 function labelOf(facts: DecisionFacts, option: OptionFacts, units: AmountUnits): string {
   const { action: { kind, to }, allIn } = option;
@@ -104,7 +101,7 @@ export function playsOf({ facts: raw, verdict }: Judged, units: AmountUnits): re
   };
 
   return facts.options
-    .map((o, index): Play & { readonly rank: number; readonly to: Cents } => {
+    .map((o, index): Play => {
       const label = uniqueLabel(o);
       return {
         index,
@@ -119,11 +116,9 @@ export function playsOf({ facts: raw, verdict }: Judged, units: AmountUnits): re
         folds: o.response?.fold ?? null,
         mine: index === facts.chosen,
         best: o === best,
-        rank: RANK[optionClass(o)],
-        to: o.action.to,
       };
     })
-    .sort((a, b) => a.rank - b.rank || b.to - a.to);
+    .sort((a, b) => byAggression(facts.options[a.index], facts.options[b.index]));
 }
 
 /** The most valuable first. The best play leads even where one that balanced play never makes looks as good on paper. */

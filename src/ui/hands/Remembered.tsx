@@ -1,12 +1,12 @@
 import type { DecisionSummary, HandSummary } from '@/coach/types';
 import { costOf, listed } from '@/coach/words';
 import { columnStyle, formatAmount, formatAmountWithUnit } from '@/poker/format';
+import { formatMix, mixPercents } from '@/poker/percents';
 import { SEAT_NAMES } from '@/poker/seatNames';
 import { useStore } from '@/store/createStore';
 import { FULL_HANDS } from '@/store/history';
 import { settings } from '@/store/settings';
 import { CardRow } from '@/ui/cards';
-import { formatMix, mixPercents } from '@/ui/charts';
 import { GRADE_WORDS, GradeGlyph, Row, Section, StatTile } from '@/ui/kit';
 import { ending, highFirst, STREET_NAMES } from './reading';
 

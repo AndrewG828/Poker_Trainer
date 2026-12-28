@@ -1,6 +1,7 @@
 /** How well the player plays, from what each hand gave up against balanced play. */
 import type { Grade, HandSummary } from '@/coach/types';
-import { formatMix, GRADE_ORDER } from '@/ui/charts';
+import { formatMix } from '@/poker/percents';
+import { GRADE_ORDER } from '@/ui/charts';
 
 /** From here on a rate per 100 hands says something. */
 export const ENOUGH_HANDS = 50;

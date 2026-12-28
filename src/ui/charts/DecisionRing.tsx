@@ -1,8 +1,8 @@
 import type { Grade } from '@/coach/types';
+import { formatMix, mixPercents, percentText } from '@/poker/percents';
 import { GRADE_WORDS, GradeGlyph } from '@/ui/kit/Badge';
 import { cx } from '@/ui/kit/cx';
 import { GRADE_ORDER } from './palette';
-import { formatMix, mixPercents, percentText } from './percents';
 import { formatNumber } from './scale';
 import './charts.css';
 

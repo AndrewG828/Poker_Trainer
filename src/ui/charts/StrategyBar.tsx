@@ -1,8 +1,8 @@
+import { formatMix, mixPercents } from '@/poker/percents';
 import { inkOn, READABLE } from '@/ui/kit/color';
 import { cx } from '@/ui/kit/cx';
 import { ACTION_COLORS } from './palette';
 import type { ChartAction } from './palette';
-import { formatMix, mixPercents } from './percents';
 import './charts.css';
 
 interface StrategyShare extends ChartAction {

@@ -404,6 +404,14 @@ describe('ReviewBody', () => {
     expect(find('.rv-table [data-mine]').textContent).toMatch(/^CheckYou/);
   });
 
+  it('has the same percents of a mix in the bar, in the table and in the text', () => {
+    const options = [option('check', { ev: 500, freq: 0.8645 }), option('bet', { to: 400, ev: 499, freq: 0.0815 }), option('bet', { to: 900, ev: 498, freq: 0.054 })];
+    show(body(single(decision({ street: 3, pot: 1200, chosen: 1, options })), 0));
+    expect(find('.rv-mix [role="img"]').getAttribute('aria-label')).toBe('Bet 9 5%; Bet 4 8%, your play; Check 87%');
+    expect(all('.rv-table tbody tr').map((row) => row.children[1].textContent)).toEqual(['87%', '8%', '5%']);
+    expect(find('.rv-verdict .rv-body').textContent).toMatch(/ 13% of the time/);
+  });
+
   it('gives a chance that nobody knows exactly as a span among the numbers as well', () => {
     const facts = fixture('hero-call');
     show(body(single(facts), 0));

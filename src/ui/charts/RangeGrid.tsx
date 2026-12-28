@@ -2,11 +2,11 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'rea
 import type { CSSProperties, KeyboardEvent, MouseEvent, PointerEvent, ReactNode } from 'react';
 import { classCells, classCombos } from '@/poker/cards';
 import { formatPercent } from '@/poker/format';
+import { formatMix, mixPercents } from '@/poker/percents';
 import { cx } from '@/ui/kit/cx';
 import { useElementSize, useHasKeys, useLatest, useMediaQuery } from '@/ui/kit/hooks';
 import { ACTION_COLORS, gridColor } from './palette';
 import type { ChartAction } from './palette';
-import { formatMix, mixPercents } from './percents';
 import { cellAt, cellGap, cellSize, cellStart, paintHand, paintRange, SIDE, zoomedSize } from './rangePaint';
 import type { RangePaint } from './rangePaint';
 import './charts.css';

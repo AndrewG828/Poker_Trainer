@@ -27,6 +27,7 @@ import {
   isVisible,
   lead,
   made,
+  oftenInRange,
   opponent,
   stakes,
   staysIn,
@@ -195,7 +196,7 @@ export const BETTING: readonly Template[] = [
       const share = percent(s.facts.rangeEquity);
       const strong = s.solo && s.facts.nuts.hero >= s.facts.nuts.villain + CLEARLY ? ' and more of the very strong hands' : '';
       const size = s.bet && potShare(s.facts, s.bet) <= 0.4 ? 'A small bet' : 'A bet';
-      const often = percent(s.range.aggressive);
+      const often = oftenInRange(s, 'aggressive');
       return byLevel(s, {
         beginner: [
           lead(s, 'Good bet', `this flop suits the hands you raised with, which win ${share} on average. ${size} works with most of them.`),
@@ -478,7 +479,7 @@ export const BETTING: readonly Template[] = [
     headline: () => 'Not your board: check',
     body: (s) => {
       const who = s.solo ? opponent(s) : 'the others';
-      const often = percent(s.range.passive);
+      const often = oftenInRange(s, 'passive');
       const share = percent(s.facts.rangeEquity);
       const why = facesNutEdge(s)
         ? `${percent(s.facts.nuts.villain)} of ${theirHands(s)} are big favourites, against ${percent(s.facts.nuts.hero)} of yours`
@@ -516,7 +517,7 @@ export const BETTING: readonly Template[] = [
     headline: () => 'Check and let them bet',
     body: (s) => {
       const stronger = s.solo ? `${opponent(s)}'s hands are stronger on this board` : 'the others have the stronger hands on this board';
-      const often = percent(s.range.passive);
+      const often = oftenInRange(s, 'passive');
       const share = percent(s.facts.rangeEquity);
       return byLevel(s, {
         beginner: [

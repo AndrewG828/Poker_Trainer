@@ -2,9 +2,9 @@
 import type { ChartNode } from '@/brain/types';
 import { capital, count, handName } from '@/coach/words';
 import { COMBO_CLASS, COMBOS } from '@/poker/cards';
+import { formatMix, mixPercents } from '@/poker/percents';
 import { SEAT_NAMES } from '@/poker/seatNames';
 import type { ActionKind, Position } from '@/poker/types';
-import { formatMix, mixPercents } from '@/ui/charts';
 import type { Step } from './line';
 
 /** "five-three suited", "pocket kings": what "53s" and "KK" stand for. */

@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { formatPercent } from '@/poker/format';
+import { formatMix } from '@/poker/percents';
 import { cx } from '@/ui/kit/cx';
-import { formatMix } from './percents';
 import './charts.css';
 
 export interface BarItem {

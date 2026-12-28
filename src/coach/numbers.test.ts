@@ -1,6 +1,7 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import type { DecisionFacts, OptionFacts, RangeClass } from '@/brain/types';
+import { mixPercents } from '@/poker/percents';
 import type { ActionKind } from '@/poker/types';
 import { anyDecision, anyLevel, anyReadDecision } from './arbitrary';
 import { chanceSpan } from './doubt';
@@ -36,6 +37,16 @@ const EMPTY: readonly RangeClass[] = ['ace-high', 'nothing'];
 
 const sum = (values: readonly number[]): number => values.reduce((total, x) => total + x, 0);
 const inScale = (x: number): number => Math.min(1, Math.max(0, x));
+
+/** Every share of a mix and of each kind of play in it, in the whole percents of the bar. */
+function shownShares(kinds: readonly (readonly OptionFacts[])[], shareOf: (o: OptionFacts) => number): readonly number[] {
+  const mix = [...kinds].reverse().flatMap((group) => [...group].sort((a, b) => b.action.to - a.action.to));
+  const percents = mixPercents(mix.map(shareOf));
+  const shown = kinds.map((group) => group.map((o) => percents[mix.indexOf(o)] / 100));
+  const exact = kinds.map((group) => group.map(shareOf));
+  const uncertain = [...exact.flat(), ...exact.map(sum)].filter((share) => share < 0.01 || share > 0.99);
+  return [...shown.flat(), ...shown.map(sum), ...uncertain];
+}
 
 interface Figures {
   /** 0..1 */
@@ -73,8 +84,8 @@ function figures(raw: DecisionFacts, { loss }: Verdict): Figures {
     ...[9 / (50 - facts.board.length), facts.effective / (pot + 2 * facts.effective - toCall)],
     ...[1 / (1 + facts.betFaced), facts.betFaced / (1 + facts.betFaced)],
     1 - (facts.betFaced / (1 + facts.betFaced)) ** (1 / (facts.behind + 1)),
-    ...options.flatMap((o) => [o.freq, o.rangeFreq]),
-    ...kinds.flatMap((group) => [sum(group.map((o) => o.freq)), sum(group.map((o) => o.rangeFreq))]),
+    ...shownShares(kinds, (o) => o.freq),
+    ...shownShares(kinds, (o) => o.rangeFreq),
     1 - sum(kinds[0].map((o) => o.rangeFreq)),
     ...options.flatMap(({ action, ev, response }) => {
       if (!response) return [];
