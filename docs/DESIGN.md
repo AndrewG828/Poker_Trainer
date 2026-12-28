@@ -191,7 +191,7 @@ Winning five rise 4px with a 2px gold ring and a soft glow; those at an opponent
 - Card: one line under the explanation, "Against Otis: leave out the bluff +4.7 bb". It opens the review of this decision at the section about them.
 - Decision: a section "Against Otis" with the play, what it gains, the habit behind it in numbers, and a bar per play. A blue mark in each bar shows balanced play.
 - Hint: here the advice against these players leads, with balanced play beside it.
-- An error that is right against them is "Good" with a small eye, and "Good read" in words.
+- An error that earns more against them than the usual play is "Good" with a small eye, and "Good read" in words. Where it is only about as good, it is a plain "Good".
 - If there are no such numbers, nothing is shown, and the hint says that its numbers assume balanced play.
 
 Verdict first, then the reason, then result and luck. Never open with the money. Whole percents, 0.1bb. In dollars a cost is rounded to the same tenth of a big blind, by one rule for the chip, the lists, the card and the review (`costOf`). A column of dollars has two decimals everywhere as soon as one amount in it needs them. The percents of one mix always add up to 100, in the bar, in the ring and in its legend (`mixPercents`).
