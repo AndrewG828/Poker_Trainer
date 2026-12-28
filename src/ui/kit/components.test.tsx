@@ -85,15 +85,19 @@ describe('Sheet', () => {
     expect(document.querySelector('[role=dialog]')).toBeNull();
   });
 
-  it('gives the focus back to nobody after a mouse, so that Space does not open it again', () => {
+  it.each([
+    ['opened', [false]],
+    ['closed', [true, false]],
+  ])('gives the focus back to nobody when a mouse has %s it, so that Space does not open it again', (_, visible) => {
     show(<Dialog />);
     const opener = byText('Open');
     // jsdom takes every focus for a visible one.
-    vi.spyOn(opener, 'matches').mockImplementation((selector: string) => selector !== ':focus-visible');
+    const answers = [...visible];
+    vi.spyOn(opener, 'matches').mockImplementation((selector: string) => selector === ':focus-visible' && (answers.shift() ?? false));
     opener.focus();
     act(() => opener.click());
-    press('Escape');
-    wait(400);
+    act(() => find('[aria-label=Close]').focus());
+    act(() => find('[aria-label=Close]').click());
     expect(document.activeElement).toBe(document.body);
   });
 

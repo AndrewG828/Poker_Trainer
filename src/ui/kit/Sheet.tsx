@@ -74,8 +74,10 @@ function Panel({ open, panel, onClose, title, label, detents = ['large'], modal 
     const el = panel.current;
     if (!open || !el) return;
     return () => {
-      const to = opener.current;
-      if (to instanceof HTMLElement && (modal || el.contains(document.activeElement))) to.focus({ preventScroll: true });
+      if (!modal && !el.contains(document.activeElement)) return;
+      if (opener.current instanceof HTMLElement) opener.current.focus({ preventScroll: true });
+      const held = document.activeElement;
+      if (held instanceof HTMLElement && (el.contains(held) || !held.matches(':focus-visible'))) held.blur();
     };
   }, [open, modal, panel]);
 
