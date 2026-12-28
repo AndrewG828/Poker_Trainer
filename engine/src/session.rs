@@ -1163,7 +1163,6 @@ impl Session {
         Some((chart, id, worst))
     }
 
-    /// Where the betting so far leads to in a chart, and how far its sizes are off.
     fn place_in(&self, c: &Chart) -> Option<(usize, f32)> {
         let mut at = (c.start(self.n)?, 0f32);
         for a in &self.pre_path {
@@ -1928,7 +1927,6 @@ fn share_that(r: &Row, often: &Row) -> Row {
     some
 }
 
-/// What is left of a range after an action that each hand takes this often.
 /// Unusual sizes matter less the longer ago they were chosen.
 fn sizes_off(before: f32, a: Action, off: f32) -> f32 {
     if a.kind.aggressive() { off + before / 2.0 } else { before }
@@ -1938,6 +1936,7 @@ fn off_depth(depth: f32, chart_depth: f32, is_raised: bool) -> f32 {
     (if is_raised { 0.56 } else { 0.35 }) * (depth / chart_depth).ln().abs()
 }
 
+/// What is left of a range after an action that each hand takes this often.
 fn narrow(r: &mut Row, often: &Row) {
     r.iter_mut().zip(often).for_each(|(x, p)| *x *= p);
     let peak = r.iter().cloned().fold(0.0, f32::max);

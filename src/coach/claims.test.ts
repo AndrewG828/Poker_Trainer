@@ -524,7 +524,6 @@ describe('a close call', () => {
   const ROUGH = /looks better by about [\d.]+\u00a0bb, but the numbers are too rough to call this a mistake\.$/;
 
   it('is no nothing when everybody can see the gap', () => {
-    // 0.15 bb in a pot of 6, forgiven only because the numbers are not exact.
     const edge = (gap: number, noise: number): DecisionFacts => withEv(caseOf('EDGE'), 1, 210 - gap, noise);
     expect(bodies(edge(3, 0)).join(' ')).toMatch(TINY);
     expect(idOf(edge(15, 50))).toBe('EDGE');

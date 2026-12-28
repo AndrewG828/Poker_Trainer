@@ -72,7 +72,6 @@ export interface Spot {
   /** The bet or raise the text is about: the hero's, else the one that was the alternative. */
   readonly bet: OptionFacts | null;
   readonly answer: OptionFacts['response'];
-  /** Null also where the value of the bet does not follow from the folds. */
   readonly folds: FoldMaths | null;
   /** What the hand wins without betting, as a share of the pot. */
   readonly quietShare: number;
