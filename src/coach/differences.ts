@@ -8,7 +8,7 @@ import type { Cents } from '@/poker/types';
 import { facesAllIn, hasMoreStreets, isDraw, isPreflop } from './conditions';
 import { addedBy, foldsAreKnown, optionClass } from './facts';
 import { EAGER, LOOSE, named, PASSIVE, say, TIGHT, type Player } from './people';
-import { average, betWord, doing, isVisible, move, theBet, toBeatCalling } from './phrases';
+import { average, betWord, doing, isVisible, move, theBet, toBeatQuiet } from './phrases';
 import { foldMaths, isPlausible, playsLike } from './price';
 import type { Spot } from './spot';
 import type { ActionClass } from './types';
@@ -131,7 +131,7 @@ function afterFolds(c: Comparison, { usual, now }: Pair, by: number): string {
   if (!maths?.foldsHelp || maths.needed === 0) return '';
   const spare = points(fold, maths.needed);
   if (isGood ? spare <= 0 : spare >= 0) return '';
-  const aim = toBeatCalling(c.s, c.real);
+  const aim = c.s.facing ? toBeatQuiet(c.s, c.real) : '';
   return `, and ${aim && 'here '}it needs ${percent(maths.needed)}${aim}`;
 }
 

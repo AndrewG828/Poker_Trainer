@@ -193,7 +193,7 @@ export const cost = (s: Spot): string => givenUp(s.verdict, s.facts.bb, s.units)
 export const winsWhenCalled = (s: Spot): string => percent(s.answer?.equityWhenCalled ?? 0);
 export const foldsGot = (s: Spot): string => percent(s.answer?.fold ?? 0);
 export const foldsNeeded = (s: Spot): string => percent(s.folds?.needed ?? 0);
-export const toBeatCalling = (s: Spot, facts = s.facts): string => (s.facing && isVisible(s, quietEv(facts)) ? ' to beat calling' : '');
+export const toBeatQuiet = (s: Spot, facts = s.facts): string => (isVisible(s, quietEv(facts)) ? ` to beat ${s.facing ? 'calling' : 'checking'}` : '');
 export const staysInShare = (s: Spot): string => percent(1 - (s.answer?.fold ?? 0));
 
 /**

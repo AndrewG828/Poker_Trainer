@@ -116,6 +116,11 @@ describe('folds', () => {
     for (const body of bodies(raise(0.5, 0.4))) expect(body).toMatch(/52% (?:is enough|of the time) to beat calling/);
   });
 
+  it('that a bet needs are measured against a check, where a check is worth something', () => {
+    expect(pointsOf(caseOf('FREE_FLOP'))).toMatch(/ needs 41% folds to beat checking and gets 30%;/);
+    expect(pointsOf(caseOf('EV_ONLY'))).toMatch(/ needs 58% folds to beat checking and gets 30%; this hand wins 58% when called\./);
+  });
+
   it('say nothing about an all-in whose value does not follow from them, but the win chance when called still does', () => {
     for (const [id, by] of [['TOO_BIG_MERGED', -0.6], ['RAISE_FOLDS_WORSE', -0.6], ['OPEN_LOOSE', -0.6], ['VALUE_BET', 0.6]] as const) {
       const { facts } = CASES.find((c) => c.id === id)!;
