@@ -138,6 +138,26 @@ describe('bets', () => {
     expect(foldMaths(close, { ...close.options[1], ev: 20 })?.needed).toBe(0.5);
   });
 
+  it('makes up no folds for an all-in whose result does not follow from them', () => {
+    const allIn = (stack: number, ev: number, fold: number, equityWhenCalled: number): DecisionFacts =>
+      decision({
+        street: 0,
+        pot: 1.5 * BB,
+        toCall: BB,
+        invested: 0,
+        behind: 2,
+        opponents: 2,
+        bb: BB,
+        options: [option('fold', { freq: 1 }), option('raise', { to: stack * BB, allIn: true, ev: ev * BB, response: { fold, equityWhenCalled, raise: 0 } })],
+        chosen: 1,
+      });
+    const [short, deep] = [allIn(20, 0, 0.961, 0.121), allIn(100, -0.4, 0.97, 0.197)];
+    expect(foldMaths(short, short.options[1])).toBeNull();
+    expect(priceBar(short)).toBeNull();
+    // Called: 19.7% of 200.5 bb minus the 100 bb put in = -60.5 bb.
+    expect(foldMaths(deep, deep.options[1])?.needed).toBeCloseTo(60.5 / 62, 3);
+  });
+
   it('says how often a bet would have worked when the hero checked', () => {
     expect(priceBar(canBet({ chosen: 0 }))).toMatchObject({ kind: 'bet', foldsNeeded: 0.5, folds: 0.5 });
   });

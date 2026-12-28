@@ -91,7 +91,8 @@ export interface FoldMaths {
  * worth far more or far less. There it is taken from the solver's result, which
  * is `folds * pot + (1 - folds) * called`. The same is done where raises move
  * the result away from the plain formula, so the bar always accounts for what
- * the verdict charges.
+ * the verdict charges. Nobody can raise an all-in: null where its result does
+ * not follow from the formula.
  */
 export function foldMaths(facts: DecisionFacts, bet: OptionFacts): FoldMaths | null {
   if (!bet.response) return null;
@@ -104,8 +105,9 @@ export function foldMaths(facts: DecisionFacts, bet: OptionFacts): FoldMaths | n
   const plainGain = folds * pot + (1 - folds) * shownDown - quiet;
   const agrees =
     (folds >= plain) === (gain >= 0) && Math.abs(plainGain - gain) <= Math.max(ROUGHLY_EQUAL * pot, Math.abs(gain) / 2);
-  const plainIsExact = facts.street === 3 || bet.allIn;
-  const called = folds >= 1 || (plainIsExact && agrees) ? shownDown : (bet.ev - folds * pot) / (1 - folds);
+  if (bet.allIn && !agrees) return null;
+  const isPlain = agrees && (facts.street === 3 || bet.allIn);
+  const called = folds >= 1 || isPlain ? shownDown : (bet.ev - folds * pot) / (1 - folds);
   return { needed: breakEvenFolds(pot, called, quiet), folds, equityWhenCalled, foldsHelp: quiet < NEARLY_ALL * pot };
 }
 
