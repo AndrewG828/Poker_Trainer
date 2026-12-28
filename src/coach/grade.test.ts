@@ -546,6 +546,20 @@ describe('what chance can explain', () => {
     expect(check('8c8s').loss).toBeLessThan(50);
   });
 
+  it('is most where a set just calls on the flop, and less where a flush draw could be there', () => {
+    const justCalls = (cards: string, on: string, gain: number): Verdict => {
+      const options = [option('fold'), option('call', { to: 180, ev: 1500 }), option('raise', { to: 730, ev: 1500 + gain, freq: 1 })];
+      return verdict(decision({ ...board(on), hole: hole(cards), options, chosen: 1, pot: 730, toCall: 180, equity: 0.9 }), 'standard');
+    };
+    expect(justCalls('4h4c', 'Qc8h4d', 160)).toMatchObject({ grade: 'good', loss: 0 });
+    expect(justCalls('4h4c', 'Qc8h4d', 210)).toMatchObject({ grade: 'inaccuracy', unsure: true });
+    expect(justCalls('4h4c', 'Qc8h4d', 210).loss).toBeLessThan(60);
+    expect(justCalls('4h4c', 'Qh8h4d', 160)).toMatchObject({ grade: 'inaccuracy', unsure: true });
+    expect(justCalls('4h4c', 'Qh8h4d', 300)).toMatchObject({ grade: 'blunder', loss: 300 });
+    expect(justCalls('Qd8d', 'Qc8h4d', 160)).toMatchObject({ grade: 'blunder', loss: 160 });
+    expect(justCalls('4h4c', 'Qc8h4dKs', 160)).toMatchObject({ grade: 'blunder', loss: 160 });
+  });
+
   it('is so much where one of several opponents has bet that a good play does not turn into a blunder', () => {
     const plays = (gap: number, extra: Partial<DecisionFacts> = {}): Verdict => {
       const options = [option('fold', { noise: 60 }), option('call', { to: 400, ev: 200, freq: 1, noise: 100 }), option('raise', { to: 1600, ev: 200 - gap, noise: 150 })];

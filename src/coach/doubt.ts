@@ -1,5 +1,5 @@
 import type { DecisionFacts, OptionFacts, VillainFacts } from '@/brain/types';
-import { CLASS_COUNT, COMBO_CLASS, COMBOS } from '@/poker/cards';
+import { CLASS_COUNT, COMBO_CLASS, COMBOS, suitOf } from '@/poker/cards';
 import { holding, score, type MadeHand } from '@/poker/evaluator';
 import { allHands } from '@/poker/ranges';
 import type { ActionKind } from '@/poker/types';
@@ -8,6 +8,7 @@ import { addedBy, optionClass } from './facts';
 const GAP_ERROR_BY_STREET = [0, 0.007, 0.011, 0.021] as const;
 const CALL_ERROR_BY_STREET = [0, 0.02, 0.025, 0.01] as const;
 const WAITING_ERROR = 0.02;
+const JUST_CALLING_A_SET = { threeSuits: 0.08, fewerSuits: 0.05 } as const;
 const SHOVE_OR_FOLD_ERROR = 0.007;
 const RARE_LINE = 1.5;
 const FEW_COMBOS = 2;
@@ -75,8 +76,13 @@ export function chanceSpan(facts: DecisionFacts): readonly [number, number] | nu
   return [Math.max(0, at(-SPAN_IN_ERRORS)), Math.min(1, at(SPAN_IN_ERRORS))];
 }
 
-function isAboutWaiting({ street, hole, board }: DecisionFacts, kinds: readonly string[]): boolean {
-  return street === 1 && kinds.includes('passive') && kinds.includes('aggressive') && STRONG.has(holding(hole, board).made);
+function waitingError({ street, toCall, hole, board }: DecisionFacts, kinds: readonly string[]): number {
+  if (street !== 1 || !kinds.includes('passive') || !kinds.includes('aggressive')) return 0;
+  const { made } = holding(hole, board);
+  if (made === 'set' && toCall > 0) {
+    return new Set(board.map(suitOf)).size === 3 ? JUST_CALLING_A_SET.threeSuits : JUST_CALLING_A_SET.fewerSuits;
+  }
+  return STRONG.has(made) ? WAITING_ERROR : 0;
 }
 
 const isShove = (option: OptionFacts): boolean => option.allIn && optionClass(option) === 'aggressive';
@@ -95,9 +101,8 @@ export function gapError(facts: DecisionFacts, a: OptionFacts, b: OptionFacts): 
   const potOnceCalled = pot + 2 * larger - toCall;
   if (isFoldOnTheRiver && [a, b].some(isShove)) return Math.hypot(noise, SHOVE_OR_FOLD_ERROR * potOnceCalled);
   const ofGap = isPriceAlone ? 0 : (isCrowd ? ofCrowd : GAP_ERROR_BY_STREET[street]) * rarity(facts);
-  const ofWaiting = isAboutWaiting(facts, kinds) ? WAITING_ERROR : 0;
   const ofCall = kinds.includes('fold') ? Math.hypot(CALL_ERROR_BY_STREET[street] * rarity(facts), chanceError(facts)) : 0;
-  return Math.hypot(noise, Math.hypot(ofGap, ofWaiting) * potOnceCalled, ofCall * (pot + toCall));
+  return Math.hypot(noise, Math.hypot(ofGap, waitingError(facts, kinds)) * potOnceCalled, ofCall * (pot + toCall));
 }
 
 export interface ChartSpot {
