@@ -154,7 +154,6 @@ describe('bets', () => {
     const [short, deep] = [allIn(20, 0, 0.961, 0.121), allIn(100, -0.4, 0.97, 0.197)];
     expect(foldMaths(short, short.options[1])).toBeNull();
     expect(priceBar(short)).toBeNull();
-    // Called: 19.7% of 200.5 bb minus the 100 bb put in = -60.5 bb.
     expect(foldMaths(deep, deep.options[1])?.needed).toBeCloseTo(60.5 / 62, 3);
   });
 

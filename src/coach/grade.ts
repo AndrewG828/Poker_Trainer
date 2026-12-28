@@ -63,7 +63,6 @@ function mayBeEqual(facts: DecisionFacts, o: OptionFacts, best: OptionFacts): bo
   return Math.abs(gap) <= balancedTolerance(facts, o, best) && (o.freq >= IN_MIX || gap <= CLOSE_BB);
 }
 
-/** Nobody can tell the option from the best one, and no option that shows the same average or a better one is surely worse. */
 export function isAsGood(facts: DecisionFacts, o: OptionFacts, best: OptionFacts): boolean {
   const shown = ({ ev }: OptionFacts): number => toTenths(ev, facts.bb);
   const isSurelyWorse = (other: OptionFacts): boolean => other.ev < best.ev && !mayBeEqual(facts, other, best);

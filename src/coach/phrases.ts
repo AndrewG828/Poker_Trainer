@@ -179,7 +179,6 @@ export function sizeOf(s: Spot, o: OptionFacts): string {
 
 export const chance = (s: Spot): string => chanceText(s.facts);
 
-/** How often balanced play takes one of these options, out of the same percents that the bars and the tables of the review show. */
 export function often({ facts: { options } }: Spot, some: readonly OptionFacts[], share = (o: OptionFacts): number => o.freq): string {
   const all = [...options].sort(byAggression);
   const percents = mixPercents(all.map(share));
@@ -187,7 +186,6 @@ export function often({ facts: { options } }: Spot, some: readonly OptionFacts[]
   return percentAs(total((_, i) => percents[i]), total(share));
 }
 
-/** The same with all hands of the range. */
 export const oftenInRange = (s: Spot, kind: ActionClass): string => often(s, ofClass(s.facts.options, kind), (o) => o.rangeFreq);
 
 export const cost = (s: Spot): string => givenUp(s.verdict, s.facts.bb, s.units);
@@ -195,7 +193,6 @@ export const cost = (s: Spot): string => givenUp(s.verdict, s.facts.bb, s.units)
 export const winsWhenCalled = (s: Spot): string => percent(s.folds?.equityWhenCalled ?? 0);
 export const foldsGot = (s: Spot): string => percent(s.folds?.folds ?? 0);
 export const foldsNeeded = (s: Spot): string => percent(s.folds?.needed ?? 0);
-/** For the folds that a raise needs, where they have to make it better than a call and not only better than giving up. */
 export const toBeatCalling = (s: Spot, facts = s.facts): string => (s.facing && isVisible(s, quietEv(facts)) ? ' to beat calling' : '');
 export const staysInShare = (s: Spot): string => percent(1 - (s.folds?.folds ?? 0));
 

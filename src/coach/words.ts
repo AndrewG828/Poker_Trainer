@@ -61,7 +61,6 @@ export const givenUp = ({ loss, unsure }: Pick<Verdict, 'loss' | 'unsure'>, bb: 
 /** Whole percents. What is not certain never reads as 0% or 100%. */
 export const percent = (share: number): string => percentAs(Math.round(share * 100), share);
 
-/** The same for a share that was rounded together with others. */
 export function percentAs(rounded: number, share: number): string {
   if (rounded === 0 && share > 1e-6) return 'under 1%';
   if (rounded === 100 && share < 1 - 1e-6) return 'over 99%';

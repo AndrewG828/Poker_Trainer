@@ -49,7 +49,6 @@ function name(s: Spot, usual: OptionFacts): string {
   return `${betWord(s)} ${action.to > usual.action.to ? 'bigger' : 'smaller'}`;
 }
 
-/** What the hero did next to what balanced play mostly does. */
 export const comparedWithUsual = (s: Spot): Comparison => ({
   s,
   real: asTheyPlay(s.facts) ?? s.facts,
@@ -58,7 +57,6 @@ export const comparedWithUsual = (s: Spot): Comparison => ({
   other: usualPlay(s),
 });
 
-/** Against these players the hero's play is worth more than the other one, by an amount that can be seen. */
 export const earnsMore = (c: Comparison): boolean => isVisible(c.s, realGain(c));
 
 /** The play as the coach sees it: right here, for this reason, and what balanced play does instead. */

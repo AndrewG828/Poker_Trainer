@@ -42,7 +42,6 @@ interface Question {
   readonly hand: PublicHand;
   readonly hole: Hole;
   readonly asked: number;
-  /** When the bot had caught up with the hand and could begin to think. */
   began: number | null;
   readonly resolve: (decision: BotDecision) => void;
   readonly reject: (error: unknown) => void;

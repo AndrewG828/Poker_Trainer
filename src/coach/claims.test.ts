@@ -111,7 +111,6 @@ describe('folds', () => {
     const raise = (likes: number, called = 0.56): DecisionFacts =>
       facing({ street: 0, spot: 'vs-open', position: 'BB', hole: hole('TsTd'), pot: 400, toCall: 150, front: 100, had: 0.55, likes, did: 'quiet', inPosition: false, bet: { to: 1100, fold: 0.6, called, ev: 171 } });
     const foldPoint = (facts: DecisionFacts) => firstPoints(readSpot(facts, verdict(facts, 'standard'), 'standard'), ['price', 'makeup', 'position']).join(' ');
-    // The raise loses 1.7 bb when somebody stays in. A call is worth 1.25 bb.
     expect(foldPoint(raise(0.5))).toMatch(/A raise to 11\u00a0bb needs 52% folds to beat calling and gets 60%; this hand wins 56% when called\./);
     expect(foldPoint(raise(0.27))).toMatch(/A raise to 11\u00a0bb needs 30% folds and gets 60%;/);
     for (const body of bodies(raise(0.5, 0.4))) expect(body).toMatch(/52% (?:is enough|of the time) to beat calling/);

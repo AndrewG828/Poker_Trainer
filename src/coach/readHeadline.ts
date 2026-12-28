@@ -43,7 +43,6 @@ export function headlineOf({ s, real, players, play, other }: Comparison, why: D
   }
 }
 
-/** "About as good as folding": right against these players, but not better than the other play. */
 export const evenHeadline = ({ s, real, play, other }: Comparison): string => {
   const [mine, than] = [real.options[play], real.options[other]].map(optionClass);
   return mine === than ? 'This size works here too' : `About as good as ${playing(s, than)}`;

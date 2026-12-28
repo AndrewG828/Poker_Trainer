@@ -27,7 +27,6 @@ export const optionClass = (o: OptionFacts): ActionClass => classOfAction(o.acti
 
 const CHART_ORDER = { aggressive: 0, passive: 1, fold: 2 } as const;
 
-/** The order in which every chart draws actions from left to right: the largest bet first, the fold last. */
 export const byAggression = (a: OptionFacts, b: OptionFacts): number =>
   CHART_ORDER[optionClass(a)] - CHART_ORDER[optionClass(b)] || b.action.to - a.action.to;
 

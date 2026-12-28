@@ -38,7 +38,6 @@ const EMPTY: readonly RangeClass[] = ['ace-high', 'nothing'];
 const sum = (values: readonly number[]): number => values.reduce((total, x) => total + x, 0);
 const inScale = (x: number): number => Math.min(1, Math.max(0, x));
 
-/** Every share of a mix and of each kind of play in it, in the whole percents of the bar. */
 function shownShares(kinds: readonly (readonly OptionFacts[])[], shareOf: (o: OptionFacts) => number): readonly number[] {
   const mix = [...kinds].reverse().flatMap((group) => [...group].sort((a, b) => b.action.to - a.action.to));
   const percents = mixPercents(mix.map(shareOf));

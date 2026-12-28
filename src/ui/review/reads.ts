@@ -36,10 +36,8 @@ export function compareReal(plays: readonly RealPlay[]): readonly Side[] {
 
 type Judged = Pick<ReviewedDecision, 'facts' | 'verdict'>;
 
-/** Next to the usual play, the one the words compare it with. */
 const compared = ({ facts, verdict }: Judged): Comparison => comparedWithUsual(readSpot(facts, verdict, 'standard'));
 
-/** What balanced play calls an error, and what earns more against these players. */
 export const isGoodRead = (decision: Judged): boolean => decision.verdict.read === true && earnsMore(compared(decision));
 
 /** What a good read has earned more than the usual play. 0 where it is only just as good. */
