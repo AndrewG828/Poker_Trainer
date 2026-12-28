@@ -215,6 +215,7 @@ function balancedVerdict(raw: DecisionFacts, level: Level): Verdict {
 
   // Each step has its own tolerance: the noise of a check says nothing about two bet sizes.
   const bestOf = (rivals: readonly OptionFacts[]): OptionFacts => highestEv(rivals.filter((o) => o !== me)) ?? me;
+  const strongest = bestOf(played(options));
   const rival = surelyAhead(facts, played(options), me);
   const sizeRival = classShare >= LIVE ? bestOf(played(peers)) : rival;
   const tol = balancedTolerance(facts, rival, me);
@@ -231,7 +232,8 @@ function balancedVerdict(raw: DecisionFacts, level: Level): Verdict {
     isKnownMix || gap <= 3 * Math.max(...others.map(noiseOf));
   // What balanced play does often has more to say for it than a play it never makes.
   const mixIsFree = (gap: number, other: OptionFacts): boolean => gap <= mostNoise(potBb, 1) && mixExcuses(gap, other);
-  const classFine = rivalGap <= tol || (classShare >= IN_MIX && mixIsFree(classGap, rival));
+  const mayBeTheBest = classGap <= balancedTolerance(facts, strongest, me);
+  const classFine = rivalGap <= tol || (classShare >= IN_MIX && (mayBeTheBest || mixIsFree(classGap, rival)));
   const sizeFine = sizeGap <= sizeTol || (me.freq >= LIVE && sizeShare >= IN_MIX && mixIsFree(sizeGap, sizeRival));
 
   const [classLoss, sizeLoss] = [classFine ? 0 : classGap, sizeFine ? 0 : sizeGap];

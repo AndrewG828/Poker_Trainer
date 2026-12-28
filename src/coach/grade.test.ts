@@ -578,6 +578,19 @@ describe('what chance can explain', () => {
     expect(justCalls('4h4c', 'Qc8h4dKs', 160)).toMatchObject({ grade: 'blunder', loss: 160 });
   });
 
+  it('excuses a regular part of the mix that may be as good as the best, even in a hand that balanced play never brings here', () => {
+    const check = (freq: number): Verdict => {
+      const options = [
+        option('check', { ev: 1000, freq }),
+        option('bet', { to: 700, ev: 1120, freq: 0.5 - freq / 2 }),
+        option('bet', { to: 2000, ev: 1140, freq: 0.5 - freq / 2, noise: 100 }),
+      ];
+      return verdict(decision({ street: 0, pot: 2000, options, chosen: 0, rangeGrid: range() }), 'standard');
+    };
+    expect(check(0.4).free).toBe(true);
+    expect(check(0).free).toBe(false);
+  });
+
   it('covers a set that just calls, but not one that raises where a call is worth more', () => {
     const raises = (cards: string, extra: Partial<DecisionFacts> = {}): Verdict => {
       const options = [option('fold'), option('call', { to: 800, ev: 6000, freq: 1 }), option('raise', { to: 3140, ev: 5600 })];
