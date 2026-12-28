@@ -6,11 +6,11 @@ import { summarize } from '@/coach/summary';
 import { scriptOf } from '@/poker/script';
 import { playHand } from '@/poker/testing';
 import type { HandState } from '@/poker/types';
-import { deleteAll, getHand, saveHand } from '@/store/history';
+import { deleteAll, getHand, saveHand, summaries, updateReview } from '@/store/history';
 import { changeSettings, settings } from '@/store/settings';
 import { sampleBot } from '@/store/testing';
 import type { HandRecord } from '@/store/types';
-import { analyse } from './analysis';
+import { analyse, broughtUpToDate } from './analysis';
 
 vi.mock('@/game/app', () => ({ brain: createMockBrain() }));
 
@@ -108,5 +108,35 @@ describe('the analysis of a stored hand', () => {
     expect(await textsIn('bb')).toMatch(/\d\u00a0bb/);
     expect(await textsIn('money')).toMatch(/\$\d/);
     expect(await textsIn('money')).not.toMatch(/\d\u00a0bb/);
+  });
+});
+
+describe('a hand that an older version has judged', () => {
+  beforeEach(async () => {
+    await deleteAll();
+    changeSettings({ level: 'standard', units: 'bb' });
+  });
+
+  it('says the same in the list as in its review once it has been opened', async () => {
+    await analyse(await store(ORIGINAL, 'test', 1000, false));
+    const today = (await getHand('test'))!;
+    const decisions = today.review!.decisions.map((decision) => ({ ...decision, verdict: { ...decision.verdict, grade: 'blunder' as const, loss: 1322, lossBb: 6.61, free: false } }));
+    const costs = { lossBb: 26.44, decisions: today.summary.decisions.map((decision) => ({ ...decision, grade: 'blunder' as const, lossBb: 6.61 })) };
+    await updateReview('test', { ...today.review!, decisions, lossBb: 26.44 }, { ...today.summary, ...costs });
+    expect((await summaries())[0].lossBb).toBe(26.44);
+
+    const opened = await broughtUpToDate((await getHand('test'))!);
+    expect(await summaries()).toEqual([opened.summary]);
+    expect(opened.summary).toEqual(today.summary);
+    const grades = opened.summary.decisions.map(({ grade }) => grade);
+    for (const review of [opened.review!, (await getHand('test'))!.review!]) expect(review.decisions.map(({ verdict }) => verdict.grade)).toEqual(grades);
+    expect(grades).not.toEqual(decisions.map(({ verdict }) => verdict.grade));
+  });
+
+  it('is left alone when the coach of today would say the same', async () => {
+    await analyse(await store(ORIGINAL, 'test', 1000, false));
+    changeSettings({ level: 'expert' });
+    const record = (await getHand('test'))!;
+    expect(await broughtUpToDate(record)).toBe(record);
   });
 });

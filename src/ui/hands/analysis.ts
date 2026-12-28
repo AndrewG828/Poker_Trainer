@@ -11,6 +11,7 @@ import type { Readable } from '@/store/createStore';
 import { getHand, summaries, updateReview } from '@/store/history';
 import { settings } from '@/store/settings';
 import type { HandRecord, HandScript } from '@/store/types';
+import { isJudgedAsToday, rejudged } from './rewording';
 
 export type Analysis =
   /** The solver is being fetched and started. `progress` 0..1. */
@@ -78,4 +79,16 @@ export async function analyse(record: HandRecord): Promise<void> {
   } catch {
     put(id, { step: 'failed' });
   }
+}
+
+/** Stores what the coach of today says about a hand that an older version has judged, so that the lists say the same as the review. */
+export async function broughtUpToDate(record: HandRecord): Promise<HandRecord> {
+  const { summary: { id, time, practice }, script, review: stored } = record;
+  if (!stored || isJudgedAsToday(stored)) return record;
+  const { level, units } = settings.get();
+  const hand = replay(script);
+  const review = rejudged(hand, stored, level, units);
+  const summary = { ...summarize(hand, review, { time, practice }), id };
+  await updateReview(id, review, summary);
+  return { ...record, review, summary };
 }

@@ -9,6 +9,7 @@ import { useStore } from '@/store/createStore';
 import { getHand, handHistory, hasRecord } from '@/store/history';
 import type { HandRecord } from '@/store/types';
 import { BackIcon, Button, CopyIcon, EmptyState, goBack, IconButton, QuestionIcon, routeHref, Screen, toast, useMediaQuery, useRoute, WarningIcon } from '@/ui/kit';
+import { broughtUpToDate } from './analysis';
 import { handText } from './handText';
 import { NeighbourButtons } from './NeighbourButtons';
 import { Remembered } from './Remembered';
@@ -102,7 +103,9 @@ function useRecord(id: string, summary: object | null): HandRecord | null | unde
   useEffect(() => {
     if (!summary) return;
     let isCurrent = true;
-    void getHand(id).then((found) => isCurrent && setRecord(found));
+    void getHand(id)
+      .then((found) => found && broughtUpToDate(found))
+      .then((found) => isCurrent && setRecord(found));
     return () => {
       isCurrent = false;
     };
