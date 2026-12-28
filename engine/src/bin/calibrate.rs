@@ -7,10 +7,11 @@
 //!
 //! usage: calibrate PLAYERS(2|6) DEPTH_BB PREFLOP_ITERS FLOPS FLOP_ITERS SEED [mix]
 //! `mix` is how much of the new measurement to blend in (default 1).
-//! env REAL=file to update, env ONLY=text: just the scenarios containing it and
-//! no file written, env THREADS=n, env SIZES="limp=0 open=2.5" for other preflop
-//! sizes (see `PreflopSizes::with`), env RICH=n flops per pot for step 5, env
-//! EXTRA=file: where step 5 puts its result, or gets it from if RICH is not set.
+//! env REAL=file to update, env ONLY=text: just the scenarios containing it (with
+//! LIST=1 every class is printed and no file written), env THREADS=n, env
+//! SIZES="limp=0 open=2.5" for other preflop sizes (see `PreflopSizes::with`),
+//! env RICH=n flops per pot for step 5, env EXTRA=file: where step 5 puts its
+//! result, or gets it from if RICH is not set.
 //!
 //! What limits the accuracy is which flops are drawn, not how finely each is
 //! solved: with 24 flops a class is off by 0.06 of the pot. Similar hands are
@@ -22,7 +23,7 @@
 //! together, and added. (With many sizes but few rounds the difference looks four
 //! times as large and hurts the big blind: weak hands lose most while a strategy
 //! is unfinished. See `examples/menu_classes.rs`.)
-use poker_engine::boards::canonical_boards;
+use poker_engine::boards::representative_flops;
 use poker_engine::cards::*;
 use poker_engine::charts::{chart_sizes, chart_spot};
 use poker_engine::equity169::N;
@@ -39,6 +40,8 @@ use Kind::*;
 const SHALLOW: f32 = 2.5;
 const DEEP: f32 = 8.0;
 const RICH_ITERS: u32 = 1600;
+const POT_BB_PER_SAMPLE: f32 = 3.75;
+const MOST_FLOPS: usize = 6;
 
 struct Scenario {
     name: &'static str,
@@ -92,6 +95,7 @@ fn main() {
     let (pre_iters, flops, flop_iters, seed) = (arg(3, 100.0) as u32, arg(4, 32.0) as usize, arg(5, 400.0) as u32, arg(6, 1.0) as u64);
     let mix = arg(7, 1.0) as f32;
     let only = std::env::var("ONLY").ok();
+    let lists = std::env::var("LIST").is_ok();
     let threads: usize = std::env::var("THREADS").ok().and_then(|x| x.parse().ok()).unwrap_or(3);
     let spot = chart_spot(players, depth);
     let bb = spot.betting.big_blind;
@@ -102,7 +106,7 @@ fn main() {
     let mut pre = PreflopSolver::new(&spot, &sizes, &old_all, &[], usize::MAX);
     pre.run(pre_iters);
     println!("preflop: {} iterations, {:?}, gap {:.3} bb", pre_iters, t.elapsed(), pre.nash_gap());
-    let picks = representative_flops(flops, seed);
+    let samples: Vec<Vec<Vec<Card>>> = (1..=MOST_FLOPS).map(|k| representative_flops(k * flops, seed)).collect();
 
     let mut sum = vec![[0f64; N]; 2 * POTS];
     let mut wt = vec![0f64; 2 * POTS];
@@ -165,11 +169,12 @@ fn main() {
             bet_streets: 3,
         });
         let compare = if spr >= SHALLOW { rich_flops } else { 0 };
+        let picks = &samples[((root.pot() as f32 / bb as f32 / POT_BB_PER_SAMPLE) as usize).clamp(1, MOST_FLOPS) - 1];
         type Part = ([[f64; N]; 2], [[f64; N]; 2], [f64; 2], [[[f64; 2]; N]; 2]);
         let parts: Vec<Part> = std::thread::scope(|scope| {
             let hs: Vec<_> = (0..threads)
                 .map(|_| {
-                    let (picks, next, root, cfg, many, reach) = (&picks, &next, &root, &cfg, &many, &reach);
+                    let (next, root, cfg, many, reach) = (&next, &root, &cfg, &many, &reach);
                     scope.spawn(move || {
                         let mut diff = [[[0f64; 2]; N]; 2];
                         let mut num = [[0f64; N]; 2];
@@ -250,7 +255,7 @@ fn main() {
             "{:32} pot {:5.1} SPR {:5.2}  ranges {:4.1}% / {:4.1}%   average edge OOP {:+.3} IP {:+.3}   ({:.1?})",
             s.name, root.pot() as f32 / bb as f32, spr, pct(&reach[oop]), pct(&reach[ip]), mean[0], mean[1], t.elapsed()
         );
-        if only.is_some() {
+        if lists {
             // For comparing two ways of measuring: every class, one per line.
             for h in 0..N {
                 println!("{} {} {:.4} {:.4}", h, class_name(h), delta[0][h], delta[1][h]);
@@ -306,15 +311,17 @@ fn main() {
             std::fs::write(f, bytes).unwrap();
         }
     }
-    if only.is_some() {
+    if lists {
         return;
     }
     let old = old_all.sets.iter().find(|s| s.heads_up == (players == 2) && (s.depth_bb - depth).abs() < 0.5).cloned();
     let mix = if old.is_some() { mix } else { 1.0 };
     let old = old.unwrap_or(RealSet::zero(depth, players == 2));
-    let mut out = RealSet::zero(depth, players == 2);
+    let mut out = old.clone();
     for k in 0..POTS {
-        out.spr[k] = if sprs[k].1 > 0.0 { sprs[k].0 / sprs[k].1 } else { 0.0 };
+        if sprs[k].1 > 0.0 {
+            out.spr[k] = sprs[k].0 / sprs[k].1;
+        }
         for t in [2 * k, 2 * k + 1] {
             if wt[t] == 0.0 {
                 continue;
@@ -341,54 +348,7 @@ fn main() {
     println!("wrote {file}: {:?}", all.sets.iter().map(|s| (if s.heads_up { 2 } else { 6 }, s.depth_bb)).collect::<Vec<_>>());
 }
 
-/// A small set of flops that together look like all flops: many random sets
-/// are drawn and the one whose ranks, suits, pairs and connectedness are closest
-/// to the true frequencies is kept.
-fn representative_flops(k: usize, seed: u64) -> Vec<Vec<Card>> {
-    let all = canonical_boards(3);
-    let w: Vec<f32> = all.iter().map(|x| x.1 as f32).collect();
-    let total: f32 = w.iter().sum();
-    let features = |b: &[Card]| -> Vec<f32> {
-        let mut r: Vec<usize> = b.iter().map(|c| (c >> 2) as usize).collect();
-        r.sort_unstable_by(|a, b| b.cmp(a));
-        let mut f = vec![0f32; 13 * 3 + 6];
-        for (i, &x) in r.iter().enumerate() {
-            f[i * 13 + x] = 1.0;
-        }
-        let mut suits = [0; 4];
-        b.iter().for_each(|c| suits[(c & 3) as usize] += 1);
-        f[39 + *suits.iter().max().unwrap() as usize - 1] = 1.0;
-        f[42] = (r[0] == r[1] || r[1] == r[2]) as u8 as f32;
-        let span = r[0] - r[2];
-        f[43] = (r[0] != r[1] && r[1] != r[2] && span <= 4) as u8 as f32;
-        f[44] = (r[0] - r[1] == 1) as u8 as f32;
-        f
-    };
-    let fs: Vec<Vec<f32>> = all.iter().map(|x| features(&x.0)).collect();
-    let d = fs[0].len();
-    let mut mean = vec![0f32; d];
-    for (f, &w) in fs.iter().zip(&w) {
-        for j in 0..d {
-            mean[j] += f[j] * w / total;
-        }
-    }
-    let mut rng = Rng::new(seed);
-    let mut best = (f32::INFINITY, vec![]);
-    for _ in 0..4000 {
-        let pick: Vec<usize> = (0..k).map(|_| rng.weighted(&w)).collect();
-        let score: f32 = (0..d)
-            .map(|j| {
-                let m = pick.iter().map(|&i| fs[i][j]).sum::<f32>() / k as f32;
-                let weight = if j >= 39 { 3.0 } else { 1.0 };
-                weight * (m - mean[j]).powi(2) / (mean[j] * (1.0 - mean[j]) + 1e-3)
-            })
-            .sum();
-        if score < best.0 {
-            best = (score, pick);
-        }
-    }
-    best.1.iter().map(|&i| all[i].0.clone()).collect()
-}
+const ABOVE_THE_CURVE: [&str; 2] = ["AA", "KK"];
 
 /// Replaces noisy measurements by a smooth function of the cards plus the part
 /// of each hand's own deviation that can be trusted after this many flops.
@@ -432,11 +392,11 @@ fn describe(raw: &[f64; N], reach: &[f32; N], flops: usize) -> [f64; N] {
         }
     }
     solve_linear(&mut m);
-    let trust = flops as f64 / (flops as f64 + 136.0);
+    let trust = |h: usize| if ABOVE_THE_CURVE.contains(&class_name(h).as_str()) { 1.0 } else { flops as f64 / (flops as f64 + 136.0) };
     let mut out = [0f64; N];
     for h in 0..N {
         let model: f64 = features(h).iter().enumerate().map(|(k, x)| x * m[k][F] / m[k][k]).sum();
-        out[h] = model + trust * (raw[h] - model);
+        out[h] = model + trust(h) * (raw[h] - model);
     }
     out
 }

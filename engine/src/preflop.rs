@@ -183,6 +183,58 @@ pub fn least_share(equity: f32, in_position: bool, ratio: f32) -> f32 {
     (part * equity).max(equity - (1.0 - equity) * ratio)
 }
 
+struct CrowdTerms {
+    kept: f32,
+    low_pair_bonus: f32,
+}
+
+const THREE_PLAYERS: CrowdTerms = CrowdTerms { kept: 0.7, low_pair_bonus: 0.03 };
+const FOUR_OR_MORE: CrowdTerms = CrowdTerms { kept: 0.45, low_pair_bonus: 0.08 };
+
+pub fn term_in_crowd(alone: f32, class: usize, players: usize, ratio: f32) -> f32 {
+    if players < 3 {
+        return alone;
+    }
+    let terms = if players == 3 { THREE_PLAYERS } else { FOUR_OR_MORE };
+    let (rank, other) = (class / 13, class % 13);
+    let lowness = if rank == other { (rank as f32 / 4.0 - 0.75).clamp(0.0, 1.0) } else { 0.0 };
+    let depth = (ratio / 8.0).min(1.0);
+    terms.kept * alone + terms.low_pair_bonus * lowness * depth
+}
+
+const fn burden_in_crowd() -> [f32; N] {
+    let mut out = [0.3; N];
+    let mut h = 0;
+    while h < N {
+        let (a, b) = (h / 13, h % 13);
+        let is_middle_pair = a == b && a > 2 && a < 6;
+        let is_broadway_without_ace = a != b && a > 0 && b > 0 && a < 5 && b < 5;
+        if is_middle_pair || is_broadway_without_ace {
+            out[h] = 1.0;
+        }
+        h += 1;
+    }
+    out
+}
+
+static BURDEN_IN_CROWD: [f32; N] = burden_in_crowd();
+const EVERYBODY_PAYS: f32 = 0.05;
+
+/// The part a hand has in a correction of all shares by `shift`. It has to come
+/// from the hands whose terms promise too much. Taken from all alike, the bonus
+/// of a range of aces makes every other hand too expensive to raise with, which
+/// leaves only aces in the range.
+pub fn burden(term: f32, class: usize, players: usize, shift: f32) -> f32 {
+    let promised = if shift < 0.0 { term } else { -term };
+    (promised.max(0.0) + EVERYBODY_PAYS) * if players > 2 { BURDEN_IN_CROWD[class] } else { 1.0 }
+}
+
+struct Shares {
+    share: V,
+    term: V,
+    least: V,
+}
+
 /// Which kind of pot two players are in: who sits where, who raised last and how
 /// often. `by_ip`: the last raise came from the player in position.
 pub fn pot_kind(line: &Line, oop: Place, ip: Place, by_ip: bool) -> usize {
@@ -288,7 +340,7 @@ impl Realization {
 
     /// Which tables to use for a kind of pot with this much money behind: two
     /// sets and the weight of each.
-    fn blend(&self, heads_up: bool, kind: usize, spr: f32) -> [(u8, f32); 2] {
+    pub fn blend(&self, heads_up: bool, kind: usize, spr: f32) -> [(u8, f32); 2] {
         // At shallow depths some pots are always all-in before the flop. Those
         // sets have nothing to say about them (ratio 0) and are left out.
         let of = |hu: bool| -> Vec<(u8, f32)> {
@@ -920,7 +972,7 @@ impl PreflopSolver {
 
     /// What a pot between some players at a leaf holds for `me`: the share that
     /// equity and realisation terms come to, and the least it can be.
-    fn share_of(&self, l: &Leaf, eligible: u8, me: usize, reach: &[V; MAX_PLAYERS], tot: &[V; MAX_PLAYERS]) -> (V, V) {
+    fn share_of(&self, l: &Leaf, eligible: u8, me: usize, reach: &[V; MAX_PLAYERS], tot: &[V; MAX_PLAYERS]) -> Shares {
         let mut share = [0f32; N];
         let opp: Vec<usize> = (0..self.n).filter(|&j| j != me && eligible & (1 << j) != 0).collect();
         match opp.len() {
@@ -940,19 +992,28 @@ impl PreflopSolver {
         if self.floors && l.playing & (1 << me) != 0 {
             least = share.map(|e| least_share(e, l.row[me] & 1 == 1, l.ratio));
         }
+        let players = l.playing.count_ones() as usize;
+        let mut term = [0f32; N];
         for &(k, w) in l.blend[me].iter().filter(|x| x.1 > 0.0) {
             let d = &self.real.sets[k as usize].delta[l.row[me] as usize];
             for h in 0..N {
-                share[h] += w * d[h];
+                term[h] += w * term_in_crowd(d[h], h, players, l.ratio);
             }
         }
-        (share, least)
+        for h in 0..N {
+            share[h] += term[h];
+        }
+        Shares { share, term, least }
     }
 
-    /// Correction to the share of `me` if everybody's shares are off by `shift`.
-    /// Whoever is all-in while others play on gets what the equity says.
-    fn shift_for(&self, l: &Leaf, me: usize, shift: f32) -> f32 {
-        if self.floors && l.playing != 0 && l.playing & (1 << me) == 0 { 0.0 } else { shift }
+    /// How much of the common correction each hand of `me` bears. Whoever is
+    /// all-in while others play on gets what the equity says.
+    fn burden(&self, l: &Leaf, me: usize, term: &V, shift: f32) -> V {
+        let players = l.playing.count_ones() as usize;
+        if self.floors && players > 0 && l.playing & (1 << me) == 0 {
+            return [0.0; N];
+        }
+        std::array::from_fn(|h| burden(term[h], h, players, shift))
     }
 
     fn leaf_value(&mut self, li: usize, me: usize, reach: &[V; MAX_PLAYERS], tot: &[V; MAX_PLAYERS]) -> V {
@@ -976,16 +1037,17 @@ impl PreflopSolver {
             self.norm_at[li] = self.iterations;
         }
         let l = &self.leaves[li];
-        let shift = self.shift_for(l, me, if self.norm[li].is_nan() { 0.0 } else { self.norm[li] });
+        let shift = if self.norm[li].is_nan() { 0.0 } else { self.norm[li] };
         let mut won = [0f32; N];
         for layer in &l.layers {
             if layer.eligible & (1 << me) == 0 {
                 continue;
             }
-            let (s, least) = self.share_of(l, layer.eligible, me, reach, tot);
-            let sh = if layer.eligible.count_ones() > 1 { shift } else { 0.0 };
+            let Shares { share, term, least } = self.share_of(l, layer.eligible, me, reach, tot);
+            let shift = if layer.eligible.count_ones() > 1 { shift } else { 0.0 };
+            let burden = self.burden(l, me, &term, shift);
             for h in 0..N {
-                won[h] += layer.amount * (s[h] + sh).max(least[h]);
+                won[h] += layer.amount * (share[h] + shift * burden[h]).max(least[h]);
             }
             if let Some(edge) = l.edge.get(me).filter(|_| layer.eligible.count_ones() > 1) {
                 won.iter_mut().zip(edge).for_each(|(x, e)| *x += layer.amount * e);
@@ -1021,8 +1083,7 @@ impl PreflopSolver {
 
     /// Corrects the shares at a leaf for these ranges, for good. Somebody who
     /// answers habits changes what they raise with. What a hand wins must not
-    /// depend on that: with aces alone in the range, whose share is far above
-    /// their equity, the correction would take it from every other hand.
+    /// depend on that.
     ///
     /// `edge` says what a player wins on top from another one after the flop, in
     /// pots, by the chance to win that a hand has against them and by what is
@@ -1070,10 +1131,9 @@ impl PreflopSolver {
         mat_vec(&tables().deal_cols, &reach[me], &mut tot[me]);
         let c = &tables().combos;
         let players = l.live.count_ones() as f32;
-        let parts: Vec<(usize, V, V, V)> = (0..self.n)
+        let parts: Vec<(usize, Shares, V)> = (0..self.n)
             .filter(|&p| l.live & (1 << p) != 0)
             .map(|p| {
-                let (s, least) = self.share_of(l, l.live, p, reach, &tot);
                 let mut w = [0f32; N];
                 for h in 0..N {
                     w[h] = reach[p][h] * c[h];
@@ -1081,29 +1141,35 @@ impl PreflopSolver {
                         w[h] *= tot[j][h];
                     }
                 }
-                (p, s, least, w)
+                (p, self.share_of(l, l.live, p, reach, &tot), w)
             })
             .collect();
+        let missing = |shift: f32, burdens: &[V]| {
+            let (mut missing, mut follow) = (1f32, 0f32);
+            for ((_, Shares { share, least, .. }, w), burden) in parts.iter().zip(burdens) {
+                let (mut num, mut den, mut free) = (0f32, 0f32, 0f32);
+                for h in 0..N {
+                    let share = share[h] + shift * burden[h];
+                    let is_least = self.floors && share < least[h];
+                    num += w[h] * if is_least { least[h] } else { share };
+                    den += w[h];
+                    free += if is_least { 0.0 } else { w[h] * burden[h] };
+                }
+                missing -= if den > 1e-15 { num / den } else { 1.0 / players };
+                follow += if den > 1e-15 { free / den } else { 0.0 };
+            }
+            (missing, follow)
+        };
+        let side = missing(0.0, &vec![[0.0; N]; parts.len()]).0;
+        let burdens: Vec<V> = parts.iter().map(|(p, s, _)| self.burden(l, *p, &s.term, side)).collect();
         let mut shift = 0f32;
         // One step is exact unless some hands get their least share.
         for _ in 0..if self.floors { 6 } else { 1 } {
-            let (mut sum, mut follow) = (0f32, 0f32);
-            for (p, s, least, w) in &parts {
-                let sh = self.shift_for(l, *p, shift);
-                let (mut num, mut den, mut free) = (0f32, 0f32, 0f32);
-                for h in 0..N {
-                    let is_least = self.floors && s[h] + sh < least[h];
-                    num += w[h] * if is_least { least[h] } else { s[h] + sh };
-                    den += w[h];
-                    free += if is_least { 0.0 } else { w[h] };
-                }
-                sum += if den > 1e-15 { num / den } else { 1.0 / players };
-                follow += if den > 1e-15 { free / den } else { 1.0 };
-            }
-            if follow < 0.05 {
+            let (missing, follow) = missing(shift, &burdens);
+            if follow < 0.05 * EVERYBODY_PAYS {
                 break;
             }
-            shift += (1.0 - sum) / follow;
+            shift += missing / follow;
         }
         shift
     }

@@ -34,6 +34,7 @@ export interface Verdict {
    * there (see `ReadNote`), so it costs nothing. Missing in reviews of older versions.
    */
   readonly read?: boolean;
+  readonly unsure?: boolean;
 }
 
 export type TermKey =
@@ -88,6 +89,7 @@ export type PriceBar =
       readonly needed: number;
       /** Raw equity against the range that bets here. */
       readonly had: number;
+      readonly span?: readonly [number, number];
       /** What the hand is really worth once later streets are played, as a share of the pot. Null where that says nothing. */
       readonly playsLike: number | null;
     }

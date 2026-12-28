@@ -14,7 +14,7 @@ use poker_engine::tree::*;
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     let (hands, seed): (usize, u64) = (a[1].parse().unwrap(), a[2].parse().unwrap());
-    let mut brain = Brain::new(Limits { post: [0.0, 6e4, 4e4, 4e4], pre: 60, enough: [6, 6, 8, 8], crowd: (150_000, 1e7), rough: true });
+    let mut brain = Brain::new(Limits { post: [0.0, 6e4, 4e4, 4e4], raised_flop: 0.0, pre: 60, enough: [6, 6, 8, 8], crowd: (150_000, 1e7), rough: true });
     if let Some(d) = a.get(3) {
         for f in std::fs::read_dir(d).unwrap() {
             brain.lib.add(Chart::from_bytes(&std::fs::read(f.unwrap().path()).unwrap()).unwrap());
@@ -23,7 +23,7 @@ fn main() {
     let mut r = Rng::new(seed);
     let mut spent = [[0f64; 6]; 4];
     let (mut acts, mut odd, mut streets) = (0usize, 0usize, [0usize; 4]);
-    let mut review = Brain::new(Limits { post: [0.0, 6e4, 4e4, 4e4], pre: 60, enough: [4, 4, 4, 4], crowd: (300_000, 6e6), rough: false });
+    let mut review = Brain::new(Limits { post: [0.0, 6e4, 4e4, 4e4], raised_flop: 0.0, pre: 60, enough: [4, 4, 4, 4], crowd: (300_000, 6e6), rough: false });
     review.lib = std::mem::take(&mut brain.lib);
     for hand in 0..hands {
         std::mem::swap(&mut brain.lib, &mut review.lib);

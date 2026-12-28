@@ -21,11 +21,15 @@ import {
   volatility,
 } from '../conditions';
 import { findKind, LIVE } from '../facts';
+import { certainGap } from '../grade';
 import {
   against,
   average,
   byLevel,
+  chance,
   chips,
+  cost,
+  doing,
   folds,
   foldsGot,
   foldsNeeded,
@@ -42,7 +46,7 @@ import {
   topShare,
   winsWhenCalled,
 } from '../phrases';
-import { isPlausible } from '../price';
+import { isCloseToPrice, isPlausible } from '../price';
 import { minimumDefence, missingWinnings, stackOffPrice, type Spot } from '../spot';
 import { betOfSize, capital, count, counted, countedFirst, higherFlushCards, isOnePair, percent } from '../words';
 import type { Template } from './template';
@@ -99,14 +103,36 @@ function bluffCatch(s: Spot, play: 'call' | 'fold'): readonly string[] {
   const praise = `Good ${play}`;
   const isEven = percent(s.had) === percent(s.need);
   const conclusion = isEven ? 'right on the line' : `so it is a ${play}, just`;
-  const share = `about ${percent(s.had)} of the hands ${opponent(s)} ${move(s)} here`;
+  const share = `about ${chance(s)} of the hands ${opponent(s)} ${move(s)} here`;
   return [
     lead(s, praise, `you only beat bluffs. You needed ${percent(s.need)}, and ${share} are ${bluffs(s)}, ${conclusion}.`),
     lead(s, praise, `this hand wins only against a bluff. It beats ${share}, with ${percent(s.need)} needed, ${conclusion}.`),
   ];
 }
 
+const unknown = (s: Spot): string => (s.solo ? `how often ${opponent(s)} has a better hand` : 'how often one of them has a better hand');
+
 export const FACING: readonly Template[] = [
+  {
+    id: 'CLOSE_PRICE',
+    play: null,
+    fixes: ['fold', 'passive'],
+    praises: true,
+    when: (s) => s.facing && s.did !== 'aggressive' && s.should !== 'aggressive' && isCloseToPrice(s.facts),
+    headline: () => 'Close to the price',
+    body: (s) => {
+      const praise = s.did === 'fold' ? 'Good fold' : 'Good call';
+      const price = `you needed ${percent(s.need)}, and this hand wins ${chance(s)} of the time here.`;
+      if (s.mode === 'correct') return [`${capital(price)}${stakes(s)}`];
+      if (s.mode === 'advise') return [`${capital(price)} ${capital(doing(s, s.me))} looks a little better, but it is close.`];
+      return [
+        lead(s, praise, `${price} That is too close for one right answer.`),
+        lead(s, praise, `you win ${chance(s)} of the time here and needed ${percent(s.need)}. Nobody can say exactly ${unknown(s)}, so it is close.`),
+      ];
+    },
+    terms: ['pot-odds', 'equity'],
+    topics: ['price'],
+  },
   {
     id: 'RAISE_FOLDS_WORSE',
     play: 'passive',
@@ -152,9 +178,9 @@ export const FACING: readonly Template[] = [
     when: (s) => s.folds === null && priceIsBad(s) && s.me.ev <= (findKind(s.facts, 'call')?.ev ?? 0),
     headline: (s) => `Too weak to ${isPreflop(s) ? 're-raise' : 'raise'}: fold`,
     body: (s) => {
-      const [had, need] = [s.had, s.need].map(percent);
+      const [had, need] = [chance(s), percent(s.need)];
       return [
-        `Even a call needed ${need}, and you had ${had} ${against(s)}. A raise only puts more chips at risk${isVisible(s, s.verdict.loss) ? `, and folding saves about ${average(s, s.verdict.loss)}` : ''}.`,
+        `Even a call needed ${need}, and you had ${had} ${against(s)}. A raise only puts more chips at risk${isVisible(s, s.verdict.loss) ? `, and folding saves ${cost(s)}` : ''}.`,
         `With ${had} ${against(s)} this hand was not worth a call for ${need}, and a raise costs more.${stakes(s)}`,
       ];
     },
@@ -197,7 +223,7 @@ export const FACING: readonly Template[] = [
     when: (s) => !isPreflop(s) && priceIsBad(s) && s.had <= s.need / 2 && s.folds !== null,
     headline: () => 'Raise or fold, never call',
     body: (s) => {
-      const [had, need] = [s.had, s.need].map(percent);
+      const [had, need] = [chance(s), percent(s.need)];
       const folding = `${folds(s)} ${foldsGot(s)} of the time, ${getsEnoughFolds(s) ? `and ${foldsNeeded(s)} is enough` : 'just about what it takes'}`;
       return [
         `A call needed ${need} and you had ${had}, so it cannot pay. If you play on, raise: ${folding}.${stakes(s)}`,
@@ -260,8 +286,8 @@ export const FACING: readonly Template[] = [
     when: (s) => beatsOnlyBluffs(s) && s.had > s.need + CLEAR,
     headline: (s) => (s.level === 'beginner' ? 'Enough bluffs: call' : 'Bluff-catcher: call'),
     body: (s) => [
-      lead(s, 'Good call', `you only beat bluffs, but that is about ${percent(s.had)} of the hands ${opponent(s)} ${move(s)} here, and you needed ${percent(s.need)}.${stakes(s)}`),
-      lead(s, 'Good call', `about ${percent(s.had)} of ${opponent(s)}'s ${move(s)} here are ${bluffs(s)}, and ${percent(s.need)} is enough to call.${stakes(s)}`),
+      lead(s, 'Good call', `you only beat bluffs, but that is about ${chance(s)} of the hands ${opponent(s)} ${move(s)} here, and you needed ${percent(s.need)}.${stakes(s)}`),
+      lead(s, 'Good call', `about ${chance(s)} of ${opponent(s)}'s ${move(s)} here are ${bluffs(s)}, and ${percent(s.need)} is enough to call.${stakes(s)}`),
     ],
     terms: ['bluff-catcher', 'pot-odds'],
     topics: ['price', 'makeup'],
@@ -275,7 +301,7 @@ export const FACING: readonly Template[] = [
     headline: (s) =>
       beatsEveryBluff(s) ? 'Not enough bluffs: fold' : beatsNothing(s) ? 'You beat nothing here: fold' : 'You beat too little: fold',
     body: (s) => {
-      const [had, need] = [s.had, s.need].map(percent);
+      const [had, need] = [chance(s), percent(s.need)];
       if (beatsNothing(s)) {
         return beatsEveryBluff(s)
           ? [
@@ -291,7 +317,7 @@ export const FACING: readonly Template[] = [
       const weak = Math.round(combos * s.had);
       const strong = Math.round(combos * (1 - s.had));
       // Only count hands when the rounded numbers still give the same percentage.
-      const isCountable = beatsEveryBluff(s) && weak > 0 && Math.abs(weak / (weak + strong) - s.had) < 0.006;
+      const isCountable = s.span === null && beatsEveryBluff(s) && weak > 0 && Math.abs(weak / (weak + strong) - s.had) < 0.006;
       const better = s.level === 'beginner' ? 'better hands' : 'value hands';
       return [
         isCountable
@@ -327,7 +353,7 @@ export const FACING: readonly Template[] = [
     body: (s) => {
       const extra = average(s, missing(s));
       const behind = chips(s, s.leftAfterCall);
-      const [hits, need, had] = [hit(s), s.need, s.had].map(percent);
+      const [hits, need, had] = [percent(hit(s)), percent(s.need), chance(s)];
       // The price bar shows the chance by the river. A text about the next card alone has to agree with it.
       if (seesTwo(s) && s.had >= s.need) {
         return byLevel(s, {
@@ -371,7 +397,7 @@ export const FACING: readonly Template[] = [
     body: (s) => {
       const extra = average(s, missing(s));
       const behind = chips(s, s.leftAfterCall);
-      const [hits, need, had] = [hit(s), s.need, s.had].map(percent);
+      const [hits, need, had] = [percent(hit(s)), percent(s.need), chance(s)];
       if (seesTwo(s) && s.had >= s.need) {
         return [
           lead(s, 'Good fold', `you win ${had} by the river, but a call now buys only one card. That one helps ${hits} of the time, and you needed ${need}.`),
@@ -412,7 +438,7 @@ export const FACING: readonly Template[] = [
     headline: () => 'Hitting can still lose: fold',
     body: (s) => {
       const flush = higherFlushCards(s.facts.hole, s.facts.board);
-      const pull = `That pulls ${percent(s.had)} down to about ${percent(s.likes)}, and you needed ${percent(s.need)}.`;
+      const pull = `That pulls ${chance(s)} down to about ${percent(s.likes)}, and you needed ${percent(s.need)}.`;
       if (flush) {
         const out = `${count(flush.cards)} higher ${flush.suit}`;
         return [
@@ -449,7 +475,7 @@ export const FACING: readonly Template[] = [
     body: (s) => {
       const rest = chips(s, s.facts.effective);
       const price = percent(stackOffPrice(s.facts));
-      const had = percent(s.had);
+      const had = chance(s);
       return byLevel(s, {
         standard: [
           lead(s, 'Good fold', `playing for the last ${rest} needs ${price}. ${capital(made(s))} has ${had} ${against(s)}.`),
@@ -498,7 +524,7 @@ export const FACING: readonly Template[] = [
     when: (s) => fallsShort(s) && s.had - s.likes >= CLEAR && !isRiver(s),
     headline: () => 'Hard to play out: fold',
     body: (s) => {
-      const [had, need, likes] = [s.had, s.need, s.likes].map(percent);
+      const [had, need, likes] = [chance(s), percent(s.need), percent(s.likes)];
       if (s.facts.inPosition) {
         return byLevel(s, {
           standard: [
@@ -534,7 +560,7 @@ export const FACING: readonly Template[] = [
     when: (s) => fallsFarShort(s) && !isRiver(s),
     headline: () => 'Hard to play out: fold',
     body: (s) => {
-      const [had, need] = [s.had, s.need].map(percent);
+      const [had, need] = [chance(s), percent(s.need)];
       const why = whyItFallsShort(s);
       return [
         lead(s, 'Good fold', `you had ${had} and needed ${need}. But ${why}.`),
@@ -560,7 +586,7 @@ export const FACING: readonly Template[] = [
     headline: () => 'Short stacks: play for it all',
     body: (s) => {
       const depth = s.facts.spr.toFixed(1);
-      const [price, had] = [stackOffPrice(s.facts), s.had].map(percent);
+      const [price, had] = [percent(stackOffPrice(s.facts)), chance(s)];
       const rest = chips(s, s.facts.effective);
       return byLevel(s, {
         standard: [
@@ -617,12 +643,14 @@ export const FACING: readonly Template[] = [
     headline: (s) => (s.should === 'aggressive' ? 'Good price: stay in' : 'Good price: call'),
     body: (s) => {
       const worth = average(s, (s.likes - s.need) * (s.facts.pot + s.facts.toCall));
+      const gone = s.verdict.unsure ? `folding gave up ${cost(s)}` : `calling is worth about ${worth}`;
+      const realised = s.span ? '' : ` and realise ${percent(s.likes)}`;
       const short = `You needed ${percent(s.need)} and had about ${hadText(s)}.${stakes(s)}`;
       const later = losesValue(s) ? ` on paper and ${percent(s.likes)} over the whole hand` : '';
       return byLevel(s, {
-        standard: [`${capital(priceSentence(s))}. You had about ${percent(s.had)}${later}, so calling is worth about ${worth}.`, short],
+        standard: [`${capital(priceSentence(s))}. You had about ${chance(s)}${later}, so ${gone}.`, short],
         expert: [
-          `Pot odds asked for ${percent(s.need)}. You had ${percent(s.had)} equity and realise ${percent(s.likes)}, so calling is worth about ${worth}.`,
+          `Pot odds asked for ${percent(s.need)}. You had ${chance(s)} equity${realised}, so ${gone}.`,
           short,
         ],
       });
@@ -639,7 +667,7 @@ export const FACING: readonly Template[] = [
     headline: () => 'Good price: call',
     body: (s) => [
       lead(s, 'Good call', `${priceSentence(s)} and had about ${hadText(s)}.${stakes(s)}`),
-      lead(s, 'Good call', `you had about ${percent(s.had)} ${against(s)}, and the price asked for only ${percent(s.need)}.${stakes(s)}`),
+      lead(s, 'Good call', `you had about ${chance(s)} ${against(s)}, and the price asked for only ${percent(s.need)}.${stakes(s)}`),
     ],
     terms: ['pot-odds', 'equity'],
     topics: ['price'],
@@ -655,11 +683,11 @@ export const FACING: readonly Template[] = [
       const size = theirMove(s);
       const need = percent(s.need);
       const price = size ? `To call ${size} you needed ${need}` : `Just calling needed ${need}`;
-      const loss = average(s, s.verdict.loss);
+      const loss = cost(s);
       const short = `You needed ${need}, and ${against(s)} you had ${hadText(s)}.${stakes(s)}`;
       return byLevel(s, {
-        standard: [`${price}. ${capital(against(s))} you had ${hadText(s)}, so it loses about ${loss}.`, short],
-        expert: [`Pot odds ask for ${need}. ${capital(against(s))} you had ${hadText(s, `${percent(s.had)} equity`)}, so the call loses about ${loss}.`, short],
+        standard: [`${price}. ${capital(against(s))} you had ${hadText(s)}, so it loses ${loss}.`, short],
+        expert: [`Pot odds ask for ${need}. ${capital(against(s))} you had ${hadText(s, `${chance(s)} equity`)}, so the call loses ${loss}.`, short],
       });
     },
     terms: ['pot-odds', 'equity'],
@@ -673,9 +701,10 @@ export const FACING: readonly Template[] = [
     when: priceIsBad,
     headline: () => 'Too expensive: fold',
     body: (s) => {
-      const cost = -(findKind(s.facts, 'call')?.ev ?? 0);
-      const saved = isVisible(s, cost) && isPlausible(s.likes, s.had) ? ` Calling would lose about ${average(s, cost)}.` : '';
-      const [need, had, likes] = [s.need, s.had, s.likes].map(percent);
+      const call = findKind(s.facts, 'call');
+      const isCertain = call !== undefined && -call.ev > certainGap(s.facts, call, s.me) * s.facts.bb;
+      const saved = isCertain && isPlausible(s.likes, s.had) ? ` Calling would lose about ${average(s, -call.ev)}.` : '';
+      const [need, had, likes] = [percent(s.need), chance(s), percent(s.likes)];
       return losesValue(s)
         ? [
             lead(s, 'Good fold', `you needed ${need}, and ${against(s)} you had ${hadText(s)}.${saved}`),

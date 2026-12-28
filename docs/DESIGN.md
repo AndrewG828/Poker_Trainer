@@ -176,7 +176,7 @@ Winning five rise 4px with a 2px gold ring and a soft glow; those at an opponent
 1. Verdict: glyph + word + street, cost on the right ("−3.7 bb").
 2. Headline, at most six words.
 3. Explanation, at most two sentences.
-4. Price bar: 0–100% track, tick at "needed", marker at "you had". For bets: "must fold" against "folds".
+4. Price bar: 0–100% track, tick at "needed", marker at "you had". If the chance is only known as a span ("35 to 50%"), a pale band behind the marker shows it, and with the tick inside the band the bar is neutral, neither good nor bad. For bets: "must fold" against "folds".
 5. Strategy bar in action colours, the hero's action outlined.
 6. Result strip: net amount, and a separate neutral luck chip.
 7. Buttons: Retry, All streets, Next hand.

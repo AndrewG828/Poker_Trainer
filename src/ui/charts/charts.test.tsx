@@ -286,6 +286,19 @@ describe('small charts', () => {
     expect(text('.ch-price-words')).toBe('They fold 40%No folds needed');
   });
 
+  it('PriceBar shows a chance that nobody can know exactly as a span, on neither side of a price in it', () => {
+    const price = { kind: 'call', needed: 0.4, had: 0.38, playsLike: null, span: [0.3, 0.45] } as const;
+    show(<PriceBar price={price} />);
+    expect(text('.ch-price-words')).toBe('You had 30 to 45%Needed 40%');
+    expect(document.querySelector('.ch-price-span')).not.toBeNull();
+    expect(find('.ch-price').dataset.enough).toBe('close');
+    show(<PriceBar price={{ ...price, needed: 0.2 }} />);
+    expect(find('.ch-price').dataset.enough).toBe('true');
+    show(<PriceBar price={{ kind: 'call', needed: 0.4, had: 0.38, playsLike: null }} />);
+    expect(text('.ch-price-words')).toBe('You had 38%Needed 40%');
+    expect(document.querySelector('.ch-price-span')).toBeNull();
+  });
+
   it('print the parts of one whole so that they add up to 100', () => {
     const percents = (selector: string) => [...document.querySelectorAll(selector)].map((el) => el.textContent);
     const mix = [0.334, 0.333, 0.333, 0].map((share, i) => ({ label: `Bet ${i}`, color: '#FF8C42', share }));

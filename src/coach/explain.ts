@@ -8,7 +8,7 @@ import type { DecisionFacts } from '@/brain/types';
 import { equityWhenCalled } from './conditions';
 import { optionClass } from './facts';
 import { goodRead } from './goodRead';
-import { average, inBalancedPlay, isVisible, stakes } from './phrases';
+import { average, cost, inBalancedPlay, isVisible, stakes } from './phrases';
 import { firstPoints } from './points';
 import { readSpot, type Spot } from './spot';
 import { TEMPLATES, type Template, type Topic } from './templates';
@@ -128,8 +128,8 @@ export function explain(facts: DecisionFacts, verdict: Verdict, level: Level, un
   }
   const body = choose(wordings(template, s), hash);
   // The comparison of the options would only repeat what the text says about one of them.
-  const costs = [verdict.loss, ...facts.options.map((o) => s.best.ev - o.ev)].filter((cost) => isVisible(s, cost));
-  const saysTheCost = costs.some((cost) => body.includes(`about ${average(s, cost)}`));
+  const costs = [verdict.loss, ...facts.options.map((o) => s.best.ev - o.ev)].filter((gap) => isVisible(s, gap));
+  const saysTheCost = body.includes(cost(s)) || costs.some((gap) => body.includes(`about ${average(s, gap)}`));
   return {
     id: s.mode === 'correct' ? template.id : (template.goodId ?? template.id),
     headline: headlineOf(template, s),

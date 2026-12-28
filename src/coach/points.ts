@@ -2,8 +2,8 @@
 import type { RangeClass } from '@/brain/types';
 import { airShare, hasMoreStreets, isWorthThePot } from './conditions';
 import { foldsAreKnown, trust } from './facts';
-import { IN_MIX } from './grade';
-import { average, doing, isVisible, made, opponent, rivalName, theBet, topShare } from './phrases';
+import { certainGap, IN_MIX } from './grade';
+import { average, chance, doing, isVisible, made, opponent, rivalName, theBet, topShare } from './phrases';
 import { isPlausible } from './price';
 import type { Spot } from './spot';
 import type { Topic } from './templates';
@@ -41,7 +41,7 @@ function rest(s: Spot): string | null {
 
 function price(s: Spot): string | null {
   if (!s.facing || s.facts.spot === 'open') return null;
-  const point = `The call needed ${percent(s.need)}, and this hand has ${percent(s.had)}`;
+  const point = `The call needed ${percent(s.need)}, and this hand has ${chance(s)}`;
   // A win chance on the other side of the price than the advice needs the reason for it, or nobody would believe the advice.
   const agrees = (s.had >= s.need) === (s.likes >= s.need);
   // What follows is worth a word where it decides the question, takes something away or closes most of the gap.
@@ -73,7 +73,7 @@ function folds(s: Spot): string | null {
 /** What the closest alternatives are worth. */
 function options(s: Spot): string | null {
   const worse = s.facts.options
-    .filter((o) => s.best.ev - o.ev > s.tolerance && s.best.ev - o.ev >= 0.05 * s.facts.bb)
+    .filter((o) => (s.best.ev - o.ev) / s.facts.bb > certainGap(s.facts, s.best, o))
     .sort((a, b) => b.ev - a.ev)
     .slice(0, 2);
   if (worse.length === 0) return null;

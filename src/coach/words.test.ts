@@ -11,12 +11,14 @@ import {
   countedFirst,
   dominators,
   from,
+  givenUp,
   handName,
   higherFlushCards,
   listed,
   madeName,
   narrowRange,
   percent,
+  percentSpan,
   sizeNoun,
   withArticle,
 } from './words';
@@ -46,6 +48,15 @@ describe('numbers', () => {
 
   it('writes whole percents, and never certainty where there is none', () => {
     expect([0.254, 0.255, 1, 0, 0.003, 0.998].map(percent)).toEqual(['25%', '26%', '100%', '0%', 'under 1%', 'over 99%']);
+  });
+
+  it('writes a span with one unit', () => {
+    expect([percentSpan([0.35, 0.5]), percentSpan([0, 0.15])]).toEqual(['35 to 50%', '0 to 15%']);
+  });
+
+  it('says that an error costs at least so much where chance could explain the rest', () => {
+    expect(givenUp({ loss: 370 }, 100)).toBe('about 3.7\u00a0bb');
+    expect(givenUp({ loss: 370, unsure: true }, 100)).toBe('at least 3.7\u00a0bb');
   });
 
   it('counts in words up to twelve', () => {

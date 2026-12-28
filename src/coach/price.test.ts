@@ -2,8 +2,9 @@ import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import type { DecisionFacts } from '@/brain/types';
 import { between } from './arbitrary';
-import { foldMaths, needed, playsLike, priceBar } from './price';
-import { decision, option } from './testing';
+import { chanceText, foldMaths, isCloseToPrice, needed, playsLike, priceBar } from './price';
+import { change, facing, range } from './testCases';
+import { decision, option, villain } from './testing';
 
 const BB = 100;
 
@@ -46,6 +47,18 @@ describe('calls', () => {
     // (1.8 + 5) of the 20 bb that are in the middle after the call.
     expect(priceBar(facingBet(1.8))).toEqual({ kind: 'call', needed: 0.25, had: 0.34, playsLike: 0.34 });
     expect(priceBar(facingBet(-1))).toMatchObject({ needed: 0.25, playsLike: 0.2 });
+  });
+
+  it('gives a span on the river where nobody can know the win chance exactly', () => {
+    const half = range('AKs', 'AKo', 'KQs', '88', '76s', '54s', 'JTs').map((x) => x / 2);
+    const call = (had: number): DecisionFacts =>
+      facing({ street: 3, pot: 15 * BB, toCall: 5 * BB, had, did: 'quiet', villains: [villain({ beaten: had, grid: half })] });
+    expect(priceBar(call(0.32))).toMatchObject({ had: 0.32, span: [0.25, 0.4] });
+    expect([chanceText(call(0.32)), isCloseToPrice(call(0.32))]).toEqual(['25 to 40%', true]);
+    expect([chanceText(call(0.6)), isCloseToPrice(call(0.6))]).toEqual(['50 to 70%', false]);
+    const known = change(call(0.32), { villains: [villain()] });
+    expect(priceBar(known)).not.toHaveProperty('span');
+    expect([chanceText(known), isCloseToPrice(known)]).toEqual(['32%', false]);
   });
 
   it('has nothing to say about the rest of the hand where that is no figure of its own', () => {

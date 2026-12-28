@@ -395,6 +395,7 @@ const isVerdict = shape<Verdict>({
   best: isInteger,
   trivial: isFlag,
   read: orMissing(isFlag),
+  unsure: orMissing(isFlag),
 });
 
 const isExplanation = shape<Explanation>({
@@ -405,8 +406,10 @@ const isExplanation = shape<Explanation>({
   terms: listOf(isTerm),
 });
 
+const isSpan = (value: unknown): value is readonly [number, number] => Array.isArray(value) && value.length === 2 && value.every(isNumber);
+
 type PriceOf<K extends PriceBar['kind']> = Extract<PriceBar, { readonly kind: K }>;
-const isCallPrice = shape<PriceOf<'call'>>({ kind: is('call'), needed: isNumber, had: isNumber, playsLike: orNull(isNumber) });
+const isCallPrice = shape<PriceOf<'call'>>({ kind: is('call'), needed: isNumber, had: isNumber, span: orMissing(isSpan), playsLike: orNull(isNumber) });
 const isBetPrice = shape<PriceOf<'bet'>>({ kind: is('bet'), foldsNeeded: isNumber, folds: isNumber, equityWhenCalled: isNumber });
 const isPrice = (value: unknown): value is PriceBar => isCallPrice(value) || isBetPrice(value);
 

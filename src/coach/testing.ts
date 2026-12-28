@@ -44,7 +44,7 @@ export function villain(input: Partial<VillainFacts> = {}): VillainFacts {
     seat: 1,
     position: 'BB',
     name: 'Kit',
-    grid: Array<number>(169).fill(0.5),
+    grid: Array<number>(169).fill(1),
     combos: 400,
     width: 0.3,
     beaten: 0.5,

@@ -8,6 +8,7 @@
 
 use crate::equity169::N;
 use crate::preflop::{PKind, PreflopSolver, PreflopSizes, Realization, Spot};
+use crate::street::SURPRISE;
 use crate::tree::{Action, Kind};
 
 pub const MAGIC: u32 = 0x3147_5450; // "PTG1"
@@ -100,7 +101,8 @@ pub fn chart_spot(players: usize, depth_bb: f32) -> Spot {
 }
 
 impl Chart {
-    /// Solves and keeps every decision that is reached more often than `least`.
+    /// Solves and keeps every decision that is reached more often than `least` and
+    /// not by a surprise: the solution knows no sensible answer to those.
     pub fn solve(players: usize, depth_bb: f32, real: &Realization, iterations: u32, least: f32) -> (Chart, f32) {
         let spot = chart_spot(players, depth_bb);
         let mut s = PreflopSolver::new(&spot, &chart_sizes(players, depth_bb), real, &[], usize::MAX);
@@ -161,8 +163,9 @@ impl Chart {
             for h in 0..N {
                 r[who][h] *= row[h];
             }
-            let c = self.add(s, nd.first_child as usize + i, &r, mass, least);
-            self.nodes[me].child[i] = c;
+            if mass(&r[who]) >= SURPRISE * mass(&reach[who]) {
+                self.nodes[me].child[i] = self.add(s, nd.first_child as usize + i, &r, mass, least);
+            }
         }
         me as u32
     }
@@ -383,6 +386,52 @@ mod tests {
             for (a, b) in x.strategy().iter().zip(&y.strategy()) {
                 assert!(a.iter().zip(b).all(|(p, q)| (p - q).abs() < 0.012));
             }
+        }
+    }
+
+    #[test]
+    fn what_hardly_anybody_does_is_not_answered() {
+        let (c, _) = Chart::solve(2, 100.0, Realization::embedded(), 1000, 1e-5);
+        let combos = &crate::equity169::tables().combos;
+        let held = |r: &Row| r.iter().zip(combos).map(|(x, n)| x * n).sum::<f32>();
+        let mut left_out = 0;
+        let mut open = vec![(0, vec![[1f32; N]; 2])];
+        while let Some((id, reach)) = open.pop() {
+            let (n, who) = (&c.nodes[id], c.nodes[id].player as usize);
+            for (row, &next) in n.strategy().iter().zip(&n.child) {
+                let mut after = reach.clone();
+                after[who].iter_mut().zip(row).for_each(|(x, p)| *x *= p);
+                let often = held(&after[who]) / held(&reach[who]);
+                if next != 0 {
+                    assert!(often > 0.012, "{often}");
+                    open.push((next as usize, after));
+                } else if often < 0.015 {
+                    left_out += 1;
+                }
+            }
+        }
+        assert!(left_out > 0);
+    }
+
+    #[test]
+    fn longer_solves_do_not_change_who_reraises_when_deep() {
+        let combos = &crate::equity169::tables().combos;
+        let after_the_cutoff_raises = |rounds: u32| {
+            let (c, _) = Chart::solve(4, 200.0, Realization::embedded(), rounds, 1e-3);
+            let is = |n: &ChartNode, kind: Kind| n.actions.iter().position(|a| a.kind == kind).unwrap();
+            let n = &c.nodes[c.nodes[0].child[is(&c.nodes[0], Kind::Raise)] as usize];
+            let (raise, call) = (is(n, Kind::Raise), is(n, Kind::Call));
+            let often = n.strategy()[raise].iter().zip(combos).map(|(x, n)| x * n).sum::<f32>() / 1326.0;
+            let gains = ["KK", "QQ", "AQs", "AJs", "KQs"].map(|h| {
+                let h = class_from_name(h).unwrap();
+                n.values()[raise][h] - n.values()[call][h]
+            });
+            (often, gains)
+        };
+        for rounds in [200, 600] {
+            let (often, gains) = after_the_cutoff_raises(rounds);
+            assert!((0.06..0.15).contains(&often), "{often} after {rounds} rounds");
+            assert!(gains.iter().all(|&x| x > -0.4), "{gains:?} after {rounds} rounds");
         }
     }
 

@@ -1,11 +1,23 @@
 /** Prices: what a call needs, and how often a bet has to work. */
 import type { DecisionFacts, OptionFacts } from '@/brain/types';
+import { chanceSpan } from './doubt';
 import { addedBy, callEndsBetting, chosenOption, clamp01, findKind, foldsAreKnown, highestEv, LIVE, ofClass, optionClass, played } from './facts';
 import type { PriceBar } from './types';
+import { percent, percentSpan } from './words';
 
 /** Share of the final pot the hero pays, which is the win chance a call needs. */
 export const needed = (facts: DecisionFacts): number =>
   facts.toCall > 0 ? facts.toCall / (facts.pot + facts.toCall) : 0;
+
+export function chanceText(facts: DecisionFacts): string {
+  const span = chanceSpan(facts);
+  return span ? percentSpan(span) : percent(facts.equity);
+}
+
+export function isCloseToPrice(facts: DecisionFacts): boolean {
+  const span = chanceSpan(facts);
+  return facts.toCall > 0 && span !== null && span[0] <= needed(facts) && needed(facts) <= span[1];
+}
 
 /** What the hand is worth after a call, later streets included, as a share of the pot. */
 export function playsLike(facts: DecisionFacts): number | null {
@@ -127,7 +139,8 @@ export function priceBar(facts: DecisionFacts): PriceBar | null {
   const best = highestEv(played(facts.options));
   const isAboutCalling = facts.spot !== 'open' || did === 'passive' || (best !== undefined && optionClass(best) === 'passive');
   if (facts.toCall > 0 && isAboutCalling) {
-    return { kind: 'call', needed: needed(facts), had: facts.equity, playsLike: shownLikes(facts) };
+    const span = chanceSpan(facts);
+    return { kind: 'call', needed: needed(facts), had: facts.equity, ...(span && { span }), playsLike: shownLikes(facts) };
   }
   const bet = candidateBet(facts);
   return bet ? betBar(facts, bet) : null;

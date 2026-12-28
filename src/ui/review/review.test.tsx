@@ -8,11 +8,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DecisionFacts } from '@/brain/types';
 import { anyDecision, anyLevel, anyReadDecision } from '@/coach/arbitrary';
 import { BAD_BEAT, fixture, MISSED_VALUE } from '@/coach/fixtures';
+import { chanceText } from '@/coach/price';
 import { reviewDecision } from '@/coach/review';
 import { decision, option, villain } from '@/coach/testing';
 import type { HandReview, Level, ReviewedDecision } from '@/coach/types';
 import { formatPercent } from '@/poker/format';
 import { changeSettings } from '@/store/settings';
+import { describe as readOut } from './Dot';
 import { HintCard } from './HintCard';
 import { ReviewCard } from './ReviewCard';
 import { ReviewBody, ReviewSheet } from './ReviewSheet';
@@ -254,6 +256,16 @@ describe('ReviewCard', () => {
       track.dispatchEvent(new Event('scroll'));
     });
     expect([openDot(), track.scrollLeft]).toEqual([2, 2 * (WIDTH / 2)]);
+  });
+
+  it('gives a win chance that nobody can know exactly as a span, and says that the call costs at least so much', () => {
+    const facts = fixture('hero-call');
+    openCard(single(facts));
+    const card = find('.rv-card').textContent;
+    expect(card).toContain(`You had ${chanceText(facts)}`);
+    expect(chanceText(facts)).toMatch(/^\d+ to \d+%$/);
+    expect(card).toMatch(/at least −\d/);
+    expect(readOut(reviewDecision(facts, 'standard'), { units: 'bb', bb: facts.bb })).toMatch(/^River: Inaccuracy, costs at least \d/);
   });
 
   it('never says that a hand plays like a sure win', () => {

@@ -21,9 +21,13 @@ const ALL: readonly (readonly [string, DecisionFacts])[] = [
 const HEADS_UP = ALL.filter(([, facts]) => facts.opponents === 1);
 const known = (facts: DecisionFacts): number[] => [...facts.hole, ...facts.board];
 
-/** The grid has one number for all suits of a starting hand, which says too little where flushes are possible. */
-const suitsDecide = ({ board }: DecisionFacts): boolean =>
-  [0, 1, 2, 3].some((suit) => board.filter((card) => suitOf(card) === suit).length >= 3);
+/** The grid has one number for all suits of a starting hand, which says too little where flushes were or are possible. */
+const suitsDecide = ({ hole, board, street }: DecisionFacts): boolean =>
+  [0, 1, 2, 3].some((suit) => {
+    const [mine, shared] = [hole, board].map((cards) => cards.filter((card) => suitOf(card) === suit).length);
+    const holdsWhatMissed = street === 3 && mine > 0;
+    return shared >= (holdsWhatMissed ? 2 : 3);
+  });
 
 describe('what the examples show', () => {
   /*
@@ -47,13 +51,13 @@ describe('what the examples show', () => {
     ['overpair-call', 'right', 'GOOD_CALL MIXED'],
     ['slow-played-set', 'wrong', 'SLOWPLAY_BAD'],
     ['semi-bluff', 'right', 'SEMIBLUFF MIXED PART_OF_MIX'],
-    ['draw-call', 'right', 'PRICE MIXED PART_OF_MIX RARE_BUT_FINE EDGE'],
+    ['draw-call', 'right', 'PRICE DRAW_PRICE DRAW_IMPLIED MIXED PART_OF_MIX RARE_BUT_FINE EDGE EV_ONLY'],
     ['close-call', 'right', 'BLUFFCATCH_CLOSE BLUFFCATCH MIXED'],
-    ['hero-call', 'wrong', 'UNDERBLUFFED'],
+    ['hero-call', 'wrong', 'UNDERBLUFFED CLOSE_PRICE'],
     ['thin-value', 'wrong', 'TOO_THIN'],
-    ['blocker-bluff', 'right', 'GOOD_BLUFF MIXED'],
+    ['blocker-bluff', 'right', 'GOOD_BLUFF BLUFF_WORKS GREAT_FIND MIXED'],
     ['small-bet-with-a-set', 'wrong', 'SIZE_ONLY'],
-    ['river-all-in', 'right', 'GOOD_CALL MIXED PART_OF_MIX RARE_BUT_FINE'],
+    ['river-all-in', 'right', 'GOOD_CALL PRICE MIXED PART_OF_MIX RARE_BUT_FINE CLOSE_PRICE'],
     ['heads-up-fold', 'wrong', 'OPEN_MISSED'],
     ['heads-up-check-raise', 'wrong', 'RAISE_MISSED'],
     ['free-fold', 'wrong', 'FREE_FOLD'],

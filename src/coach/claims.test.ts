@@ -5,7 +5,7 @@ import { applies, wordings } from './explain';
 import { optionClass } from './facts';
 import { BAD_BEAT, FIXTURES, MISSED_VALUE } from './fixtures';
 import { verdict } from './grade';
-import { priceBar } from './price';
+import { chanceText, priceBar } from './price';
 import { reviewDecision } from './review';
 import { readSpot, stackOffPrice } from './spot';
 import { TEMPLATES } from './templates';
@@ -322,8 +322,8 @@ describe('a bet the hero did not make', () => {
         equity: 0.11,
         options: [
           option('check', { freq: frequencies[0], ev: 110 }),
-          option('bet', { to: 330, freq: frequencies[1], ev: 0, response: { fold: 0.25, equityWhenCalled: 0.04 } }),
-          option('bet', { to: 660, freq: frequencies[2], ev: 30, response: { fold: 0.41, equityWhenCalled: 0.04 } }),
+          option('bet', { to: 330, freq: frequencies[1], ev: -50, response: { fold: 0.25, equityWhenCalled: 0.04 } }),
+          option('bet', { to: 660, freq: frequencies[2], ev: -30, response: { fold: 0.41, equityWhenCalled: 0.04 } }),
         ],
         chosen: 0,
       });
@@ -358,7 +358,7 @@ describe('a mix', () => {
     const rough = withEv(facts, 1, -60, 30);
     expect(idOf(rough)).toBe('MIXED');
     expect(bodies(rough).join(' ')).not.toMatch(SAME);
-    for (const text of bodies(rough)) expect(text).toMatch(/too close to matter/);
+    for (const text of bodies(rough)) expect(text).toMatch(/too close to tell apart/);
   });
 
   it('is one for whoever asks before the decision, too', () => {
@@ -386,6 +386,22 @@ describe('a mix', () => {
     });
     expect(idOf(with84Checks)).toBe('RARE_BUT_FINE');
     expect(bodies(with84Checks).join(' ')).toMatch(/prefers checking/);
+  });
+
+  it('of three plays names both others where neither reaches half', () => {
+    const facts = facing({ pot: 1200, toCall: 400, had: 0.31, likes: 0.31, did: 'quiet' });
+    const [fold, call] = facts.options;
+    const mixed = (folds: number, calls: number): string => {
+      const raise = option('raise', { to: 1500, freq: 1 - folds - calls, ev: call.ev, response: { fold: 0.4, equityWhenCalled: 0.3 } });
+      const three = change(facts, { options: [{ ...fold, freq: folds, ev: call.ev }, { ...call, freq: calls }, raise] });
+      expect(idOf(three)).toBe('RARE_BUT_FINE');
+      return bodies(three).join(' ');
+    };
+    const even = mixed(0.39, 0.22);
+    expect(even).toMatch(/prefers folding or raising/);
+    expect(even).toMatch(/The usual play is folding or raising/);
+    expect(even).not.toMatch(/\bboth\b/i);
+    expect(mixed(0.7, 0.2)).not.toMatch(/folding or raising/);
   });
 });
 
@@ -438,7 +454,7 @@ describe('the stacks', () => {
 
 describe('a close call', () => {
   const TINY = /too small to matter|worth about the same|costs? nothing|gives nothing away|just as well|nothing is lost/i;
-  const CLOSE = /too close to matter/;
+  const CLOSE = /too close to tell apart/;
 
   it('is no nothing when everybody can see the gap', () => {
     // 0.45 bb in a pot of 6, forgiven only because the numbers are not exact.
@@ -498,7 +514,7 @@ describe('a close call', () => {
     expect(shown(plays(0.248))).toMatch(/^Right at the price \| Good fold: .*25%.*25%\./);
     expect(shown(change(plays(0.248), { chosen: -1 }))).toMatch(/^Right at the price \| /);
     // In a huge pot 0.9 points cost 4.7 bb. Then that is the reason, not a price of 40% for a hand worth 40%.
-    const huge = facing({ pot: 30_000, toCall: 20_400, had: 0.3955, did: 'quiet' });
+    const huge = facing({ street: 0, pot: 30_000, toCall: 20_400, had: 0.3955, did: 'quiet' });
     expect(verdict(huge, 'beginner').lossBb).toBeGreaterThan(4);
     expect(textOf(huge, 'beginner').body).toMatch(/4\.7\u00a0bb/);
     expect(textOf(huge, 'beginner').body).not.toMatch(/40%/);
@@ -516,6 +532,68 @@ describe('a close call', () => {
     });
     expect(verdict(threeWays, 'standard').grade).toBe('best');
     expect(idOf(threeWays)).not.toBe('RARE_BUT_FINE');
+  });
+});
+
+describe('a win chance that nobody can know exactly', () => {
+  const rough = (had: number, did: 'fold' | 'quiet' | 'bet'): DecisionFacts =>
+    facing({
+      street: 3,
+      pot: 1800,
+      toCall: 600,
+      had,
+      did,
+      villains: caseOf('CLOSE_PRICE').villains.map((v) => ({ ...v, beaten: had })),
+      ...(did === 'bet' ? { bet: { to: 1800, fold: 0.3, called: 0.1 } } : {}),
+    });
+
+  it('is said as a span in every sentence', () => {
+    for (const had of [0.05, 0.13, 0.17, 0.33, 0.45, 0.6, 0.8]) {
+      for (const did of ['fold', 'quiet', 'bet'] as const) {
+        const facts = rough(had, did);
+        const span = chanceText(facts);
+        expect(span).toMatch(/^\d+ to \d+%$/);
+        for (const level of LEVELS) {
+          const s = readSpot(facts, verdict(facts, level), level);
+          const texts = [...TEMPLATES.filter((t) => applies(t, s)).flatMap((t) => wordings(t, s)), ...textOf(facts, level).points];
+          expect(texts.join(' ')).toContain(span);
+          for (const text of texts) expect(text).not.toMatch(new RegExp(`(?<!to )\\b${Math.round(100 * had)}%`));
+        }
+      }
+    }
+  });
+
+  it('is close to the price where the price is among what it can be', () => {
+    for (const did of ['fold', 'quiet'] as const) {
+      expect(textOf(rough(0.33, did))).toMatchObject({ id: 'CLOSE_PRICE', headline: 'Close to the price' });
+      for (const text of bodies(rough(0.33, did))) expect(text).toMatch(/needed 25%/);
+      expect(idOf(rough(0.6, did))).not.toBe('CLOSE_PRICE');
+    }
+    expect(bodies(rough(0.17, 'quiet')).join(' ')).toMatch(/Folding saves at least \d/);
+  });
+
+  it('leaves a sentence no larger amount than the verdict counts', () => {
+    const fold = rough(0.37, 'fold');
+    const sentences = (level: Level): readonly string[] => {
+      const s = readSpot(fold, verdict(fold, level), level);
+      return TEMPLATES.filter((t) => t.id === 'OVERFOLD' && applies(t, s)).flatMap((t) => wordings(t, s));
+    };
+    expect(LEVELS.flatMap(sentences).length).toBeGreaterThan(3);
+    expect(verdict(fold, 'standard')).toMatchObject({ grade: 'inaccuracy', unsure: true });
+    const { lossBb } = verdict(fold, 'standard');
+    for (const text of LEVELS.flatMap(sentences)) {
+      expect(text).toMatch(/ives? up at least|gave up at least/);
+      for (const [, amount] of text.matchAll(/about ([\d.]+)\sbb/g)) expect(Number(amount)).toBeLessThanOrEqual(lossBb + 0.05);
+    }
+    expect(bodies(rough(0.17, 'fold')).join(' ')).not.toMatch(/Calling would lose/);
+    const known = facing({ street: 3, pot: 1800, toCall: 600, had: 0.05, did: 'fold' });
+    expect(bodies(known).join(' ')).toMatch(/Calling would lose about 4\.8\sbb/);
+  });
+
+  it('is no reason to say what another play would have gained', () => {
+    const call = rough(0.2, 'quiet');
+    expect(verdict(call, 'standard').free).toBe(true);
+    for (const text of bodies(call)) expect(text).not.toMatch(/saves|gives up|better by/);
   });
 });
 
@@ -650,7 +728,7 @@ describe('a draw', () => {
       pot: 3000,
       toCall: 830,
       had: 0.2,
-      likes: 0.19,
+      likes: 0.15,
       did: 'quiet',
       next: next(9, 0, 0.4, 46),
       villains: [villain({ beaten: 0.02 })],
@@ -669,6 +747,7 @@ describe('a draw', () => {
     expect(idOf(early)).toBe('DRAW_CHECK');
     expect(textOf(early).headline).toBe('Strong draw: check');
     expect(bodies(early).join(' ')).not.toMatch(/for free/);
+    for (const text of [...bodies(facts), ...bodies(early)]) expect(text).not.toMatch(/push/);
   });
 
   it('is still a draw when it is a pair as well', () => {

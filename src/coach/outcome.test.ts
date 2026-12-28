@@ -6,6 +6,7 @@ import { BAD_BEAT, MISSED_VALUE } from './fixtures';
 import { steps, type Step } from './line';
 import { against } from './readCases';
 import { reviewHand } from './review';
+import { range } from './testCases';
 import { decision, option, villain } from './testing';
 import type { HandReview, Outcome, OutcomeTone } from './types';
 
@@ -26,6 +27,7 @@ interface Twist {
   readonly isClose?: boolean;
   /** Balanced play does now and then what the hero did. */
   readonly isRare?: boolean;
+  readonly isRough?: boolean;
   readonly folds?: number;
   readonly rank?: number;
   readonly tier?: Tier;
@@ -44,6 +46,8 @@ interface Tale {
   readonly chances?: readonly number[];
   readonly allIn?: { readonly street: Street; readonly equity: number };
 }
+
+const FEW = range('AKs', 'AKo', 'KQs', '88', '76s', '54s', 'JTs').map((x) => x / 2);
 
 /** The facts of one decision, as far as an outcome looks at them. */
 function factsOf({ before, action, street, event }: Step, index: number, twist: Twist | undefined): DecisionFacts {
@@ -97,7 +101,7 @@ function factsOf({ before, action, street, event }: Step, index: number, twist: 
     equity: twist?.equity ?? 0.6,
     rank: twist?.rank ?? 0.3,
     tier: twist?.tier ?? 'solver',
-    villains: [villain({ seat: 1, name: 'Bot 1' })],
+    villains: [villain({ seat: 1, name: 'Bot 1', ...(twist?.isRough && { grid: FEW }) })],
   });
   return twist?.really ? against(twist.really.style, facts, twist.really) : facts;
 }
@@ -173,33 +177,33 @@ describe('a mistake is named, whatever the cards did', () => {
     ],
     [
       'the wrong size in a hand that was won',
-      { stacks: two, line: bigPot, ...winner, twists: [{ at: 3, better: 'size', loss: 3 }] },
+      { stacks: two, line: bigPot, ...winner, twists: [{ at: 3, better: 'size', loss: 7 }] },
       'Wrong size',
-      'You won, but the size on the river gives up about 3\u00a0bb on average.',
+      'You won, but the size on the river gives up about 7\u00a0bb on average.',
     ],
     [
       'the wrong size in a hand that was lost',
-      { stacks: two, line: bigPot, ...loser, twists: [{ at: 3, better: 'size', loss: 3 }] },
+      { stacks: two, line: bigPot, ...loser, twists: [{ at: 3, better: 'size', loss: 7 }] },
       'Wrong size',
-      'The idea was right, but the size on the river gives up about 3\u00a0bb on average.',
+      'The idea was right, but the size on the river gives up about 7\u00a0bb on average.',
     ],
     [
       'a missed bet in a hand that was won',
-      { stacks: two, line: '600 c | x 800 c | x 1600 c | x x', ...winner, twists: [{ at: 3, better: 'bet', loss: 4 }] },
+      { stacks: two, line: '600 c | x 800 c | x 1600 c | x x', ...winner, twists: [{ at: 3, better: 'bet', loss: 10 }] },
       'Chance missed',
-      'You won, but a bet on the river is worth about 4\u00a0bb more on average.',
+      'You won, but a bet on the river is worth about 10\u00a0bb more on average.',
     ],
     [
       'a missed bet in a hand with a split pot',
-      { stacks: two, line: '600 c | x 800 c | x 1600 c | x x', ...equal, twists: [{ at: 3, better: 'bet', loss: 4 }] },
+      { stacks: two, line: '600 c | x 800 c | x 1600 c | x x', ...equal, twists: [{ at: 3, better: 'bet', loss: 10 }] },
       'Chance missed',
-      'The pot was split, but a bet on the river is worth about 4\u00a0bb more on average.',
+      'The pot was split, but a bet on the river is worth about 10\u00a0bb more on average.',
     ],
     [
       'a missed bet in a hand that was lost',
-      { stacks: two, line: '600 c | x 800 c | x 1600 c | x x', ...loser, twists: [{ at: 3, better: 'bet', loss: 4 }] },
+      { stacks: two, line: '600 c | x 800 c | x 1600 c | x x', ...loser, twists: [{ at: 3, better: 'bet', loss: 10 }] },
       'Chance missed',
-      'Whatever the cards did this time, a bet on the river is worth about 4\u00a0bb more on average.',
+      'Whatever the cards did this time, a bet on the river is worth about 10\u00a0bb more on average.',
     ],
     [
       'a bad call that lost',
@@ -245,6 +249,15 @@ describe('a mistake is named, whatever the cards did', () => {
     ],
   ])('%s', (_, tale, label, text) => check(tale, 'bad', label, text));
 
+  it('gives a win chance that nobody can know exactly as a span, and leaves it out close to the price', () => {
+    const call = (line: string, equity: number, loss: number): Tale => ({ stacks: two, line, ...winner, twists: [{ at: 3, better: 'fold', loss, equity, isRough: true }] });
+    check(call(calledDown, 0.05, 12), 'bad', 'Got lucky', /^The call on the river needed 26% and had 0 to 15%, so over time it loses /);
+    expect(outcomeOf(call('600 c | 800 c | 1600 c | 4000 c', 0.22, 5)).text).toMatch(/^The call on the river won this time, but over time it loses at least [\d.]+\u00a0bb\.$/);
+    const right: Tale = { stacks: two, line: calledDown, ...loser, holes: ['QcQd', 'AhAd'], twists: [{ at: 3, equity: 0.5, isRough: true }] };
+    check(right, 'neutral', 'Right call', /you had 40 to 60% against all the hands Bot 1 can have here and needed only 26%/);
+    expect(outcomeOf({ ...right, twists: [{ at: 3, equity: 0.32, isRough: true }] }).label).toBe('Second best');
+  });
+
   it('admits that a wrong fold would have lost once the winner has shown', () => {
     const tale: Tale = {
       stacks: [20_000, 20_000, 20_000],
@@ -264,8 +277,8 @@ describe('a mistake is named, whatever the cards did', () => {
 
 describe('a small slip', () => {
   it('is a neutral remark', () => {
-    const twist: Twist = { at: 3, better: 'quiet', loss: 0.5 };
-    check({ stacks: two, line: bigPot, ...loser, twists: [twist] }, 'neutral', 'Small slip', 'Checking on the river is better by about 0.5\u00a0bb on average, however the cards fall.');
+    const twist: Twist = { at: 3, better: 'quiet', loss: 1.7 };
+    check({ stacks: two, line: bigPot, ...loser, twists: [twist] }, 'neutral', 'Small slip', 'Checking on the river is better by at least 0.4\u00a0bb on average, however the cards fall.');
   });
 
   it('is small for the pot, and the only kind of error in the hand', () => {
@@ -275,10 +288,10 @@ describe('a small slip', () => {
       const { review } = tell({ stacks: two, line: bigPot, ...loser, twists });
       return [review.outcome, review.decisions.filter((d) => !d.verdict.free).map((d) => d.verdict.grade)];
     };
-    expect(told(rare(3, 1))).toEqual([expect.objectContaining({ tone: 'neutral', label: 'Small slip' }), ['inaccuracy']]);
+    expect(told(rare(3, 2.5))).toEqual([expect.objectContaining({ tone: 'neutral', label: 'Small slip' }), ['inaccuracy']]);
     expect(told(rare(3, 15))).toEqual([expect.objectContaining({ tone: 'bad', label: 'Avoidable', text: expect.stringMatching(/15\u00a0bb/) }), ['inaccuracy']]);
     // The slip cost more, but it was not all that went wrong.
-    expect(told(rare(3, 1), { at: 1, better: 'quiet', loss: 0.9 })).toEqual([
+    expect(told(rare(3, 2.5), { at: 1, better: 'quiet', loss: 0.9 })).toEqual([
       expect.objectContaining({ tone: 'bad', label: 'Avoidable', text: expect.stringMatching(/on the river/) }),
       ['mistake', 'inaccuracy'],
     ]);
@@ -291,7 +304,7 @@ describe('a small slip', () => {
     // Only a hand without any error is all good.
     check({ ...tale, ...winner, chances: [0.85, 0.9, 0.84, 1] }, 'neutral', 'Held up', 'You were an 84% favourite when the money went in, and it held.');
     // The last money went in with a slip, so that is what the hand has to teach.
-    const twice: Twist[] = [...(tale.twists ?? []), { at: 2, better: 'quiet', loss: 0.19 }];
+    const twice: Twist[] = [...(tale.twists ?? []), { at: 2, better: 'quiet', loss: 0.6 }];
     check({ ...tale, twists: twice, chances: [0.85, 0.9, 0.92, 0] }, 'neutral', 'Small slip', /on the flop/);
     check(tale, 'neutral', 'Small slip', /on the flop/);
   });
@@ -477,15 +490,15 @@ describe('against a player with a style of their own', () => {
   });
 
   it('looks past a small slip to what was worth much more, and nothing else', () => {
-    const slip: Twist = { at: 3, better: 'quiet', loss: 0.3 };
+    const slip: Twist = { at: 3, better: 'quiet', loss: 0.8 };
     const told = (...twists: Twist[]): readonly [Outcome, number] => {
       const { outcome, focus } = tell({ stacks: two, line: '600 c | 800 c | x x | x 1200 c', ...loser, twists }).review;
       return [outcome, focus];
     };
-    const own = 'Checking on the river is better by about 0.3\u00a0bb on average, however the cards fall.';
+    const own = 'Checking on the river is better by at least 0.3\u00a0bb on average, however the cards fall.';
     expect(told(slip)).toEqual([{ tone: 'neutral', label: 'Small slip', text: own }, 3]);
     expect(told(honestBet, slip)).toEqual([
-      { tone: 'neutral', label: 'Small slip', text: 'The slip on the river gives up only about 0.3\u00a0bb, but against Gus there was about 2.3\u00a0bb more in this hand.' },
+      { tone: 'neutral', label: 'Small slip', text: 'The slip on the river gives up at least 0.3\u00a0bb, but against Gus there was about 2.3\u00a0bb more in this hand.' },
       1,
     ]);
     // Not much more, or no small slip: then it is about the error.

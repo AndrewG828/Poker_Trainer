@@ -1,7 +1,7 @@
 /** When no reason of the situation can be proved: what the pot, the price and the result say, and nothing else. */
 import { isBlurred, isPreflop, isRiver, isWorthThePot, playsOn, sparePoints, worth } from '../conditions';
 import { highestEv, trust } from '../facts';
-import { average, chips, doing, isVisible, lead, made, opponent, priceSentence, rivalName, stakes } from '../phrases';
+import { average, chance, chips, cost, doing, isVisible, lead, made, opponent, priceSentence, rivalName, stakes } from '../phrases';
 import { isPlausible } from '../price';
 import type { Spot } from '../spot';
 import { capital, counted, percent } from '../words';
@@ -29,6 +29,8 @@ function looksOdd(s: Spot): boolean {
   const top = highestEv(s.facts.options);
   return top !== undefined && top.ev - s.me.ev > s.tolerance;
 }
+
+const worthText = (s: Spot): string => (playsOn(s) ? percent(s.likes) : chance(s));
 
 function priceHeadline(s: Spot): string {
   if (sparePoints(s) === 0) return 'Right at the price';
@@ -86,7 +88,7 @@ export const PLAIN: readonly Template[] = [
     when: (s) => !s.facing && !isPreflop(s) && s.folds === null && s.had >= 0.6,
     headline: () => 'Strong hand: bet',
     body: (s) => {
-      const had = percent(s.had);
+      const had = chance(s);
       return [
         lead(s, 'Good bet', `with ${made(s)} you win ${had} of the time, so you want more chips in the middle.${stakes(s)}`),
         lead(s, 'Good bet', `you win ${had} of the time here, and every chip that goes in now is worth more to you than to anybody else.${stakes(s)}`),
@@ -103,7 +105,7 @@ export const PLAIN: readonly Template[] = [
     when: (s) => trust(s.facts) !== 'solver',
     headline: () => 'Probably not the best play',
     body: (s) => {
-      const better = `${capital(doing(s, s.best))} looks better by about ${average(s, s.verdict.loss)}.`;
+      const better = `${capital(doing(s, s.best))} looks better by ${cost(s)}.`;
       return [`${roughly(s)} ${better}`, `${better} Take that as an estimate: this spot is too complex for an exact answer.`];
     },
     terms: ['ev'],
@@ -120,8 +122,8 @@ export const PLAIN: readonly Template[] = [
     body: (s) => {
       const praise = s.did === 'fold' ? 'Good fold' : 'Good call';
       return [
-        lead(s, praise, `you needed ${percent(s.need)}, and this hand ${playsOn(s) ? 'plays like' : 'has'} ${percent(worth(s))}.${stakes(s)}`),
-        lead(s, praise, `${priceSentence(s)}${playsOn(s) ? `, and over the rest of the hand yours is worth ${percent(worth(s))}` : ` and had ${percent(worth(s))}`}.${stakes(s)}`),
+        lead(s, praise, `you needed ${percent(s.need)}, and this hand ${playsOn(s) ? 'plays like' : 'has'} ${worthText(s)}.${stakes(s)}`),
+        lead(s, praise, `${priceSentence(s)}${playsOn(s) ? `, and over the rest of the hand yours is worth ${worthText(s)}` : ` and had ${worthText(s)}`}.${stakes(s)}`),
       ];
     },
     terms: ['pot-odds', 'realised-equity'],
@@ -136,7 +138,7 @@ export const PLAIN: readonly Template[] = [
     headline: playHeadline,
     body: (s) => {
       if (s.mode === 'correct') {
-        const more = `about ${average(s, s.verdict.loss)}`;
+        const more = cost(s);
         return [
           `${capital(doing(s, s.best))} earns ${more} more than ${doing(s, s.me)} here.`,
           `With ${made(s)}, ${doing(s, s.best)} is better than ${doing(s, s.me)} by ${more}.`,
@@ -146,7 +148,7 @@ export const PLAIN: readonly Template[] = [
       if (s.me !== s.best) {
         const both = `${doing(s, s.best)} and ${doing(s, s.me)}`;
         if (isBlurred(s)) {
-          return [`Nothing wrong with that: ${doing(s, s.best)} looks a little better with ${made(s)}, but the two are too close to matter.`];
+          return [`Nothing wrong with that: ${doing(s, s.best)} looks a little better with ${made(s)}, but the two are too close to tell apart.`];
         }
         return [
           `${capital(both)} are worth about the same here, so nothing is lost.`,

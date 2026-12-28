@@ -55,8 +55,10 @@ export function Cost({ decision: { verdict }, units }: VerdictProps) {
   if (!isVisible(verdict.loss, units)) return null;
   return (
     <span className="rv-cost num">
-      <span className="sr-only">costs about </span>
-      <span aria-hidden="true">−</span>
+      <span className="sr-only">costs {verdict.unsure && 'at least '}about </span>
+      <span aria-hidden="true">
+        {verdict.unsure && <small>at least </small>}−
+      </span>
       {formatAverageWithUnit(verdict.loss, units)}
     </span>
   );

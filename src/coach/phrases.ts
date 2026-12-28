@@ -1,7 +1,7 @@
 /** Building blocks for sentences about one decision. */
 import type { OptionFacts, SpotKind } from '@/brain/types';
 import type { Position } from '@/poker/types';
-import { isPlausible } from './price';
+import { chanceText, isPlausible } from './price';
 import { callPrice, potShare, type Spot } from './spot';
 import type { ActionClass, Level } from './types';
 import {
@@ -12,6 +12,7 @@ import {
   capital,
   counted,
   from,
+  givenUp,
   handName,
   inSimpleWords,
   isPair,
@@ -170,6 +171,10 @@ export function sizeOf(s: Spot, o: OptionFacts): string {
 /* Figures                                                             */
 /* ------------------------------------------------------------------ */
 
+export const chance = (s: Spot): string => chanceText(s.facts);
+
+export const cost = (s: Spot): string => givenUp(s.verdict, s.facts.bb, s.units);
+
 export const winsWhenCalled = (s: Spot): string => percent(s.folds?.equityWhenCalled ?? 0);
 export const foldsGot = (s: Spot): string => percent(s.folds?.folds ?? 0);
 export const foldsNeeded = (s: Spot): string => percent(s.folds?.needed ?? 0);
@@ -195,7 +200,7 @@ export const losesValue = (s: Spot): boolean => s.likes < s.had - 0.05 && isPlau
 const losesMost = (s: Spot): boolean => s.likes < s.had - 0.05 && !isPlausible(s.likes, s.had) && s.leftAfterCall > 0;
 
 /** Win chance now, and what is left of it over the rest of the hand if that is clearly different. */
-export function hadText(s: Spot, had = percent(s.had)): string {
+export function hadText(s: Spot, had = chance(s)): string {
   if (losesValue(s)) return `${had}, which plays like ${percent(s.likes)}`;
   return losesMost(s) ? `${had}, most of which later bets would take away` : had;
 }
@@ -236,17 +241,17 @@ export const inBalancedPlay = (s: Spot, text: string): string =>
 export function stakes(s: Spot): string {
   const { verdict, did, should, gain, alternative } = s;
   if (s.mode !== 'correct') {
-    if (!alternative || gain <= s.tolerance || !isVisible(s, gain)) return '';
+    if (!alternative || gain <= s.certainGap || !isVisible(s, gain)) return '';
     return ` ${capital(doing(s, s.me))} is worth about ${average(s, gain)} more than ${doing(s, alternative)}.`;
   }
   if (!isVisible(s, verdict.loss) || did === should) return '';
-  const loss = average(s, verdict.loss);
+  const loss = cost(s);
   if (did === 'fold') {
-    return should === 'passive' ? ` Folding gives up about ${loss}.` : ` ${capital(doing(s, s.best))} is worth about ${loss} more.`;
+    return should === 'passive' ? ` Folding gives up ${loss}.` : ` ${capital(doing(s, s.best))} is worth ${loss} more.`;
   }
-  if (should === 'fold') return ` Folding saves about ${loss}.`;
+  if (should === 'fold') return ` Folding saves ${loss}.`;
   const quiet = s.facing ? 'Just calling' : 'Checking';
-  return did === 'passive' ? ` ${quiet} gives up about ${loss}.` : ` ${quiet} is better by about ${loss}.`;
+  return did === 'passive' ? ` ${quiet} gives up ${loss}.` : ` ${quiet} is better by ${loss}.`;
 }
 
 type Texts = readonly string[];

@@ -685,6 +685,8 @@ function Charts() {
           <PriceBar price={{ kind: 'call', needed: 0.25, had: 0.34, playsLike: 0.33 }} />
           <PriceBar price={{ kind: 'call', needed: 0.33, had: 0.36, playsLike: 0.24 }} />
           <PriceBar price={{ kind: 'call', needed: 0.31, had: 0.12, playsLike: 0.1 }} />
+          <PriceBar price={{ kind: 'call', needed: 0.41, had: 0.38, playsLike: null, span: [0.3, 0.45] }} />
+          <PriceBar price={{ kind: 'call', needed: 0.27, had: 0.52, playsLike: null, span: [0.4, 0.65] }} />
           <PriceBar price={{ kind: 'bet', foldsNeeded: 0.4, folds: 0.52, equityWhenCalled: 0.21 }} />
           <PriceBar price={{ kind: 'bet', foldsNeeded: 0, folds: 0.38, equityWhenCalled: 0.64 }} />
         </div>

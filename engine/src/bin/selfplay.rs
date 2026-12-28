@@ -30,7 +30,7 @@ fn env(name: &str, default: f64) -> f64 {
 pub fn fast(effort: f64) -> Limits {
     let i = |x: f64| (x * effort.sqrt()).round() as u32;
     let w = effort.sqrt();
-    Limits { post: [0.0, 2.5e5 * w, 1.6e5 * w, 1.6e5 * w], pre: (120.0 * w) as usize, enough: [i(40.0), i(90.0), i(120.0), i(160.0)], crowd: (150_000, 1.2e8 * effort), rough: true }
+    Limits { post: [0.0, 2.5e5 * w, 1.6e5 * w, 1.6e5 * w], raised_flop: 0.0, pre: (120.0 * w) as usize, enough: [i(40.0), i(90.0), i(120.0), i(160.0)], crowd: (150_000, 1.2e8 * effort), rough: true }
 }
 
 fn main() {

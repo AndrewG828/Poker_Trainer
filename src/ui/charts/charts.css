@@ -63,6 +63,7 @@
 /* ---- price ---- */
 .ch-price { display: grid; gap: 8px; --c: var(--mistake); }
 .ch-price[data-enough="true"] { --c: var(--best); }
+.ch-price[data-enough="close"] { --c: var(--text-2); }
 .ch-price-words { display: flex; justify-content: space-between; gap: 12px; font: var(--type-sub); color: var(--text-2); }
 .ch-price-words span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .ch-price-words b { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
@@ -72,6 +73,7 @@
 .ch-price-fill { position: absolute; inset: 0; border-radius: 5px; overflow: hidden; }
 /* 0 % and 100 % lie half a dot inside the track, or the dot would hang over its ends. All marks share this scale. */
 .ch-price-fill::before { content: ""; position: absolute; inset: 0; background: var(--c); opacity: .55; translate: calc(-100% + 8px + (100% - 16px) * var(--v)) 0; animation: ch-fill calc(.7s * var(--slide)) var(--ease-move) backwards; }
+.ch-price-span { position: absolute; inset: 0 auto; left: calc(8px + (100% - 16px) * var(--low)); width: calc((100% - 16px) * (var(--high) - var(--low))); border-radius: 5px; background: var(--c); opacity: .5; }
 .ch-price-need { position: absolute; top: -6px; bottom: -6px; left: calc(8px + (100% - 16px) * var(--need)); width: 3px; margin-left: -1.5px; border-radius: 2px; background: #FFF; box-shadow: 0 0 0 1.5px var(--surface-solid); }
 /* Without a width of its own, or it would reach out of the card and let the page scroll sideways. */
 .ch-price-run { position: absolute; inset: 0 auto 0 0; width: 0; translate: calc(8px + (100cqw - 16px) * var(--v)) 0; animation: ch-run calc(.7s * var(--slide)) var(--ease-move) backwards; }

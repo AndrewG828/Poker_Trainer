@@ -3,7 +3,7 @@ import type { OptionFacts } from '@/brain/types';
 import { classShare, drawShare, equityWhenCalled, hasCardsToCome, isPreflop } from '../conditions';
 import { addedBy } from '../facts';
 import { lossShare } from '../grade';
-import { average, chips, sizeOf, theBet } from '../phrases';
+import { chips, cost, sizeOf, theBet } from '../phrases';
 import { callPrice, potShare, type Spot } from '../spot';
 import { capital, percent } from '../words';
 import type { Template } from './template';
@@ -20,20 +20,20 @@ const flushDrawHits = (s: Spot): number => 9 / (52 - 2 - s.facts.board.length);
 
 /** Too little to call the size wrong. */
 const isNearlyRight = (s: Spot): boolean =>
-  s.verdict.grade === 'inaccuracy' && lossShare(s.verdict.lossBb, s.facts.pot / s.facts.bb) <= 0.05;
+  s.verdict.grade === 'inaccuracy' && !s.verdict.unsure && lossShare(s.verdict.lossBb, s.facts.pot / s.facts.bb) <= 0.05;
 
 /** The plain comparison, in two ways. */
 function plain(s: Spot): readonly string[] {
-  const [mine, better, loss] = [theBet(s, s.me), theBet(s, s.best), average(s, s.verdict.loss)];
+  const [mine, better, loss] = [theBet(s, s.me), theBet(s, s.best), cost(s)];
   const play = `${s.me.action.kind === 'bet' ? 'Betting' : 'Raising'} was ${s.hand.aggressive >= 0.5 ? 'right' : 'fine'}`;
   return isNearlyRight(s)
     ? [
-        `${play}. ${capital(better)} is only a little better than ${mine}, by about ${loss}.`,
-        `${play}, and the size nearly was too: ${better} earns about ${loss} more.`,
+        `${play}. ${capital(better)} is only a little better than ${mine}, by ${loss}.`,
+        `${play}, and the size nearly was too: ${better} earns ${loss} more.`,
       ]
     : [
-        `${play}, but ${better} earns about ${loss} more than ${mine}.`,
-        `${play}, the size was not: ${better} earns about ${loss} more than ${mine}.`,
+        `${play}, but ${better} earns ${loss} more than ${mine}.`,
+        `${play}, the size was not: ${better} earns ${loss} more than ${mine}.`,
       ];
 }
 
@@ -85,7 +85,7 @@ export const SIZES: readonly Template[] = [
       const better = capital(sizeOf(s, s.best));
       return [
         `${capital(atSize(s, s.me))}, mostly better hands call, and you win only ${now} against them. ${better} keeps worse ones in too, and you win ${then} when called.`,
-        `This size drives out the hands you beat, so you win only ${now} when called. ${better} would leave you ${then} and is better by about ${average(s, s.verdict.loss)}.`,
+        `This size drives out the hands you beat, so you win only ${now} when called. ${better} would leave you ${then} and is better by ${cost(s)}.`,
       ];
     },
     terms: ['value-bet'],
@@ -99,7 +99,7 @@ export const SIZES: readonly Template[] = [
     when: (s) => s.verdict.sizeOnly,
     headline: (s) => (isNearlyRight(s) ? 'Right idea, nearly the right size' : 'Right idea, wrong size'),
     body: (s) => {
-      const loss = average(s, s.verdict.loss);
+      const loss = cost(s);
       const size = capital(theBet(s, s.best));
       const mine = s.me.response;
       const better = s.best.response;
@@ -108,21 +108,21 @@ export const SIZES: readonly Template[] = [
       const risked = addedBy(s.facts, s.me);
       if (isPreflop(s) && risked >= 2 * addedBy(s.facts, s.best)) {
         return [
-          `Raising was right, but ${chips(s, risked)} is a lot to risk for the ${chips(s, s.facts.pot)} in the middle. ${size} earns about ${loss} more.`,
-          `This puts in ${chips(s, risked)} to win ${chips(s, s.facts.pot)}. ${size} risks far less and is better by about ${loss}.`,
+          `Raising was right, but ${chips(s, risked)} is a lot to risk for the ${chips(s, s.facts.pot)} in the middle. ${size} earns ${loss} more.`,
+          `This puts in ${chips(s, risked)} to win ${chips(s, s.facts.pot)}. ${size} risks far less and is better by ${loss}.`,
         ];
       }
       if (isBigger(s) && better.equityWhenCalled >= 0.55) {
         const paid = `${percent(1 - better.fold)} of the time, and you win ${percent(better.equityWhenCalled)} then`;
-        return [`${size} still gets action ${paid}. It earns about ${loss} more.`, ...plain(s)];
+        return [`${size} still gets action ${paid}. It earns ${loss} more.`, ...plain(s)];
       }
       if (isBigger(s) && better.equityWhenCalled < 0.5 && better.fold >= mine.fold + 0.05) {
-        return [`${size} gets ${then} folds instead of ${now}. That is worth about ${loss} more.`, ...plain(s)];
+        return [`${size} gets ${then} folds instead of ${now}. That is worth ${loss} more.`, ...plain(s)];
       }
       if (!isBigger(s) && mine.fold - better.fold <= 0.08) {
         const many = better.fold > mine.fold ? 'even more folds' : 'nearly as many folds';
         const same = then === now ? `just as many folds, ${now},` : `${many}, ${then} against ${now},`;
-        return [`${size} gets ${same} and risks less. It is better by about ${loss}.`, ...plain(s)];
+        return [`${size} gets ${same} and risks less. It is better by ${loss}.`, ...plain(s)];
       }
       return plain(s);
     },

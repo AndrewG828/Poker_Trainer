@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import type { DecisionFacts } from '@/brain/types';
-import { needed } from '@/coach/price';
+import { chanceText, needed } from '@/coach/price';
 import { asTheyPlay } from '@/coach/reads';
 import { reviewDecision } from '@/coach/review';
 import type { ReadNote, ReviewedDecision } from '@/coach/types';
@@ -143,7 +143,7 @@ function Needs({ facts }: { readonly facts: DecisionFacts }) {
   return (
     <div className="rv-needs">
       <p className="rv-win">
-        Win chance <b>{formatPercent(facts.equity)}</b>
+        Win chance <b>{chanceText(facts)}</b>
       </p>
       {facts.toCall > 0 && (
         <p className="rv-win">

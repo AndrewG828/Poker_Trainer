@@ -23,6 +23,7 @@ import {
   betWord,
   byLevel,
   chips,
+  cost,
   doing,
   folds,
   foldsGot,
@@ -146,10 +147,10 @@ export const PREFLOP: readonly Template[] = [
     body: (s) => {
       const all = countingTheRest(s);
       if (all) return [lead(s, 'Good fold', all)];
-      const cost = s.mode === 'correct' ? `, so calling loses about ${average(s, s.verdict.loss)}` : '';
+      const soItLoses = s.mode === 'correct' ? `, so calling loses ${cost(s)}` : '';
       const has = verb(s, 'has', 'have');
       return [
-        lead(s, 'Good fold', `you needed ${percent(s.need)}. ${capital(hand(s))} ${has} ${percent(s.had)} ${allInRange(s)}${cost}.`),
+        lead(s, 'Good fold', `you needed ${percent(s.need)}. ${capital(hand(s))} ${has} ${percent(s.had)} ${allInRange(s)}${soItLoses}.`),
         lead(s, 'Good fold', `${hand(s)} ${has} only ${percent(s.had)} ${allInRange(s)}, and the price asked for ${percent(s.need)}.${stakes(s)}`),
       ];
     },
@@ -184,15 +185,15 @@ export const PREFLOP: readonly Template[] = [
     headline: () => 'Too loose from this seat',
     body: (s) => {
       const play = s.did !== 'aggressive' ? 'Playing' : s.level === 'beginner' ? 'Raising' : 'Opening';
-      const cost = `${play} it costs about ${average(s, s.verdict.loss)}.`;
+      const itCosts = `${play} it costs ${cost(s)}.`;
       const is = verb(s, 'is', 'are');
       const start = `${capital(hand(s))} ${is} a fold ${fromHere(s)}: ${playersBehind(s)} still behind you`;
       if (!s.folds || !foldsAreKnown(s.facts) || s.did !== 'aggressive') {
-        return [`${start}. ${cost}`, `${capital(hand(s))} ${is} too weak to play first ${fromHere(s)}. ${cost}`];
+        return [`${start}. ${itCosts}`, `${capital(hand(s))} ${is} too weak to play first ${fromHere(s)}. ${itCosts}`];
       }
       return [
-        `${start}, and you win only ${winsWhenCalled(s)} when called. ${cost}`,
-        `After a raise here somebody plays on ${staysInShare(s)} of the time, and then ${hand(s)} ${verb(s, 'wins', 'win')} only ${winsWhenCalled(s)}. ${cost}`,
+        `${start}, and you win only ${winsWhenCalled(s)} when called. ${itCosts}`,
+        `After a raise here somebody plays on ${staysInShare(s)} of the time, and then ${hand(s)} ${verb(s, 'wins', 'win')} only ${winsWhenCalled(s)}. ${itCosts}`,
       ];
     },
     terms: ['range', 'position'],
@@ -238,7 +239,7 @@ export const PREFLOP: readonly Template[] = [
     headline: (s) => (s.level === 'beginner' ? 'Strong enough to raise' : 'Strong enough to open'),
     body: (s) => {
       const { behind } = s.facts;
-      const more = `raising earns about ${average(s, s.verdict.loss)} more than folding`;
+      const more = `raising earns ${cost(s)} more than folding`;
       const reason =
         behind <= 3
           ? `Only ${counted(behind, 'player')} ${behind === 1 ? 'is' : 'are'} left, and ${more}`
@@ -264,7 +265,7 @@ export const PREFLOP: readonly Template[] = [
       neverLimps(s)
         ? [
             `If a hand is good enough to play here, raise it. A raise can win the ${chips(s, s.facts.pot)} in the middle right away; a call cannot.`,
-            `Just calling the big blind lets everyone in cheaply. A raise can win the ${chips(s, s.facts.pot)} at once, and it earns about ${average(s, s.verdict.loss)} more.`,
+            `Just calling the big blind lets everyone in cheaply. A raise can win the ${chips(s, s.facts.pot)} at once, and it earns ${cost(s)} more.`,
           ]
         : [
             `${capital(hand(s))} ${verb(s, 'wins', 'win')} ${percent(s.had)} against the big blind, so a bigger pot is good for you.${stakes(s)}`,
@@ -379,7 +380,7 @@ export const PREFLOP: readonly Template[] = [
     when: (s) => s.facts.spot === 'vs-limp' && s.facing && s.had >= s.need && callCosts(s) > 0,
     headline: () => 'Cheap, but still a fold',
     body: (s) => {
-      const loses = s.mode === 'correct' ? `loses about ${average(s, s.verdict.loss)}` : `would lose about ${average(s, callCosts(s))}`;
+      const loses = s.mode === 'correct' ? `loses ${cost(s)}` : `would lose about ${average(s, callCosts(s))}`;
       const weak = `${hand(s)} ${verb(s, 'is', 'are')} too weak even at this price, and calling ${loses}`;
       // The win chance is measured against those who are in. That it is above the price needs a word.
       const why =
@@ -436,16 +437,16 @@ export const PREFLOP: readonly Template[] = [
     body: (s) => {
       const plays = `${verb(s, 'plays', 'play')} like ${percent(s.likes)}`;
       const even = s.facts.inPosition ? '' : s.level === 'beginner' ? ', although you act first' : ', even out of position';
-      const cost = `it cost ${chips(s, s.facts.toCall)} to win ${chips(s, s.facts.pot)}`;
+      const price = `it cost ${chips(s, s.facts.toCall)} to win ${chips(s, s.facts.pot)}`;
       if (s.mode === 'correct') {
         return [
-          `${capital(cost)}, so you needed only ${percent(s.need)}. ${capital(hand(s))} ${verb(s, 'has', 'have')} ${percent(s.had)} ${againstRaise(s)} and ${plays}.`,
-          `You needed only ${percent(s.need)} here, because your big blind is already in the pot. ${capital(hand(s))} ${plays}${even}, so folding gives up about ${average(s, s.verdict.loss)}.`,
+          `${capital(price)}, so you needed only ${percent(s.need)}. ${capital(hand(s))} ${verb(s, 'has', 'have')} ${percent(s.had)} ${againstRaise(s)} and ${plays}.`,
+          `You needed only ${percent(s.need)} here, because your big blind is already in the pot. ${capital(hand(s))} ${plays}${even}, so folding gives up ${cost(s)}.`,
         ];
       }
       return [
         lead(s, s.level === 'beginner' ? 'Good call' : 'Good defence', `you needed only ${percent(s.need)}, and ${hand(s)} ${plays}${even}.`),
-        lead(s, 'Good call', `${cost}, so ${percent(s.need)} was enough. ${capital(hand(s))} ${plays}${even}.`),
+        lead(s, 'Good call', `${price}, so ${percent(s.need)} was enough. ${capital(hand(s))} ${plays}${even}.`),
       ];
     },
     terms: ['pot-odds', 'realised-equity'],
@@ -567,7 +568,7 @@ export const PREFLOP: readonly Template[] = [
       s.facts.behind >= (s.facts.position === 'SB' ? 1 : 2),
     headline: () => "Raise or fold, don't call",
     body: (s) => {
-      const better = `${capital(doing(s, s.best))} is better by about ${average(s, s.verdict.loss)}.`;
+      const better = `${capital(doing(s, s.best))} is better by ${cost(s)}.`;
       if (s.facts.position === 'SB') {
         return [
           `From the small blind a call leaves the big blind behind you, and you act first on every later street. ${better}`,
@@ -658,7 +659,7 @@ export const PREFLOP: readonly Template[] = [
           `${capital(hand(s))} ${verb(s, 'is', 'are')} in the best ${top} of the hands you can have here. Fold those too, and ${rivalName(s)} can re-raise with anything.`,
         ],
         expert: [
-          `MDF against this size is ${percent(1 - limit)}, and ${hand(s)} ${verb(s, 'is', 'are')} in the top ${top} of your range. Folding gives up about ${average(s, s.verdict.loss)}.`,
+          `MDF against this size is ${percent(1 - limit)}, and ${hand(s)} ${verb(s, 'is', 'are')} in the top ${top} of your range. Folding gives up ${cost(s)}.`,
           `If you fold more than ${most} of your range, ${rivalName(s)} profits with any two cards. ${capital(hand(s))} ${verb(s, 'sits', 'sit')} in your top ${top}.`,
         ],
       });

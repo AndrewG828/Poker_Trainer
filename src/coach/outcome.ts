@@ -10,10 +10,10 @@ import type { Card, HandState, Hole, Street } from '@/poker/types';
 import { chosenOption, mainVillain, optionClass } from './facts';
 import { lossShare } from './grade';
 import { isAggressive, steps, type Step } from './line';
-import { isPlausible, needed, playsLike } from './price';
+import { chanceText, isCloseToPrice, isPlausible, needed, playsLike } from './price';
 import { asTheyPlay } from './reads';
 import type { Outcome, OutcomeTone, ReviewedDecision } from './types';
-import { average, capital, handName, isOnePair, listed, madeName, percent, withArticle, type Units } from './words';
+import { average, capital, givenUp, handName, isOnePair, listed, madeName, percent, withArticle, type Units } from './words';
 
 const HERO = 0;
 
@@ -118,9 +118,9 @@ const errorsIn = (decisions: readonly ReviewedDecision[]): readonly ReviewedDeci
 const costliest = (decisions: readonly ReviewedDecision[]): ReviewedDecision | undefined =>
   errorsIn(decisions).reduce<ReviewedDecision | undefined>((top, d) => (top && top.verdict.lossBb >= d.verdict.lossBb ? top : d), undefined);
 
-/** An inaccuracy that is small for the pot as well. One that balanced play makes now and then can still be expensive. */
+/** An inaccuracy that is small for the pot as well, or not even certain. One that balanced play makes now and then can still be expensive. */
 const isSlip = ({ facts, verdict }: ReviewedDecision): boolean =>
-  verdict.grade === 'inaccuracy' && lossShare(verdict.lossBb, facts.pot / facts.bb) <= SLIP;
+  verdict.grade === 'inaccuracy' && (verdict.unsure === true || lossShare(verdict.lossBb, facts.pot / facts.bb) <= SLIP);
 
 /**
  * The decision that a hand with an error in it teaches the most about: the most
@@ -144,42 +144,42 @@ function everyoneFoldedTo({ all, net }: Story, { event }: DecisionFacts): boolea
 function describeFoldError(s: Story, facts: DecisionFacts, raiseIsBest: boolean, loss: string): readonly [label: string, text: string] {
   const where = ON[facts.street];
   if (facts.toCall === 0) return ['Given away', `Checking ${where} was free, so there was no reason to give the hand up.`];
-  if (facts.spot === 'open') return ['Too tight', `This hand was worth playing: folding it gives up about ${loss} on average.`];
+  if (facts.spot === 'open') return ['Too tight', `This hand was worth playing: folding it gives up ${loss} on average.`];
   const saved = wouldHaveLost(s) === true ? 'it saved chips this time, but ' : '';
   const [had, need] = [facts.equity, needed(facts)];
   const why =
-    had > need && percent(had) !== percent(need)
-      ? `${where} you had ${percent(had)} and needed only ${percent(need)}`
+    had > need && percent(had) !== percent(need) && !isCloseToPrice(facts)
+      ? `${where} you had ${chanceText(facts)} and needed only ${percent(need)}`
       : `${raiseIsBest ? 'a raise' : 'a call'} ${where} was better`;
-  return ['Too tight', capital(`${saved}${why}, so folding gives up about ${loss} on average.`)];
+  return ['Too tight', capital(`${saved}${why}, so folding gives up ${loss} on average.`)];
 }
 
 /** Label and sentence for the decision that cost the most. */
 function describeError(s: Story, { facts, verdict, price }: ReviewedDecision): readonly [label: string, text: string] {
   const where = ON[facts.street];
-  const loss = average(verdict.lossBb * facts.bb, facts.bb, s.units);
+  const loss = givenUp(verdict, facts.bb, s.units);
   const kind = kindOf(facts);
   const best = optionClass(facts.options[verdict.best]);
 
   if (kind === 'fold') return describeFoldError(s, facts, best === 'aggressive', loss);
   if (verdict.sizeOnly) {
     const start = { won: 'You won', shared: 'The pot was split', lost: 'The idea was right' }[s.ending];
-    return ['Wrong size', `${start}, but the size ${where} gives up about ${loss} on average.`];
+    return ['Wrong size', `${start}, but the size ${where} gives up ${loss} on average.`];
   }
   if (best === 'aggressive') {
     const start = { won: 'You won, but', shared: 'The pot was split, but', lost: 'Whatever the cards did this time,' }[s.ending];
-    return ['Chance missed', `${start} a ${facts.toCall > 0 || facts.street === 0 ? 'raise' : 'bet'} ${where} is worth about ${loss} more on average.`];
+    return ['Chance missed', `${start} a ${facts.toCall > 0 || facts.street === 0 ? 'raise' : 'bet'} ${where} is worth ${loss} more on average.`];
   }
   if (kind === 'call') {
-    const better = `folding ${where} saves about ${loss} on average`;
+    const better = `folding ${where} saves ${loss} on average`;
     if (s.ending === 'shared') return ['Avoidable', `The pot was split this time, but ${better}.`];
     if (s.ending === 'lost') return ['Avoidable', `${capital(better)}, however the cards fall.`];
-    const [had, need] = [facts.equity, needed(facts)].map(percent);
-    return facts.equity < needed(facts) && had !== need
-      ? ['Got lucky', `The call ${where} needed ${need} and had ${had}, so over time it loses about ${loss}.`]
-      : ['Got lucky', `The call ${where} won this time, but over time it loses about ${loss}.`];
+    const [had, need] = [chanceText(facts), percent(needed(facts))];
+    return facts.equity < needed(facts) && had !== need && !isCloseToPrice(facts)
+      ? ['Got lucky', `The call ${where} needed ${need} and had ${had}, so over time it loses ${loss}.`]
+      : ['Got lucky', `The call ${where} won this time, but over time it loses ${loss}.`];
   }
-  const better = `${best === 'fold' ? 'folding' : facts.toCall > 0 ? 'just calling' : 'checking'} ${where} is better by about ${loss} on average`;
+  const better = `${best === 'fold' ? 'folding' : facts.toCall > 0 ? 'just calling' : 'checking'} ${where} is better by ${loss} on average`;
   if (s.ending === 'shared') return ['Avoidable', `The pot was split this time, but ${better}.`];
   if (s.ending === 'lost') return ['Avoidable', `${capital(better)}, however the cards fall.`];
   if (!everyoneFoldedTo(s, facts)) return ['Got lucky', `It won this time, but ${better}.`];
@@ -192,8 +192,7 @@ function describeError(s: Story, { facts, verdict, price }: ReviewedDecision): r
 
 /** A slip next to something that was worth much more against these very players. */
 function describeSlip({ units }: Story, { facts, verdict }: ReviewedDecision, { who, more }: { readonly who: string; readonly more: string }): string {
-  const loss = average(verdict.lossBb * facts.bb, facts.bb, units);
-  return `The slip ${ON[facts.street]} gives up only about ${loss}, but against ${who} there was ${more} in this hand.`;
+  return `The slip ${ON[facts.street]} gives up ${verdict.unsure ? '' : 'only '}${givenUp(verdict, facts.bb, units)}, but against ${who} there was ${more} in this hand.`;
 }
 
 /* ------------------------------------------------------------------ */
@@ -310,9 +309,9 @@ function describeFold(s: Story, decision: ReviewedDecision): Outcome {
   if (!read && (trivial || facts.street === 0)) return say('good', 'Clean', 'A clean fold, with nothing to improve.');
   const [need, had, likes] = [needed(facts), facts.equity, playsLike(facts) ?? facts.equity];
   const isShort = (share: number): boolean => share < need && percent(share) !== percent(need) && isPlausible(share, had);
-  if (likes >= need || (!isShort(had) && !isShort(likes))) return say('good', 'Clean', 'A fold that gives nothing away.');
+  if (likes >= need || isCloseToPrice(facts) || (!isShort(had) && !isShort(likes))) return say('good', 'Clean', 'A fold that gives nothing away.');
   const why = isShort(had)
-    ? `you had ${percent(had)} against ${handsAgainst(decision)} and needed ${percent(need)}`
+    ? `you had ${chanceText(facts)} against ${handsAgainst(decision)} and needed ${percent(need)}`
     : `you had ${percent(had)} on paper, but it plays like ${percent(likes)} and you needed ${percent(need)}`;
   const lost = wouldHaveLost(s);
   const label = read ? 'Good read' : 'Good fold';
@@ -325,8 +324,8 @@ function describeCall(s: Story): Outcome | null {
   const decision = lastInvestment(s);
   if (!decision || kindOf(decision.facts) !== 'call') return null;
   const call = factsBehind(decision);
-  const [had, need] = [call.equity, needed(call)].map(percent);
-  if (had === need || call.equity < needed(call)) return null;
+  const [had, need] = [chanceText(call), percent(needed(call))];
+  if (had === need || isCloseToPrice(call) || call.equity < needed(call)) return null;
   const chance = `had ${had} against ${handsAgainst(decision)} and needed only ${need}`;
   return s.net > 0
     ? say('good', decision.verdict.read ? 'Good read' : 'Good call', `You ${chance}.`)

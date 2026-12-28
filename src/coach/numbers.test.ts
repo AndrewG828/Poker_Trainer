@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { DecisionFacts, OptionFacts, RangeClass } from '@/brain/types';
 import type { ActionKind } from '@/poker/types';
 import { anyDecision, anyLevel, anyReadDecision } from './arbitrary';
+import { chanceSpan } from './doubt';
 import { applies, explain, numbersIn, wordings } from './explain';
 import { withSoundCalls } from './facts';
 import { BAD_BEAT, FIXTURES, MISSED_VALUE } from './fixtures';
@@ -64,6 +65,7 @@ function figures(raw: DecisionFacts, { loss }: Verdict): Figures {
   const kinds = [['fold'], ['check', 'call'], ['bet', 'raise']].map((names) => options.filter((o) => names.includes(o.action.kind)));
   const shares = [
     ...[facts.equity, facts.rangeEquity, price, likes, quiet / pot],
+    ...(chanceSpan(facts) ?? []),
     // The best hand of a range is in its top 1%, not in its top 0%.
     ...[facts.rank, 1 - facts.rank].map((x) => Math.max(0.01, x)),
     ...[nuts.hero, nuts.villain, blockers.value, blockers.bluffs, next?.hit ?? 0, next?.danger ?? 0, next?.volatility ?? 0],
@@ -124,7 +126,7 @@ interface Quantity {
 
 /** Numbers of a text with their units, read apart from `numbersIn`. */
 const quantities = (text: string): readonly Quantity[] =>
-  [...text.matchAll(/(under |over )?(?<![\w.])([\d,]*\d(?:\.\d+)?)(%|\u00a0bb)?(?![\w]|-bet)/gi)].map(([, bound = '', number, unit = '']) => ({
+  [...text.replace(/\d(?= to \d+%)/g, '$&%').matchAll(/(under |over )?(?<![\w.])([\d,]*\d(?:\.\d+)?)(%|\u00a0bb)?(?![\w]|-bet)/gi)].map(([, bound = '', number, unit = '']) => ({
     value: Number(number.replaceAll(',', '')),
     unit: unit.trim(),
     digits: number.split('.')[1]?.length ?? 0,

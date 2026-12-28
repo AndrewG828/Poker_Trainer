@@ -4,6 +4,7 @@
  */
 import type { DecisionFacts, OptionFacts, Tier } from '@/brain/types';
 import { classOf } from '@/poker/cards';
+import { gapError } from './doubt';
 import { handShares, highestEv, isInRange, LIVE, ofClass, optionClass, played, withSoundCalls, trust } from './facts';
 import { quietEv } from './price';
 import { asTheyPlay } from './reads';
@@ -25,6 +26,9 @@ const PURE = 0.97;
 /** In big blinds: the smallest amount a text can print. Advice has to be worth that much. */
 const LEAST_GAIN = 0.1;
 
+const LEAST_LOSS_BB = 0.05;
+const ERRORS_BEYOND_CHANCE = 1.5;
+
 /** Loss as a share of the pot up to which a decision is an inaccuracy, then a mistake. */
 const LIMITS: Readonly<Record<Level, { readonly inaccuracy: number; readonly mistake: number }>> = {
   beginner: { inaccuracy: 0.05, mistake: 0.1 },
@@ -45,6 +49,25 @@ export function tolerance(potBb: number, gapNoiseBb: number, tier: Tier): number
 /** The tolerance between two options of one decision, in big blinds. */
 export function gapTolerance(facts: DecisionFacts, a: OptionFacts, b: OptionFacts): number {
   return tolerance(facts.pot / facts.bb, Math.hypot(a.noise, b.noise) / facts.bb, trust(facts));
+}
+
+export function balancedTolerance(facts: DecisionFacts, a: OptionFacts, b: OptionFacts): number {
+  const usual = gapTolerance(facts, a, b);
+  return facts.street === 0 ? usual : Math.max(usual, gapError(facts, a, b) / facts.bb + LEAST_LOSS_BB);
+}
+
+export function certainGap(facts: DecisionFacts, a: OptionFacts, b: OptionFacts): number {
+  return balancedTolerance(facts, a, b) + (ERRORS_BEYOND_CHANCE * gapError(facts, a, b)) / facts.bb;
+}
+
+interface Charge {
+  readonly loss: number;
+  readonly certain: number;
+}
+
+function charge(facts: DecisionFacts, a: OptionFacts, b: OptionFacts, gap: number): Charge {
+  if (gap > certainGap(facts, a, b)) return { loss: gap, certain: gap };
+  return { loss: Math.max(0, gap - gapError(facts, a, b) / facts.bb), certain: 0 };
 }
 
 /**
@@ -178,23 +201,29 @@ function balancedVerdict(raw: DecisionFacts, level: Level): Verdict {
   const classEv = classShare >= LIVE ? Math.max(me.ev, usual) : me.ev;
 
   // Each step has its own tolerance: the noise of a check says nothing about two bet sizes.
-  const against = (rivals: readonly OptionFacts[]): number =>
-    gapTolerance(facts, highestEv(rivals.filter((o) => o !== me)) ?? me, me);
-  const tol = against(played(options));
-  const sizeTol = classShare >= LIVE ? against(played(peers)) : tol;
+  const bestOf = (rivals: readonly OptionFacts[]): OptionFacts => highestEv(rivals.filter((o) => o !== me)) ?? me;
+  const rival = bestOf(played(options));
+  const sizeRival = classShare >= LIVE ? bestOf(played(peers)) : rival;
+  const tol = balancedTolerance(facts, rival, me);
+  const sizeTol = balancedTolerance(facts, sizeRival, me);
 
   const classGap = Math.max(0, bestOption.ev - classEv) / bb;
   const sizeGap = Math.max(0, classEv - me.ev) / bb;
   const sizeShare = classShare > 0 ? me.freq / classShare : 0;
   // Frequencies of a hand that balanced play never brings here only excuse small gaps.
   const isKnownMix = isInRange(facts);
-  const mixExcuses = (gap: number, limit: number): boolean => isKnownMix || gap <= 3 * limit;
+  const noiseOf = (other: OptionFacts): number => gapTolerance(facts, other, me);
+  const mixExcuses = (gap: number, ...others: readonly OptionFacts[]): boolean =>
+    isKnownMix || gap <= 3 * Math.max(...others.map(noiseOf));
   // What balanced play does often has more to say for it than a play it never makes.
-  const mixIsFree = (gap: number, limit: number): boolean => gap <= mostNoise(potBb, 1) && mixExcuses(gap, limit);
-  const classFine = classGap <= tol || (classShare >= IN_MIX && mixIsFree(classGap, tol));
-  const sizeFine = sizeGap <= sizeTol || (me.freq >= LIVE && sizeShare >= IN_MIX && mixIsFree(sizeGap, sizeTol));
+  const mixIsFree = (gap: number, other: OptionFacts): boolean => gap <= mostNoise(potBb, 1) && mixExcuses(gap, other);
+  const classFine = classGap <= tol || (classShare >= IN_MIX && mixIsFree(classGap, rival));
+  const sizeFine = sizeGap <= sizeTol || (me.freq >= LIVE && sizeShare >= IN_MIX && mixIsFree(sizeGap, sizeRival));
 
-  const lossBb = (classFine ? 0 : classGap) + (sizeFine ? 0 : sizeGap);
+  const [classLoss, sizeLoss] = [classFine ? 0 : classGap, sizeFine ? 0 : sizeGap];
+  const [forClass, forSize] = [charge(facts, rival, me, classLoss), charge(facts, sizeRival, me, sizeLoss)];
+  const lossBb = forClass.loss + forSize.loss;
+  const certain = forClass.certain + forSize.certain;
   const free = classFine && sizeFine;
   let grade: Grade;
   if (free) {
@@ -207,10 +236,10 @@ function balancedVerdict(raw: DecisionFacts, level: Level): Verdict {
     grade = top ? 'best' : 'good';
   } else {
     const excused =
-      mixExcuses(lossBb, Math.max(tol, sizeTol)) &&
+      mixExcuses(classLoss + sizeLoss, rival, sizeRival) &&
       (classFine || classShare >= LIVE) &&
       (sizeFine || me.freq >= LIVE);
-    grade = severity({ loss: lossBb, excused }, potBb, facts.tier, level);
+    grade = severity({ loss: certain, excused }, potBb, facts.tier, level);
     // What a raise would have won in an estimated spot rests on a guess about who folds.
     // The harshest word is for what the price alone, or a play without a raise, can prove.
     if (grade === 'blunder' && facts.tier === 'estimate') {
@@ -229,6 +258,7 @@ function balancedVerdict(raw: DecisionFacts, level: Level): Verdict {
     best,
     // An obvious spot that was played wrong is an error like any other.
     trivial: obvious && free,
+    ...(!free && certain === 0 ? { unsure: true } : {}),
   };
 }
 
@@ -275,5 +305,6 @@ export function betterAgainstThem(facts: DecisionFacts, play: number): OptionFac
 export function verdict(facts: DecisionFacts, level: Level): Verdict {
   const balanced = balancedVerdict(facts, level);
   if (balanced.free || !isGoodRead(facts, balanced)) return balanced;
-  return { ...balanced, grade: 'good', loss: 0, lossBb: 0, free: true, sizeOnly: false, read: true };
+  const { unsure: _, ...rest } = balanced;
+  return { ...rest, grade: 'good', loss: 0, lossBb: 0, free: true, sizeOnly: false, read: true };
 }

@@ -73,7 +73,7 @@ describe('summarize', () => {
   it('compares a hand that balanced play never brings here with the best option instead of made-up frequencies', () => {
     const river = MISSED_VALUE.facts.decisions[3];
     const options = river.options.map((o, i) => ({ ...o, freq: i < 2 ? 0.5 : 0 }));
-    const [known] = withDecisions([{ ...river, options }]).decisions;
+    const [known] = withDecisions([{ ...river, options, rangeGrid: river.rangeGrid.map(() => 1) }]).decisions;
     expect(known.gto).toEqual({ fold: 0, passive: 0.5, aggressive: 0.5 });
     const [unknown] = withDecisions([{ ...river, options, rangeGrid: river.rangeGrid.map(() => 0) }]).decisions;
     expect(unknown.gto).toEqual({ fold: 0, passive: 0, aggressive: 1 });

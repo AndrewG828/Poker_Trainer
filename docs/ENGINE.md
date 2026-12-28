@@ -19,22 +19,24 @@ The engine works with *ranges*: for every player the likelihood of each of the 1
 
 ## Before the flop
 
-The complete betting game before the flop is solved with CFR+ (counterfactual regret minimisation) over the 169 kinds of starting hands. When players go on to the flop, the pot is divided by exact all-in equity plus a *realisation* term: how much more or less than its equity a hand is worth with this position, initiative and stack. Those terms are not rules of thumb. They were measured with the postflop solver on sampled flops for every common kind of pot (`engine/src/bin/calibrate.rs`), and the two solves were repeated until the charts stopped moving.
+The complete betting game before the flop is solved with CFR+ (counterfactual regret minimisation) over the 169 kinds of starting hands. When players go on to the flop, the pot is divided by exact all-in equity plus a *realisation* term: how much more or less than its equity a hand is worth with this position, initiative and stack. Those terms are not rules of thumb. They were measured with the postflop solver on sampled flops for every common kind of pot (`engine/src/bin/calibrate.rs`), and the two solves were repeated until the charts stopped moving. Most hands lie on a smooth curve through all of them, which evens out the luck of the sampled flops. Aces and kings do not: aces that only call a reraise win 0.3 pots more than the curve says. So these two are taken as measured, and larger pots, where an error costs more, were measured on more flops.
+
+The terms come from pots with two players. With three or more, position and initiative matter less, and small pairs gain because somebody pays when they hit. `engine/examples/multiway.rs` solves such pots and compares: 70% of a term is left with three players and 45% with four or more, and pairs below jacks get a bonus. All shares of a pot have to add up to one. When everybody holds strong hands, the terms promise too much. The hands that were promised it pay it back, and with three or more players above all those that clash with the hands of the others: pairs from nines to jacks, and kings, queens, jacks and tens without an ace. If all hands paid alike, the large bonus of a range of aces would make every other hand too expensive to raise with. Then only aces would be left in the range, and the solver would go round in circles instead of settling.
 
 The app ships twelve charts: stacks of 12, 20, 35, 60, 100 and 200 big blinds, each for heads-up and for a table of eight. A table with six players is one with eight at which the first two have folded, so the second set covers three to eight players. Between two depths the strategies are blended.
 
-Whatever the charts do not contain (limps, odd raise sizes, uneven stacks) is solved on the spot, starting from the ranges at that moment. A call that ends the betting needs no solve: its value is plain arithmetic with the chances of winning.
+Whatever the charts do not contain (limps, odd raise sizes, uneven stacks) is solved on the spot, starting from the ranges at that moment. The same goes for answers to plays that balanced play makes less than 1.5% of the time: a chart has no good answer to something that never happens in it. After such a play, hands that gave up next to nothing earlier in the hand count again, so nobody forgets that aces may have limped. A call that ends the betting needs no solve: its value is plain arithmetic with the chances of winning.
 
 ## After the flop
 
 Every street is solved when it begins, with the real stacks, the real pot and everybody's range:
 
-- **Public chance sampling.** Each round deals one turn and one river and updates every hand of every player at once, with linear weights so that the clumsy first rounds are soon forgotten.
+- **Public chance sampling.** Each round deals one turn and one river and updates every hand of every player at once. A card does not come again before all the others have had their turn, so all count equally often. Linear weights see to it that the clumsy first rounds are soon forgotten.
 - **No shortcuts on the current street.** All hands are kept apart. Only on the streets to come, which matter through the value they feed back, are hands grouped by how they fare against the ranges in this very hand.
 - **Real bet sizes.** If somebody bets an amount that is not in the tree, the tree gets that amount and the solve goes on. Nothing is rounded to the nearest known size.
 - **Surprises.** After an action that balanced play practically never takes, the ranges would be meaningless. The engine then works out which hands the action most plausibly came from.
 
-The work per decision is fixed, not the time, so a slow phone plays exactly as well as a fast one, only later. Typical numbers for the bots: 700 rounds on the flop, 900 on the turn, 1,200 on the river. The coach does more (900, 1,200, 1,600) with more bet sizes.
+The work per decision is fixed, not the time, so a slow phone plays exactly as well as a fast one, only later. Typical numbers for the bots: 700 rounds on the flop, 900 on the turn, 1,200 on the river. The coach does more, 1,200 on the turn and 1,600 on the river, with more bet sizes. On the flop its rounds also follow raises on the turn and the river. Such a round takes longer, so there are 480 to 700 of them in most pots, and 1,000 where the tree is small.
 
 ## Three or more players
 
@@ -77,7 +79,11 @@ The coach follows the hand from the player's seat, first of all against balanced
 
 The hand on the table always comes first. When there is nothing to do for it, the reviews of earlier hands go on where they were left, so a hint does not have to wait for them. And a decision that is tried again for practice keeps the numbers it had the first time.
 
-The grade depends on what the decision cost compared with the best option, measured against the size of the pot (`src/coach/grade.ts`). A difference that is smaller than the error of the solution costs nothing. Neither does an action that balanced play takes at least 10% of the time, unless it lags further behind than the solver can be wrong. The reasons in the text are picked from what can be checked in the numbers: each one has its conditions, and it is only used where they hold.
+The grade depends on what the decision cost compared with the best option, measured against the size of the pot (`src/coach/grade.ts`). An action that balanced play takes at least 10% of the time costs nothing, unless it lags further behind than the solver can be wrong. The reasons in the text are picked from what can be checked in the numbers: each one has its conditions, and it is only used where they hold.
+
+**How sure the numbers are.** After the flop no two calculations of a decision agree completely, and the grade knows by how much they usually differ (`src/coach/doubt.ts`, measured [below](#how-good-is-it)). That depends on the street, on the plays that are compared, and on the river above all on how many of the other hands are neither certainly there nor certainly gone. Waiting with a strong hand on the flop gets a further 2% of the pot to come, because the look-ahead still makes a little too little of it. With several opponents the error is about 3% of the pot to come on every street. Before the flop, a call that leads to more betting is known to 1.6% of the pot against one opponent and to 4% against several, and the grade treats that in the same way. A difference within this error costs nothing. One that is larger, but at most two and a half times as large as the error, is never more than an inaccuracy. Then only what the error leaves of it counts as given up, and the review says "at least". Everything beyond that counts in full, so folding the best hand or calling with nothing stays a mistake.
+
+The same goes for the text. A win chance on the river that is not known to within three points is shown as a span, such as "35 to 50%". If the price lies inside it, the review says that the hand is close to the price.
 
 **Against the people at the table.** While somebody with one of the five styles is in the hand, the coach asks for a second opinion: what would every option be worth against *them*? A second engine (`src/brain/scout.ts`) is told the style and looks for the best answer, with the same options, so that both opinions can be compared. Before the flop it knows how these players answer every further raise, because they and it go by the same charts, and how much more than usual a flop is worth against them (`engine/examples/edge.rs`). After the flop they keep their habits until the river.
 
@@ -105,10 +111,43 @@ Everything here can be measured again with the [tools](#tools). The first group 
 
 | Stacks (bb) | 12 | 20 | 35 | 60 | 100 | 200 |
 |---|---|---|---|---|---|---|
-| Heads-up | 0.000 | 0.000 | 0.002 | 0.010 | 0.004 | 0.094 |
-| Eight players, all together | 0.002 | 0.003 | 0.003 | 0.009 | 0.017 | 0.029 |
+| Heads-up | 0.000 | 0.000 | 0.000 | 0.001 | 0.001 | 0.001 |
+| Eight players, all together | 0.001 | 0.003 | 0.002 | 0.004 | 0.006 | 0.013 |
 
-After the flop the price of grouping hands on later streets was measured by playing the strategy against an opponent who knows it and has unlimited time: 0.3 to 0.8% of the pot on the flop, 0.02 to 0.4% on the turn. On the river nothing is grouped.
+**Pots with three or four players before the flop.** `engine/examples/multiway.rs` compares what each hand is worth on the flop with what the preflop solver takes it to be worth, on flops and with ranges that were not used to find the terms. The usual error, as a share of the pot, luck of the few sampled flops included:
+
+| | Chance to win alone | Terms of two players | This engine |
+|---|---|---|---|
+| Raise, call, big blind; 20, 50 and 100 bb | 0.091, 0.109, 0.099 | 0.063, 0.085, 0.078 | 0.057, 0.068, 0.060 |
+| Raise, two loose calls, big blind; 50 and 100 bb | 0.112, 0.112 | 0.100, 0.102 | 0.086, 0.085 |
+| Reraise and two calls, 100 bb | 0.119 | 0.124 | 0.108 |
+
+**After the flop**, the price of grouping hands on later streets was measured by playing the strategy against an opponent who knows it and has unlimited time: 0.3 to 0.8% of the pot on the flop, 0.02 to 0.4% on the turn. On the river nothing is grouped.
+
+**Strong hands on the flop.** To wait with a strong hand is only worth what later streets bring, and a look-ahead that leaves out raises there makes too little of it. The table compares the coach with a solve that has three sizes for every later bet and more raises, for two pair or better in 13 pots: single-raised, reraised and limped, 50 to 200 big blinds deep, 3,278 cases weighted by how often they come up.
+
+| Quiet play against bet or raise, on the flop | Without raises later | Now |
+|---|---|---|
+| The gap is too large by, on average | 0.62 bb | 0.14 bb |
+| Error of the gap (root mean square) | 1.26 bb | 0.49 bb |
+| Called a mistake, although it costs nothing | 21% | 2% |
+| Counted as given up, on average (truly 0.12 bb) | 0.75 bb | 0.13 bb |
+| Called a mistake where it costs more than 12% of the pot | 100% | 87%, and at least an inaccuracy in 99% |
+
+`engine/examples/strong.rs` repeats the comparison in 12 other pots: 0.56 bb without raises later, 0.08 bb with them. The raises cost about 16% more time on the flop. On the turn the gap is off by 0.03 bb on average.
+
+**The same decision twice.** 50 hands were reviewed four times each with nothing but other random numbers, and with other hands from the same ranges as well, which makes about 4,000 plays. The table says how many of them were called fine in one review and a mistake or a blunder in another one:
+
+| | Flop | Turn | River | All |
+|---|---|---|---|---|
+| Before the coach allowed for chance | 8.5% | 16.0% | 16.6% | 13.8% |
+| Now | 0.7% | 1.9% | 4.0% | 2.3% |
+
+Of the 164 plays that were really made, one changed. Plays that give up more than 20% of the pot are still called a mistake or worse in 91% of the reviews. With several opponents it was far worse: in 24 such hands with five reviews each, 32% of 1,521 plays changed, and now 4.5% do. There a play that gives up more than 30% of the pot is called a mistake or worse in 90% of the reviews, and at least an inaccuracy in all of them.
+
+`engine/examples/spread.rs` measures how far the reviews themselves are apart. In 60 hands between two bots, the chance to win differed by 0.6 points on the flop, 1.4 on the turn and 3.1 on the river (standard deviation), and the gap between two plays by 0.8%, 0.5% and 1.3% of the pot to come.
+
+A raise on the river is the hardest case, because so few hands make it. In 47 such hands (132 decisions) the chance to win was 7.2 points away from what a solve with more bet sizes on every street says. It is now 5.5 points away, and in single hands more than 15.
 
 **With several players** there is no exact answer to compare with. Two long solves judged the decisions of the bots in pots with four players instead: on the river they gave away 0.04 to 0.17 bb per decision in pots of about 48 bb.
 
@@ -135,20 +174,22 @@ A player who always follows the second opinion wins this much, in big blinds per
 | Maniac | 1,000 | −11 | +108 | 118 ± 23 |
 | Table of six: two calling stations, a maniac, a tight and a loose-aggressive player | 300 | 0 | +88 | 88 ± 25 |
 
-**The styles** as they come out at a table with all six of them, 100 big blinds deep, in 300 deals that everybody played from every seat:
+**The styles** as they come out, each alone at a table with five balanced players, 100 big blinds deep, in 400 deals that everybody played from every seat:
 
 | | VPIP | PFR | 3-bet | Aggression | To showdown | Folds to a flop bet |
 |---|---|---|---|---|---|---|
-| Balanced | 28 | 18 | 12 | 2.4 | 22 | 42 |
-| Tight-aggressive | 20 | 15 | 9 | 2.9 | 22 | 59 |
-| Loose-aggressive | 27 | 19 | 8 | 2.1 | 25 | 33 |
-| Tight | 13 | 10 | 3 | 2.0 | 18 | 53 |
-| Calling station | 48 | 8 | 2 | 0.9 | 29 | 37 |
-| Maniac | 62 | 46 | 17 | 4.1 | 25 | 46 |
+| Balanced | 24 | 17 | 8 | 2.1 | 27 | 40 |
+| Tight-aggressive | 22 | 17 | 7 | 2.6 | 27 | 41 |
+| Loose-aggressive | 29 | 24 | 10 | 2.6 | 23 | 37 |
+| Tight | 15 | 12 | 3 | 2.0 | 30 | 26 |
+| Calling station | 50 | 6 | 1 | 1.0 | 32 | 35 |
+| Maniac | 51 | 39 | 16 | 3.2 | 22 | 44 |
 
 ## What it cannot do
 
 - Before the flop, the value of later streets is a measured average, not solved hand by hand.
+- A close decision after the flop has no certain grade. The coach says so, and still about one play in 25 on the river can be fine in one review and a mistake in the next.
+- Next to raising again, calling a raise on the flop with two pair or better looks about 0.5 bb worse than it is, and with a set about 1 bb. The grade allows for that.
 - With three or more players the strategy is strong, but there is no proof how strong.
 - There is no rake, and there are no tournament prizes: every chip is worth the same.
 - Advice against particular opponents exists for the five styles, whose habits are known exactly. Adaptive bots count as balanced players, and nobody can tell the coach about people from another table.

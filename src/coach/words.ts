@@ -4,6 +4,7 @@ import { describeHole, holding, rankWord, rankWords, type MadeHand } from '@/pok
 import { formatAmountWithUnit, type AmountUnits } from '@/poker/format';
 import { SEAT_NAMES } from '@/poker/seatNames';
 import type { Card, Cents, Hole, Position } from '@/poker/types';
+import type { Verdict } from './types';
 
 /** Keeps a number and its unit on one line. */
 const NBSP = '\u00a0';
@@ -46,6 +47,9 @@ export function average(cents: Cents, bb: Cents, units: Units = 'bb'): string {
   return cents > 0 && rounded === 0 ? `under ${written(bb / 10, bb, units)}` : written(rounded, bb, units);
 }
 
+export const givenUp = ({ loss, unsure }: Pick<Verdict, 'loss' | 'unsure'>, bb: Cents, units: Units = 'bb'): string =>
+  `${unsure ? 'at least' : 'about'} ${average(loss, bb, units)}`;
+
 /** Whole percents. What is not certain never reads as 0% or 100%. */
 export function percent(share: number): string {
   const rounded = Math.round(share * 100);
@@ -53,6 +57,8 @@ export function percent(share: number): string {
   if (rounded === 100 && share < 1 - 1e-6) return 'over 99%';
   return `${rounded}%`;
 }
+
+export const percentSpan = ([low, high]: readonly [number, number]): string => `${Math.round(low * 100)} to ${percent(high)}`;
 
 /** "AK, KQ and AJ" */
 export function listed(items: readonly string[]): string {

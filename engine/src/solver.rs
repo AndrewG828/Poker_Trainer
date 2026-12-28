@@ -264,6 +264,36 @@ impl Notes {
     }
 }
 
+#[derive(Clone, Default)]
+struct Deals {
+    cards: Vec<Card>,
+    order: Vec<usize>,
+    gaps: Vec<usize>,
+    dealt: usize,
+    half: usize,
+}
+
+impl Deals {
+    fn next(&mut self, deck: &[Card], rng: &mut Rng) -> (Card, Card) {
+        let n = deck.len();
+        let (pass, at) = (self.dealt / n, self.dealt % n);
+        if at == 0 && pass % (n - 1) == 0 {
+            self.cards = deck.to_vec();
+            self.gaps = (1..n).collect();
+            rng.shuffle(&mut self.cards);
+            rng.shuffle(&mut self.gaps);
+        }
+        if at == 0 && pass % 2 == 0 {
+            self.order = (0..n).collect();
+            rng.shuffle(&mut self.order);
+        }
+        let i = self.order[at];
+        self.half = (pass + at) & 1;
+        self.dealt += 1;
+        (self.cards[i], self.cards[(i + self.gaps[pass % (n - 1)]) % n])
+    }
+}
+
 pub struct Solver {
     pub tree: Tree,
     pub np: usize,
@@ -310,6 +340,7 @@ pub struct Solver {
     /// Fixed strategies per table (reference tools only).
     locked: Vec<Option<Vec<f32>>>,
     rng: Rng,
+    deals: Vec<Deals>,
     arena: Arena,
     root_street: usize,
     root_pot: f32,
@@ -580,6 +611,7 @@ impl Solver {
             class: [0; 4],
             locked: vec![None; tree.tables.len()],
             rng: Rng::new(cfg.seed),
+            deals: vec![Deals::default(); np],
             arena,
             root_street,
             root_pot: root.pot() as f32,
@@ -1063,7 +1095,7 @@ impl Solver {
                 // A fresh runout per player: were it shared, the next player would
                 // face an opponent who has just adapted to this very board.
                 if !self.enumerate {
-                    self.deal();
+                    self.deal(p);
                 }
                 self.arena.top = 0;
                 let out = self.arena.alloc(m);
@@ -1118,33 +1150,21 @@ impl Solver {
         if self.sampled { self.tree.work_from(self.start, self.deciding, true) } else { all }
     }
 
-    /// Samples the cards to come.
-    fn deal(&mut self) {
-        match self.root_street {
-            1 => {
-                let n = self.deck.len() as u32;
-                let i = self.rng.below(n) as usize;
-                let mut j = self.rng.below(n - 1) as usize;
-                if j >= i {
-                    j += 1;
-                }
-                let (t, r) = (self.deck[i], self.deck[j]);
-                let to = self.load_turn(t);
-                self.load_river(Some((t, to)), r);
-            }
-            2 => {
-                let r = self.deck[self.rng.below(self.deck.len() as u32) as usize];
-                self.load_river(None, r);
-            }
-            _ => {}
+    fn deal(&mut self, p: usize) {
+        if self.root_street > 2 {
+            return;
         }
+        let (first, second) = self.deals[p].next(&self.deck, &mut self.rng);
+        if self.root_street == 2 {
+            return self.load_river(None, first);
+        }
+        let to = self.load_turn(first);
+        self.load_river(Some((first, to)), second);
     }
 
-    /// Starts measuring how much more than its raw equity each hand is worth
-    /// (heads-up only).
+    /// Starts measuring how much more than its raw equity each hand is worth.
     pub fn enable_edge(&mut self) {
-        assert_eq!(self.np, 2);
-        self.edge = vec![vec![0.0; self.hands.len()]; 2];
+        self.edge = vec![vec![0.0; self.hands.len()]; self.np];
         self.edge_weight = 0.0;
     }
 
@@ -1159,12 +1179,16 @@ impl Solver {
         let pot = self.root_pot;
         let river = &*self.river;
         let k = river.idx.len();
-        let opp = self.arena.alloc(k);
-        for (i, &h) in river.idx.iter().enumerate() {
-            *opp.add(i) = *reach[1 - p].add(h as usize);
-        }
+        let here: Vec<Vec<f32>> = (0..self.np).map(|q| river.idx.iter().map(|&h| *reach[q].add(h as usize)).collect()).collect();
         let v = self.arena.alloc(k);
-        showdown_heads_up(river, sl(opp, k), 1.0, 0.0, slm(v, k));
+        if self.np == 2 {
+            showdown_heads_up(river, &here[1 - p], 1.0, 0.0, slm(v, k));
+        } else {
+            let all = (1u8 << self.np) - 1;
+            let layer = [crate::tree::Layer { amount: 1.0, eligible: all }];
+            let here: Vec<&[f32]> = here.iter().map(|r| &r[..]).collect();
+            showdown_multiway(river, p, self.np, &here, &layer, 0.0, all, slm(v, k));
+        }
         let mut scale = 1.0;
         for s in self.root_street..3 {
             scale *= self.deal_scale(s);
@@ -1182,8 +1206,12 @@ impl Solver {
     /// Average edge over raw equity per hand, as a share of the pot.
     pub fn edges(&mut self, p: usize) -> Vec<f32> {
         let m = self.hands.len();
+        let mut reach: Reach = [std::ptr::null(); MAX_PLAYERS];
+        for q in 0..self.np {
+            reach[q] = self.range[q].as_ptr();
+        }
         let mut tot = vec![0f32; m];
-        compat_total(&self.c1, &self.c2, &self.range[1 - p], &mut tot);
+        unsafe { self.joint_total(self.root_street, p, &reach, tot.as_mut_ptr()) };
         (0..m)
             .map(|h| if tot[h] > 1e-9 { (self.edge[p][h] / self.edge_weight) as f32 / tot[h] } else { 0.0 })
             .collect()
@@ -1548,7 +1576,7 @@ impl Solver {
         let share = self.arena.alloc(n);
         self.runout_share(ti, s, me, reach, share);
         let w = self.age();
-        let half = self.iterations as usize & 1;
+        let half = if self.deals[me].dealt > 0 { self.deals[me].half } else { self.iterations as usize & 1 };
         let all = sl(all, n);
         if self.np > 2 && options.len() == self.tree.nodes[id].num_actions as usize {
             for (x, &c) in self.notes[ti].luck[half].iter_mut().zip(sl(share, n)) {
@@ -1938,6 +1966,7 @@ impl Solver {
         let rows: Vec<Option<usize>> = self.combos.iter().map(|&c| old.hand_index(c as usize)).collect();
         self.copy_from(old, 0, 0, &rows, false);
         (self.iterations, self.since) = (old.iterations, old.since);
+        (self.rng, self.deals) = (old.rng.clone(), old.deals.clone());
         self.avg_ready = false;
     }
 
@@ -2399,5 +2428,38 @@ impl Solver {
 
     pub fn dead_mask(&self) -> u64 {
         self.board.iter().fold(0, |m, &c| m | card_bit(c))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_card_comes_as_often_as_any_other() {
+        let deck: Vec<Card> = (3..52).collect();
+        let n = deck.len();
+        let (mut deals, mut rng) = (Deals::default(), Rng::new(5));
+        let rounds: Vec<(Card, Card, usize)> = (0..n * (n - 1))
+            .map(|_| {
+                let (turn, river) = deals.next(&deck, &mut rng);
+                (turn, river, deals.half)
+            })
+            .collect();
+        let sorted = |mut cards: Vec<Card>| {
+            cards.sort_unstable();
+            cards
+        };
+        for pass in rounds.chunks(n) {
+            assert_eq!(sorted(pass.iter().map(|x| x.0).collect()), deck);
+            assert_eq!(sorted(pass.iter().map(|x| x.1).collect()), deck);
+        }
+        for two in rounds.chunks(2 * n) {
+            for half in 0..2 {
+                assert_eq!(sorted(two.iter().filter(|x| x.2 == half).map(|x| x.0).collect()), deck);
+            }
+        }
+        let runouts: std::collections::HashSet<_> = rounds.iter().map(|x| (x.0, x.1)).collect();
+        assert!(runouts.len() == rounds.len() && runouts.iter().all(|(turn, river)| turn != river));
     }
 }

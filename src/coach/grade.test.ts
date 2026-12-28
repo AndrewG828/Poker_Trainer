@@ -4,13 +4,13 @@ import type { DecisionFacts, OptionFacts, Tier } from '@/brain/types';
 import { classFromName, parseCards } from '@/poker/cards';
 import type { ActionKind, Hole } from '@/poker/types';
 import { anyLevel, anyReadDecision, between } from './arbitrary';
-import { isInRange, played, withSoundCalls } from './facts';
+import { highestEv, isInRange, played, withSoundCalls } from './facts';
 import { betterAgainstThem, gapTolerance, tolerance, verdict } from './grade';
 import { against } from './readCases';
 import { asTheyPlay } from './reads';
-import { facing, open } from './testCases';
-import { decision, option } from './testing';
-import type { Grade, Level } from './types';
+import { board, change, facing, open, range } from './testCases';
+import { decision, hole, option, villain } from './testing';
+import type { Grade, Level, Verdict } from './types';
 
 const ORDER: readonly Grade[] = ['best', 'good', 'inaccuracy', 'mistake', 'blunder'];
 const BB = 100;
@@ -68,11 +68,11 @@ describe('the 21 reference cases', () => {
     expect(verdict(choice(0.15, 3, 20), 'standard')).toMatchObject({ free: false, grade: 'inaccuracy', loss: 300 });
   });
 
-  it('never calls a gap too close to matter that everybody can see', () => {
+  it('never calls a gap negligible that everybody can see', () => {
     // Calling 7 bb into 21 with half the win chance it needs, where the solver is unsure by 2 bb.
     const base = choice(0, 6.6, 21, { tier: 'multiway' });
     const unsure = { ...base, options: base.options.map((o) => ({ ...o, noise: 200 })) };
-    expect(verdict(unsure, 'standard')).toMatchObject({ free: false, edge: false, loss: 660 });
+    expect(verdict(unsure, 'standard')).toMatchObject({ grade: 'inaccuracy', free: false, edge: false, unsure: true });
     // A third of a small pot is as visible.
     const small = choice(0, 0.9, 3, { tier: 'multiway', gapNoise: 0.25 });
     expect(verdict(small, 'standard')).toMatchObject({ free: false, loss: 90 });
@@ -464,6 +464,83 @@ describe('obvious spots', () => {
   });
 });
 
+describe('what chance can explain', () => {
+  const FEW = range('AKs', 'AKo', 'KQs', '88', '76s', '54s', 'JTs').map((x) => x / 2);
+  const call = (had: number, extra: Partial<DecisionFacts> = {}): DecisionFacts =>
+    facing({ street: 3, pot: 1800, toCall: 600, had, did: 'quiet', villains: [villain({ beaten: had, grid: FEW })], ...extra });
+  const known = { villains: [villain()] };
+
+  it('is no mistake, and counts only for what is certain', () => {
+    expect(verdict(call(0.22), 'standard')).toMatchObject({ grade: 'good', loss: 0 });
+    const close = verdict(call(0.17), 'standard');
+    expect(close).toMatchObject({ grade: 'inaccuracy', free: false, unsure: true });
+    expect(close.loss).toBeGreaterThan(0);
+    expect(close.loss).toBeLessThan(0.6 * 192);
+    expect(verdict(call(0.17, known), 'standard')).toMatchObject({ grade: 'blunder', loss: 192 });
+    expect(verdict(call(0.17, known), 'standard').unsure).toBeUndefined();
+  });
+
+  it('is known before the flop too, where several players go on to it', () => {
+    const overcall = (ev: number, noise: number): Verdict => {
+      const options = [option('fold', { noise: 6, freq: 1 }), option('call', { to: 250, ev, noise })];
+      return verdict(decision({ street: 0, spot: 'squeeze', options, chosen: 1, pot: 900, toCall: 250, opponents: 3, tier: 'estimate' }), 'standard');
+    };
+    expect(overcall(-60, 46)).toMatchObject({ grade: 'good', loss: 0 });
+    expect(overcall(-90, 46)).toMatchObject({ grade: 'inaccuracy', unsure: true });
+    expect(overcall(-90, 6)).toMatchObject({ grade: 'mistake', loss: 90 });
+    expect(overcall(-200, 46)).toMatchObject({ grade: 'blunder', loss: 200 });
+  });
+
+  it('is no excuse where the case is clear', () => {
+    expect(verdict(call(0.02), 'standard')).toMatchObject({ grade: 'blunder', loss: 552 });
+    expect(verdict(change(call(0.6), { chosen: 0 }), 'standard')).toMatchObject({ grade: 'blunder', loss: 840 });
+  });
+
+  it('is most where a few hands decide what a raise on the river means', () => {
+    const fold = (had: number, spot: DecisionFacts['spot']): Verdict => verdict(change(call(had, { spot }), { chosen: 0 }), 'standard');
+    expect(fold(0.55, 'vs-raise')).toMatchObject({ grade: 'inaccuracy', unsure: true });
+    expect(fold(0.55, 'vs-bet').grade).toBe('blunder');
+    expect(fold(0.75, 'vs-raise').grade).toBe('blunder');
+  });
+
+  it('is more in a crowd, where a large difference is still a mistake', () => {
+    const justCalls = (gain: number): Verdict => {
+      const options = [option('fold', { noise: 220 }), option('call', { to: 500, ev: 4500, noise: 230 }), option('raise', { to: 2030, ev: 4500 + gain, noise: 710, freq: 1 })];
+      return verdict(decision({ options, chosen: 1, pot: 2050, toCall: 500, opponents: 3, tier: 'multiway' }), 'standard');
+    };
+    expect(justCalls(300)).toMatchObject({ grade: 'good', loss: 0 });
+    expect(justCalls(700)).toMatchObject({ grade: 'inaccuracy', unsure: true });
+    expect(justCalls(1960)).toMatchObject({ grade: 'blunder', loss: 1960 });
+  });
+
+  it('is more where a set just waits on the flop than where top pair does', () => {
+    const check = (cards: string): Verdict =>
+      verdict(open({ ...board('Kh8d3c'), hole: hole(cards), pot: 600, had: 0.8, quiet: 0.9, did: 'quiet', bet: { to: 400, fold: 0.4, called: 0.8, ev: 610 } }), 'standard');
+    expect(check('AsKd')).toMatchObject({ grade: 'mistake', loss: 70 });
+    expect(check('8c8s')).toMatchObject({ grade: 'inaccuracy', unsure: true });
+    expect(check('8c8s').loss).toBeLessThan(50);
+  });
+
+  it('never makes a mistake, nor a loss in full', async () => {
+    let unsure = 0;
+    await fc.assert(
+      fc.property(anyDecision, anyLevel, (facts, lvl) => {
+        const v = verdict(facts, lvl);
+        if (!v.unsure) return;
+        unsure += 1;
+        const { options, chosen, street, bb } = withSoundCalls(facts);
+        const top = highestEv(played(options))!;
+        expect(street).toBeGreaterThan(0);
+        expect(v.grade).toBe('inaccuracy');
+        expect(v.lossBb).toBeGreaterThanOrEqual(0.05);
+        expect(v.lossBb * bb).toBeLessThan(top.ev - options[chosen].ev);
+      }),
+      { numRuns: 4000 },
+    );
+    expect(unsure).toBeGreaterThan(100);
+  });
+});
+
 describe('a live hint', () => {
   it('has no grade to give but names the best option', () => {
     const facts = { ...choice(0.2, 0.3, 10), chosen: -1 };
@@ -523,7 +600,7 @@ describe('against players with a style of their own', () => {
 
   it('does not take rough numbers for a reason', () => {
     // Nothing has changed except that nobody knows it exactly.
-    const rough = against('nit', river(0.27, 'fold'), { had: 0.27, noise: 400 });
+    const rough = against('nit', river(0.3, 'fold'), { had: 0.3, noise: 400 });
     expect(verdict(rough, 'standard').lossBb).toBeGreaterThan(0.4);
     expect(verdict(rough, 'standard').read).toBeUndefined();
     const call = against('nit', river(0.27, 'quiet'), { had: 0.2, noise: 400 });
@@ -561,7 +638,8 @@ describe('against players with a style of their own', () => {
         excused += 1;
         expect(before.free).toBe(false);
         expect(facts.toCall > 0 || facts.options[facts.chosen].action.kind !== 'fold').toBe(true);
-        expect(after).toEqual({ ...before, grade: 'good', loss: 0, lossBb: 0, free: true, sizeOnly: false, edge: false, read: true });
+        const { unsure: _, ...rest } = before;
+        expect(after).toEqual({ ...rest, grade: 'good', loss: 0, lossBb: 0, free: true, sizeOnly: false, edge: false, read: true });
       }),
       { numRuns: 6000 },
     );

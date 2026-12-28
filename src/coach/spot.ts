@@ -20,7 +20,8 @@ import {
   type Shares,
   withSoundCalls,
 } from './facts';
-import { betterAgainstThem, gapTolerance } from './grade';
+import { chanceSpan } from './doubt';
+import { balancedTolerance, betterAgainstThem, certainGap } from './grade';
 import { candidateBet, foldMaths, needed, playsLike, quietEv, type FoldMaths } from './price';
 import type { ActionClass, Level, Verdict } from './types';
 import type { Units } from './words';
@@ -64,6 +65,7 @@ export interface Spot {
   readonly facing: boolean;
   readonly need: number;
   readonly had: number;
+  readonly span: readonly [number, number] | null;
   /** What the hand is worth after calling, as a share of the pot. Same as `had` when there is nothing to call. */
   readonly likes: number;
 
@@ -84,6 +86,7 @@ export interface Spot {
   readonly behindBest: number;
   /** In cents: differences up to this mean nothing. */
   readonly tolerance: number;
+  readonly certainGap: number;
   /** Chips that can still be won after a call. */
   readonly leftAfterCall: number;
 }
@@ -137,6 +140,7 @@ export function readSpot(raw: DecisionFacts, verdict: Verdict, level: Level, uni
     facing: facts.toCall > 0,
     need,
     had,
+    span: chanceSpan(facts),
     likes: playsLike(facts) ?? had,
     bet,
     folds: bet && foldMaths(facts, bet),
@@ -146,7 +150,8 @@ export function readSpot(raw: DecisionFacts, verdict: Verdict, level: Level, uni
     alternative,
     gain: alternative ? me.ev - alternative.ev : 0,
     behindBest: Math.max(0, best.ev - me.ev),
-    tolerance: gapTolerance(facts, me, compared) * facts.bb,
+    tolerance: balancedTolerance(facts, me, compared) * facts.bb,
+    certainGap: certainGap(facts, me, compared) * facts.bb,
     leftAfterCall: Math.max(0, facts.effective - facts.toCall),
   };
 }

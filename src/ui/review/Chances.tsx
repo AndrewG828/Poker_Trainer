@@ -1,6 +1,8 @@
 import type { DecisionFacts } from '@/brain/types';
 import { chosenOption, optionClass } from '@/coach/facts';
+import { chanceText } from '@/coach/price';
 import type { PriceBar as Price, ReviewedDecision } from '@/coach/types';
+import { percentSpan } from '@/coach/words';
 import { formatPercent } from '@/poker/format';
 import { PriceBar } from '@/ui/charts';
 import { STREET_NAMES } from './words';
@@ -43,7 +45,7 @@ export function Chances({ decision }: { readonly decision: ReviewedDecision }) {
       )}
       {isBeside && (
         <p className="rv-win">
-          Win <span>chance</span> <b>{formatPercent(facts.equity)}</b>
+          Win <span>chance</span> <b>{chanceText(facts)}</b>
         </p>
       )}
     </div>
@@ -64,7 +66,7 @@ export function ChancesLine({ decision }: { readonly decision: ReviewedDecision 
       {STREET_NAMES[facts.street]} {mine.allIn ? 'all-in' : mine.action.kind}:{' '}
       {price.kind === 'call' ? (
         <>
-          needed <b>{formatPercent(price.needed)}</b>, had <b>{formatPercent(price.had)}</b>
+          needed <b>{formatPercent(price.needed)}</b>, had <b>{price.span ? percentSpan(price.span) : formatPercent(price.had)}</b>
           {likes !== null && (
             <>
               , plays like <b>{formatPercent(likes)}</b>
@@ -77,7 +79,7 @@ export function ChancesLine({ decision }: { readonly decision: ReviewedDecision 
         </>
       ) : (
         <>
-          win chance <b>{formatPercent(facts.equity)}</b>
+          win chance <b>{chanceText(facts)}</b>
         </>
       )}
     </p>

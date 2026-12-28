@@ -1,0 +1,90 @@
+import type { DecisionFacts, OptionFacts, VillainFacts } from '@/brain/types';
+import { CLASS_COUNT, COMBO_CLASS, COMBOS } from '@/poker/cards';
+import { holding, score, type MadeHand } from '@/poker/evaluator';
+import { allHands } from '@/poker/ranges';
+import { addedBy, optionClass } from './facts';
+
+const GAP_ERROR_BY_STREET = [0, 0.007, 0.011, 0.021] as const;
+const CALL_ERROR_BY_STREET = [0, 0.02, 0.025, 0.01] as const;
+const WAITING_ERROR = 0.02;
+const RARE_LINE = 1.5;
+const FEW_COMBOS = 2;
+const CROWD_GAP_ERROR = 0.03;
+const CROWD_NOISE_SHARE = 0.5;
+
+const ERROR_PER_OPEN_SHARE = 0.7;
+const MOST_CHANCE_ERROR = 0.09;
+const TOLD_AS_SPAN = 0.03;
+const SPAN_IN_ERRORS = 1.28;
+
+const STRONG: ReadonlySet<MadeHand> = new Set<MadeHand>(['two-pair', 'trips', 'set', 'straight', 'flush', 'full-house', 'quads', 'straight-flush']);
+
+const isRare = ({ street, spot, villains }: DecisionFacts): boolean =>
+  street > 1 && (spot === 'vs-raise' || villains.some(({ combos }) => combos < FEW_COMBOS));
+
+const rarity = (facts: DecisionFacts): number => (isRare(facts) ? RARE_LINE : 1);
+
+function openShares({ hole, board }: DecisionFacts, { grid }: VillainFacts): number {
+  const mine = score([...hole, ...board]);
+  const possible = allHands([...hole, ...board]);
+  const held = new Float64Array(CLASS_COUNT);
+  const beaten = new Float64Array(CLASS_COUNT);
+  COMBOS.forEach((cards, combo) => {
+    const cls = COMBO_CLASS[combo];
+    const weight = grid[cls] * possible[combo];
+    if (weight === 0) return;
+    const theirs = score([...cards, ...board]);
+    held[cls] += weight;
+    beaten[cls] += weight * (mine > theirs ? 1 : mine === theirs ? 0.5 : 0);
+  });
+  const all = held.reduce((a, b) => a + b, 0);
+  if (all === 0) return 0;
+  const chance = beaten.reduce((a, b) => a + b, 0) / all;
+  return Math.hypot(...held.map((weight, cls) => ((beaten[cls] - chance * weight) / all) * Math.sqrt(1 - grid[cls])));
+}
+
+function riverChanceError(facts: DecisionFacts): number {
+  const { villains, equity, pot, toCall } = facts;
+  const beatsTheOthers = (me: number): number => villains.reduce((chance, { beaten }, i) => (i === me ? chance : chance * beaten), 1);
+  const open = Math.hypot(...villains.map((v, i) => openShares(facts, v) * beatsTheOthers(i)));
+  const usual = Math.min(MOST_CHANCE_ERROR, ERROR_PER_OPEN_SHARE * open) * rarity(facts);
+  if (toCall === 0) return usual;
+  const fromThePrice = Math.abs(equity - toCall / (pot + toCall));
+  return Math.min(usual, 0.01 + 0.8 * fromThePrice);
+}
+
+const knownErrors = new WeakMap<DecisionFacts, number>();
+
+export function chanceError(facts: DecisionFacts): number {
+  if (facts.street !== 3) return 0;
+  const error = knownErrors.get(facts) ?? riverChanceError(facts);
+  knownErrors.set(facts, error);
+  return error;
+}
+
+export function chanceSpan(facts: DecisionFacts): readonly [number, number] | null {
+  const error = chanceError(facts);
+  if (error < TOLD_AS_SPAN) return null;
+  const at = (errors: number): number => Math.round(20 * (facts.equity + errors * error)) / 20;
+  return [Math.max(0, at(-SPAN_IN_ERRORS)), Math.min(1, at(SPAN_IN_ERRORS))];
+}
+
+function isAboutWaiting({ street, hole, board }: DecisionFacts, kinds: readonly string[]): boolean {
+  return street === 1 && kinds.includes('passive') && kinds.includes('aggressive') && STRONG.has(holding(hole, board).made);
+}
+
+export function gapError(facts: DecisionFacts, a: OptionFacts, b: OptionFacts): number {
+  const { street, pot, toCall, effective, opponents, behind } = facts;
+  const sampled = Math.hypot(a.noise, b.noise);
+  if (street === 0) return sampled;
+  const isCrowd = opponents > 1;
+  const noise = isCrowd ? CROWD_NOISE_SHARE * sampled : sampled;
+  const kinds = [a, b].map(optionClass);
+  const isPriceAlone = street === 3 && opponents === 1 && behind === 0 && kinds.includes('fold') && kinds.includes('passive');
+  const larger = Math.min(effective, Math.max(addedBy(facts, a), addedBy(facts, b)));
+  const potOnceCalled = pot + 2 * larger - toCall;
+  const ofGap = isPriceAlone ? 0 : (isCrowd ? CROWD_GAP_ERROR : GAP_ERROR_BY_STREET[street]) * rarity(facts);
+  const ofWaiting = isAboutWaiting(facts, kinds) ? WAITING_ERROR : 0;
+  const ofCall = kinds.includes('fold') ? Math.hypot(CALL_ERROR_BY_STREET[street] * rarity(facts), chanceError(facts)) : 0;
+  return Math.hypot(noise, Math.hypot(ofGap, ofWaiting) * potOnceCalled, ofCall * (pot + toCall));
+}

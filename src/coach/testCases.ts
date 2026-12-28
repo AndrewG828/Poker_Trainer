@@ -113,6 +113,16 @@ export function firstIn(cards: string, did: Did, raise: number, extra: Partial<D
   });
 }
 
+const roughCall = (frequency: number): DecisionFacts =>
+  facing({
+    street: 3,
+    pot: 1800,
+    toCall: 600,
+    had: 0.3,
+    did: 'quiet',
+    villains: [villain({ beaten: 0.3, grid: range('AKs', 'AKo', 'KQs', '88', '76s', '54s', 'JTs').map((x) => x * frequency) })],
+  });
+
 export const range = (...names: string[]): readonly number[] => {
   const grid = Array<number>(169).fill(0);
   for (const name of names) grid[classFromName(name)] = 1;
@@ -165,9 +175,10 @@ const rules: readonly Case[] = [
   ),
   pair(
     'PART_OF_MIX',
-    facing({ pot: 1200, toCall: 400, had: 0.3, likes: 0.29, did: 'fold', mix: 0.2 }),
-    facing({ pot: 1200, toCall: 400, had: 0.3, likes: 0.25, did: 'fold', mix: 0.2 }),
+    open({ pot: 1200, had: 0.45, quiet: 0.4, did: 'quiet', mix: 0.2, bet: { to: 300, fold: 0.4, called: 0.35, ev: 540 } }),
+    open({ pot: 1200, had: 0.45, quiet: 0.4, did: 'quiet', mix: 0.2, bet: { to: 300, fold: 0.4, called: 0.35, ev: 490 } }),
   ),
+  pair('CLOSE_PRICE', roughCall(0.5), roughCall(1)),
   pair('OPEN_EDGE', firstIn('Kd9c', 'bet', -4), firstIn('Kd9c', 'bet', -40)),
   pair(
     'EDGE',

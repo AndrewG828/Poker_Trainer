@@ -1,7 +1,7 @@
 /** The options of a decision as the review shows them: name, colour, how often, what they are worth. */
 import type { DecisionFacts, OptionFacts } from '@/brain/types';
 import { addedBy, inFront, optionClass, withSoundCalls } from '@/coach/facts';
-import { gapTolerance } from '@/coach/grade';
+import { balancedTolerance } from '@/coach/grade';
 import type { Verdict } from '@/coach/types';
 import { formatAmount } from '@/poker/format';
 import type { AmountUnits } from '@/poker/format';
@@ -90,7 +90,7 @@ export function playsOf({ facts: raw, verdict }: Judged, units: AmountUnits): re
   const behindBest = (o: OptionFacts): Cents | 'same' => {
     if (!best || o === best) return 'same';
     const gap = best.ev - o.ev;
-    return Math.abs(gap) <= gapTolerance(facts, o, best) * facts.bb ? 'same' : gap;
+    return Math.abs(gap) <= balancedTolerance(facts, o, best) * facts.bb ? 'same' : gap;
   };
   const uniqueLabel = (o: OptionFacts): string => {
     let label = labelOf(facts, o, units);

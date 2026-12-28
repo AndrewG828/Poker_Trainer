@@ -6,7 +6,7 @@ import { formatAverageWithUnit, gradeWord, isVisible, STREET_NAMES } from './wor
 
 /** "River: Blunder, costs about 4 bb" */
 export function describe({ facts, verdict }: ReviewedDecision, units: AmountUnits): string {
-  const cost = isVisible(verdict.loss, units) ? `, costs about ${formatAverageWithUnit(verdict.loss, units)}` : '';
+  const cost = isVisible(verdict.loss, units) ? `, costs ${verdict.unsure ? 'at least' : 'about'} ${formatAverageWithUnit(verdict.loss, units)}` : '';
   return `${STREET_NAMES[facts.street]}: ${gradeWord(verdict)}${cost}`;
 }
 

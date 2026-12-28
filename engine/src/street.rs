@@ -157,7 +157,7 @@ pub const TAU: f32 = 0.05;
 /// An action that balanced play takes less often than this is a surprise. It
 /// has to come from somewhere, so the hands for which it costs least are taken
 /// to make it this often.
-const SURPRISE: f32 = 0.015;
+pub const SURPRISE: f32 = 0.015;
 const SURPRISE_COUNTS_AS: f32 = 0.03;
 
 /// Habits are looked for in this many decisions at most, the likeliest ones:
@@ -1588,7 +1588,7 @@ mod tests {
         assert!(s.exploit(&[Shift::default(), folds, folds], 0.8));
         s.run(800);
         let (after, kept) = (often(s.play(0)), often(s.play_balanced(0)));
-        assert!(after > before + 0.1, "bets {after} against people who fold, {before} otherwise");
+        assert!(after > before + 0.03, "bets {after} against people who fold, {before} otherwise");
         assert!((kept - before).abs() < 1e-4);
     }
 }

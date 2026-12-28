@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react';
 import type { PriceBar as Price } from '@/coach/types';
+import { percentSpan } from '@/coach/words';
 import { formatPercent } from '@/poker/format';
 import { cx } from '@/ui/kit/cx';
 import './charts.css';
@@ -28,13 +29,14 @@ export function PriceBar({ price, className }: PriceBarProps) {
       />
     );
   }
-  const { had, needed, playsLike } = price;
+  const { had, needed, playsLike, span } = price;
   const shown = playsLike !== null && Math.abs(playsLike - had) >= TELLING ? playsLike : undefined;
   return (
     <Track
       className={className}
       value={had}
       needed={needed}
+      span={span}
       ghost={shown}
       valueWord="You had"
       neededWord="Needed"
@@ -47,6 +49,7 @@ export function PriceBar({ price, className }: PriceBarProps) {
 interface TrackProps {
   readonly value: number;
   readonly needed: number;
+  readonly span?: readonly [number, number];
   readonly ghost?: number;
   readonly valueWord: string;
   readonly neededWord: string;
@@ -56,14 +59,16 @@ interface TrackProps {
   readonly className?: string;
 }
 
-function Track({ value, needed, ghost, valueWord, neededWord, freeWord, note, className }: TrackProps) {
-  const enough = value >= needed;
+function Track({ value, needed, span, ghost, valueWord, neededWord, freeWord, note, className }: TrackProps) {
+  const isClose = span !== undefined && span[0] <= needed && needed <= span[1];
+  const enough = isClose ? 'close' : value >= needed;
+  const style = { '--v': value, '--need': needed, '--ghost': ghost, '--low': span?.[0], '--high': span?.[1] } as CSSProperties;
   return (
-    <div className={cx('ch-price', className)} data-enough={enough} style={{ '--v': value, '--need': needed, '--ghost': ghost } as CSSProperties}>
+    <div className={cx('ch-price', className)} data-enough={enough} style={style}>
       <div className="ch-price-words">
         <span>
           <i className="ch-price-dot" aria-hidden="true" />
-          {valueWord} <b>{formatPercent(value)}</b>
+          {valueWord} <b>{span ? percentSpan(span) : formatPercent(value)}</b>
         </span>
         {needed > 0 ? (
           <span>
@@ -76,6 +81,7 @@ function Track({ value, needed, ghost, valueWord, neededWord, freeWord, note, cl
       </div>
       <div className="ch-price-track" aria-hidden="true">
         <span className="ch-price-fill" />
+        {span && <span className="ch-price-span" />}
         {ghost !== undefined && <span className="ch-price-ghost" />}
         <span className="ch-price-run">
           <span className="ch-price-marker" />

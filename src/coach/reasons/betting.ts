@@ -19,6 +19,8 @@ import {
 import {
   average,
   byLevel,
+  chance,
+  cost,
   folds,
   foldsGot,
   foldsNeeded,
@@ -85,8 +87,8 @@ export const BETTING: readonly Template[] = [
     body: (s) => {
       const change = percent(volatility(s));
       return [
-        lead(s, 'Good bet', `this board changes with ${change} of the next cards. Bet now, while worse hands still pay${s.mode === 'correct' ? `; checking gives up about ${average(s, s.verdict.loss)}` : ''}.`),
-        lead(s, 'Good bet', `you are far ahead with ${percent(s.had)}, but this board changes with ${change} of the next cards. That can cost you the lead or the action.`),
+        lead(s, 'Good bet', `this board changes with ${change} of the next cards. Bet now, while worse hands still pay${s.mode === 'correct' ? `; checking gives up ${cost(s)}` : ''}.`),
+        lead(s, 'Good bet', `you are far ahead with ${chance(s)}, but this board changes with ${change} of the next cards. That can cost you the lead or the action.`),
       ];
     },
     terms: ['protection', 'value-bet'],
@@ -323,7 +325,7 @@ export const BETTING: readonly Template[] = [
     headline: () => 'Mostly better hands call: check',
     body: (s) => {
       const call = s.mode === 'correct' ? 'call' : 'would call a bet';
-      const [called, had] = [winsWhenCalled(s), percent(s.had)];
+      const [called, had] = [winsWhenCalled(s), chance(s)];
       // Whoever still has somebody behind has not reached the showdown yet.
       return s.facts.behind === 0
         ? [
@@ -404,11 +406,11 @@ export const BETTING: readonly Template[] = [
       const chases = `a bet makes ${s.solo ? opponent(s) : 'everyone'} fold ${foldsGot(s)} of the time`;
       return isRiver(s)
         ? [
-            lead(s, 'Good check', `you win ${percent(s.had)} of the time, and ${chases}. A check gives the weaker hands a chance to bet.${stakes(s)}`),
+            lead(s, 'Good check', `you win ${chance(s)} of the time, and ${chases}. A check gives the weaker hands a chance to bet.${stakes(s)}`),
           ]
         : [
-            lead(s, 'Good check', `with ${percent(s.had)} you have little to fear from the next card, and ${chases}. A check keeps the weaker hands in.`),
-            lead(s, 'Good check', `${chases}, and those are the hands that could still pay you later. You are far enough ahead to wait: ${percent(s.had)}.`),
+            lead(s, 'Good check', `with ${chance(s)} you have little to fear from the next card, and ${chases}. A check keeps the weaker hands in.`),
+            lead(s, 'Good check', `${chases}, and those are the hands that could still pay you later. You are far enough ahead to wait: ${chance(s)}.`),
           ];
     },
     terms: ['value-bet'],
@@ -425,16 +427,16 @@ export const BETTING: readonly Template[] = [
     headline: (s) => (s.facts.behind > 0 ? 'Strong draw: check' : 'Strong draw: take the card'),
     body: (s) => {
       if (s.bet?.allIn) {
-        return [lead(s, 'Good check', `an all-in needs ${foldsNeeded(s)} folds and gets ${foldsGot(s)}, and when called this draw wins only ${winsWhenCalled(s)}. A check keeps a hand in play that has ${percent(s.had)} to win.`)];
+        return [lead(s, 'Good check', `an all-in needs ${foldsNeeded(s)} folds and gets ${foldsGot(s)}, and when called this draw wins only ${winsWhenCalled(s)}. A check keeps a hand in play that has ${chance(s)} to win.`)];
       }
       const raises = percent(s.bet?.response?.raise ?? 0);
       const who = s.solo ? `${opponent(s)} raises` : 'someone raises';
-      const tooGood = lead(s, 'Good check', `this draw is too good to be pushed out by a raise. ${capital(who)} ${raises} of the time, and you have ${percent(s.had)} to win.`);
+      const expensive = lead(s, 'Good check', `after a bet ${who} ${raises} of the time, and then the next card gets expensive. A check keeps the pot small with a hand that has ${chance(s)} to win.`);
       // The next card is only free when nobody is left to bet.
-      if (s.facts.behind > 0) return [tooGood, lead(s, 'Good check', `after a bet ${who} ${raises} of the time, and that would push out a hand that still has ${percent(s.had)} to win.`)];
+      if (s.facts.behind > 0) return [expensive, lead(s, 'Good check', `this draw has ${chance(s)} to win and wants to see the next card cheaply. After a bet ${who} ${raises} of the time.`)];
       return [
-        lead(s, 'Good check', `a check sees the next card for free. After a bet ${who} ${raises} of the time, and this hand still has ${percent(s.had)} to win.`),
-        tooGood,
+        lead(s, 'Good check', `a check sees the next card for free. After a bet ${who} ${raises} of the time, and this hand still has ${chance(s)} to win.`),
+        expensive,
       ];
     },
     terms: ['semi-bluff'],
@@ -449,7 +451,7 @@ export const BETTING: readonly Template[] = [
       canBet(s) && s.had >= 0.45 && s.had < 0.85 && equityWhenCalled(s) < 0.6 && s.had - equityWhenCalled(s) >= 0.08,
     headline: () => 'Medium hand: keep it small',
     body: (s) => {
-      const change = `${percent(s.had)} becomes ${winsWhenCalled(s)} when called`;
+      const change = `${chance(s)} becomes ${winsWhenCalled(s)} when called`;
       return equityWhenCalled(s) < 0.5
         ? [
             lead(s, 'Good check', `a bet folds the hands you beat and gets called by the ones that beat you, so ${change}. Check and keep the pot small.`),
