@@ -1,6 +1,7 @@
 import type { ReviewedDecision } from '@/coach/types';
 import type { AmountUnits } from '@/poker/format';
 import { GradeGlyph, GRADE_WORDS } from '@/ui/kit';
+import { gradeWord } from '@/ui/review/words';
 import type { DecisionMark } from './dockModel';
 import { DockButton } from './DockButton';
 import type { Guard } from './guard';
@@ -41,7 +42,7 @@ function Mark({ mark: { street, decision }, units, isReviewing, guard, onDecisio
       guard={guard}
       disabled={!decision || isReviewing}
       data-pending={(!decision && isReviewing) || undefined}
-      aria-label={words && `${STREETS[street]}: ${words}${verdict.free ? '' : `, ${spoken(units)(-verdict.loss)}`}`}
+      aria-label={verdict && `${STREETS[street]}: ${gradeWord(verdict)}${verdict.free ? '' : `, ${spoken(units)(-verdict.loss)}`}`}
       icon={verdict ? <GradeGlyph grade={verdict.grade} size={18} /> : <span className="dock-pending" />}
       detail={cost ?? (isReviewing ? 'Checking' : 'No verdict')}
       onPress={() => decision && onDecision(decision)}

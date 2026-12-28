@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { ReviewedDecision } from '@/coach/types';
-import { GRADE_WORDS } from '@/ui/kit';
+import { gradeWord } from '@/ui/review/words';
 
 interface SpokenProps {
   readonly frame: number;
@@ -21,7 +21,7 @@ export function Spoken({ frame, text, judged }: SpokenProps) {
   return (
     <p className="sr-only" role="status">
       {!isTold && `${text}. `}
-      {judged && `${GRADE_WORDS[judged.verdict.grade]}. ${judged.text.headline}.`}
+      {judged && `${gradeWord(judged.verdict)}. ${judged.text.headline}.`}
     </p>
   );
 }

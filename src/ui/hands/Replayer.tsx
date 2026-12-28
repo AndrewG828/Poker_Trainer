@@ -5,8 +5,9 @@ import { replay as rebuild } from '@/poker/script';
 import { createStore, useStore } from '@/store/createStore';
 import { settings } from '@/store/settings';
 import type { HandRecord } from '@/store/types';
-import { GRADE_WORDS, GradeGlyph, navigate, prefersStill, useMediaQuery } from '@/ui/kit';
+import { GradeGlyph, navigate, prefersStill, useMediaQuery } from '@/ui/kit';
 import { ReviewBody } from '@/ui/review/ReviewSheet';
+import { gradeWord } from '@/ui/review/words';
 import { Felt } from '@/ui/table/Felt';
 import { useChances } from './chances';
 import { decisionAt, eventInto, filmOf, frameBefore, lastFrame, viewOf } from './film';
@@ -86,7 +87,7 @@ export function Replayer({ record, start, children }: ReplayerProps) {
             <>
               <span className="hr-grade">
                 <GradeGlyph grade={judged.verdict.grade} size={18} />
-                {GRADE_WORDS[judged.verdict.grade]}
+                {gradeWord(judged.verdict)}
               </span>{' '}
               <span className="hr-headline">{judged.text.headline}</span>
             </>

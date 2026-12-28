@@ -158,6 +158,8 @@ npm run engine:test     # the engine's own tests
 npm run engine:build    # compile to WebAssembly (rustup target add wasm32-unknown-unknown)
 ```
 
+`src/brain/engine.wasm` was built with Rust 1.97.0. The same version gives the same file, byte for byte.
+
 The programs in `engine/src/bin` make the data and measure the bots; every file says at the top how it is used:
 
 | Program | Purpose |

@@ -45,3 +45,8 @@ it('says the verdict however the decision was reached', () => {
   expect(hear(9, JUDGED)).toBe(`Moment 9. ${VERDICT}`);
   expect(hear(10)).toBe('');
 });
+
+it('calls an error that is right against these players a good read', () => {
+  const read: ReviewedDecision = { ...JUDGED, verdict: { ...JUDGED.verdict, grade: 'good', read: true } };
+  expect(hear(3, read)).toContain(`Good read. ${read.text.headline}.`);
+});
