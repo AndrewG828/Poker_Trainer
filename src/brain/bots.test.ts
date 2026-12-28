@@ -129,6 +129,20 @@ describe('Bots', () => {
       expect(chances('pre.enter')).toBe(2);
     });
 
+    it('does not count what is only practice, whether the hand is known or not', async () => {
+      const config = { ...deal([20_000, 20_000]), id: 'practice' };
+      const seats = profilesOf(config);
+      const start = createHand(config);
+      for (const line of ['', '500 c | x', '500 c | x x | x 500', '500 c | x 500 f']) {
+        bots.see(publicPart(play(start, line), seats, false));
+        await bots.save();
+      }
+      expect(bots.tendencies('hero')).toEqual([]);
+      bots.see(publicPart(play(createHand({ ...config, id: 'next' }), '500 f'), seats));
+      await bots.save();
+      expect(chances('pre.enter')).toBe(1);
+    });
+
     it('survives being saved and loaded', async () => {
       const over = playHand([20_000, 20_000], '500 c | x 500 f');
       bots.see(publicPart(over, profilesOf(over.config)));

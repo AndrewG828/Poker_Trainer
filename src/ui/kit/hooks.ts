@@ -20,6 +20,8 @@ export function useMediaQuery(query: string): boolean {
 
 export const useWide = (): boolean => useMediaQuery(WIDE);
 
+export const useHasKeys = (): boolean => useMediaQuery('(hover: hover) and (pointer: fine)');
+
 interface Size {
   readonly width: number;
   readonly height: number;

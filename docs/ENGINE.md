@@ -42,7 +42,7 @@ With three or more players there is no guarantee that play of this kind is unbea
 
 ## Habits and how they are answered
 
-Adaptive bots keep a small memory of every player who is not balanced: thirteen habits, from "enters too many pots" to "folds too many rivers". What counts is not how often somebody did a thing, but how much more or less often than balanced play *would have done it in the same spots*. So nobody looks loose merely because good hands came along. The surplus is shrunk towards zero until there is enough evidence, fades with a half-life of 750 hands, and never counts for more than 25 percentage points.
+Adaptive bots keep a small memory of every player who is not balanced: thirteen habits, from "enters too many pots" to "folds too many rivers". What counts is not how often somebody did a thing, but how much more or less often than balanced play *would have done it in the same spots*. So nobody looks loose merely because good hands came along. The surplus is shrunk towards zero until there is enough evidence, fades with a half-life of 750 hands, and never counts for more than 25 percentage points. What the player only tries out for practice does not count.
 
 A habit is turned into a model of the player: balanced play in which one kind of action is worth a bit more than it really is. Close decisions tip over first and blunders stay rare, as with real people. The model is used twice:
 
@@ -75,6 +75,8 @@ The coach follows the hand from the player's seat, first of all against balanced
 - the price of a call, and what the hand *plays like* once later betting is taken into account,
 - what every option is worth on average, and how often balanced play takes it.
 
+The hand on the table always comes first. When there is nothing to do for it, the reviews of earlier hands go on where they were left, so a hint does not have to wait for them. And a decision that is tried again for practice keeps the numbers it had the first time.
+
 The grade depends on what the decision cost compared with the best option, measured against the size of the pot (`src/coach/grade.ts`). A difference that is smaller than the error of the solution costs nothing. Neither does an action that balanced play takes at least 10% of the time, unless it lags further behind than the solver can be wrong. The reasons in the text are picked from what can be checked in the numbers: each one has its conditions, and it is only used where they hold.
 
 **Against the people at the table.** While somebody with one of the five styles is in the hand, the coach asks for a second opinion: what would every option be worth against *them*? A second engine (`src/brain/scout.ts`) is told the style and looks for the best answer, with the same options, so that both opinions can be compared. Before the flop it knows how these players answer every further raise, because they and it go by the same charts, and how much more than usual a flop is worth against them (`engine/examples/edge.rs`). After the flop they keep their habits until the river.
@@ -84,6 +86,8 @@ That takes two views of the same hand. A bot with a style bends what a balanced 
 Such numbers are still rougher than balanced ones, and they get rougher from street to street, because everything depends on which hands the others have got here with. So advice that departs from balanced play needs a gap of about 5% of the pot on the flop, 7% on the turn and 10% on the river, and from the turn on twice as much with several opponents in the hand. Numbers that no habit could explain are not shown at all (`src/coach/reads.ts`). The grade stays that of balanced play, with one exception: if a play is an error in theory but right against these very players, it counts as a good read.
 
 Luck is kept apart from skill: all-in pots are also counted with their average result, and the review shows how the chances moved from street to street.
+
+A hand is stored before it is reviewed. If the page is closed in between, it stays marked as not reviewed: it counts for the money, but for no number about the play. The coach makes up for it on a later visit, one hand at a time, while nothing is being played (`src/ui/hands/catchUp.ts`).
 
 ## How good is it?
 

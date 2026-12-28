@@ -1,5 +1,5 @@
 /** The whole brain as the app uses it, with the real engine, but without workers. */
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { seededRng } from '@/poker/cards';
 import { act, createHand, legal } from '@/poker/rules';
 import { deal, playHand, randomAction } from '@/poker/testing';
@@ -8,6 +8,7 @@ import type { Delivery } from './assets';
 import { createBrain, spawnHere, type BrainOptions } from './client';
 import { Engine } from './engine';
 import type { Assets } from './host';
+import type { Port } from './remote';
 import { testAssets } from './testing';
 import type { Brain, BrainStatus, SeatProfile } from './types';
 
@@ -92,6 +93,28 @@ describe('createBrain', () => {
     await expect(two.importMemory('nonsense')).rejects.toThrow();
   });
 
+  it('learns nothing from practice, also when it has never seen the hand before', async () => {
+    const brain = make();
+    await brain.init();
+    const over = playHand([20_000, 20_000], '500 c | x 500 f');
+    brain.sync(over, profilesOf(over));
+    const memory = await brain.exportMemory();
+    const later = make();
+    await later.importMemory(memory);
+    const chances = async (): Promise<number[]> => (await later.tendencies('hero')).map((t) => t.chances);
+    const before = await chances();
+    expect(before.some((n) => n > 0)).toBe(true);
+
+    later.sync(createHand(over.config), profilesOf(over), false);
+    let again = playHand([20_000, 20_000], '500 c | x');
+    later.sync(again, profilesOf(again), false);
+    again = act(again, legal(again)!.check!);
+    expect((await later.decide(again)).source).toBe('solver');
+    later.sync(again, profilesOf(again), false);
+    await later.exportMemory();
+    expect(await chances()).toEqual(before);
+  });
+
   it('goes on after the engine has crashed', async () => {
     const brain = make();
     await brain.init();
@@ -110,6 +133,22 @@ describe('createBrain', () => {
     expect(source).toBe('chart');
     // The new engine knows what the old one had learned.
     expect((await brain.tendencies('hero'))[0].chances).toBe(1);
+  });
+
+  it('goes on after a new engine could not be made at once', async () => {
+    const complain = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const brain = make();
+    await brain.init();
+    vi.spyOn(Engine.prototype, 'decide').mockImplementationOnce(function (this: Engine) {
+      this.deal([0, 0, 0]);
+      return null;
+    });
+    vi.spyOn(WebAssembly, 'instantiate').mockRejectedValueOnce(new Error('Out of memory'));
+    const { config, ...state } = playHand([20_000, 20_000], '', { button: 1 });
+    const sources = [];
+    for (const id of ['one', 'two', 'three']) sources.push((await brain.decide({ ...state, config: { ...config, id } })).source);
+    expect(sources).toEqual(['fallback', 'chart', 'chart']);
+    expect(complain).toHaveBeenCalledTimes(1);
   });
 
   it('starts again when a worker has died', async () => {
@@ -169,6 +208,76 @@ describe('createBrain', () => {
     brain.sync(next, profilesOf(next));
     expect(await answer).toMatchObject({ source: 'fallback' });
     expect(complain).not.toHaveBeenCalled();
+  });
+
+  describe('while a bot is thinking', () => {
+    const DECISION = { action: { kind: 'call', to: 200 }, mix: [], source: 'chart', ms: 0, lean: null };
+    let timers: { at: number; readonly every: number | null; readonly call: () => void }[];
+    let time: number;
+
+    beforeEach(() => {
+      [timers, time] = [[], 0];
+      const add = (every: boolean) => (call: () => void, ms: number) => {
+        const timer = { at: time + ms, every: every ? ms : null, call };
+        timers.push(timer);
+        return timer;
+      };
+      const remove = (timer: unknown): void => {
+        timers = timers.filter((other) => other !== timer);
+      };
+      vi.stubGlobal('setTimeout', add(false));
+      vi.stubGlobal('setInterval', add(true));
+      vi.stubGlobal('clearTimeout', remove);
+      vi.stubGlobal('clearInterval', remove);
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    async function pass(ms: number): Promise<void> {
+      time += ms;
+      for (const timer of timers.filter(({ at }) => at <= time)) {
+        if (timer.every === null) timers = timers.filter((other) => other !== timer);
+        else timer.at = time + timer.every;
+        timer.call();
+      }
+      await new Promise((done) => setImmediate(done));
+    }
+
+    async function think(): Promise<{ readonly answer: () => void; readonly decision: ReturnType<Brain['decide']> }> {
+      let answer = (): void => {};
+      const spawn: BrainOptions['spawn'] = () => {
+        const port: Port = {
+          onmessage: null,
+          postMessage(message) {
+            const { id, name } = message as { id: number; name: string };
+            const reply = (value: unknown): void => port.onmessage?.({ data: { id, kind: 'done', value } } as MessageEvent);
+            if (name === 'decide') answer = () => reply(DECISION);
+            else queueMicrotask(() => reply(null));
+          },
+        };
+        return { port, close: () => {} };
+      };
+      const brain = make({ spawn, load: async () => ({ engine: {}, charts: [] }) as unknown as Delivery });
+      await brain.init();
+      const decision = brain.decide(playHand([20_000, 20_000], ''));
+      await pass(0);
+      return { answer: () => answer(), decision };
+    }
+
+    it('gives it the time that is left when the phone has slept', async () => {
+      const { answer, decision } = await think();
+      await pass(60_000);
+      answer();
+      expect(await decision).toEqual(DECISION);
+      expect(timers.filter(({ every }) => every === 1000)).toEqual([]);
+    });
+
+    it('does not wait for ever', async () => {
+      const complain = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const { decision } = await think();
+      for (let second = 0; second < 15; second++) await pass(1000);
+      expect((await decision).source).toBe('fallback');
+      expect(complain).toHaveBeenCalledWith(expect.any(String), new Error('No answer in time.'));
+    });
   });
 
   it('works without workers if the browser refuses them', async () => {

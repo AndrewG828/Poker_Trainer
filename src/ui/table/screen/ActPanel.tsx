@@ -1,4 +1,4 @@
-import { useEffect, useReducer } from 'react';
+import { useEffect, useReducer, useState } from 'react';
 import { session } from '@/game/app';
 import { useHapticTap } from '@/game/haptics';
 import { sound } from '@/game/sound';
@@ -8,13 +8,14 @@ import { useStore } from '@/store/createStore';
 import { settings } from '@/store/settings';
 import { BackIcon, IconButton, SlidersIcon } from '@/ui/kit';
 import { BetSizer } from './BetSizer';
-import { ASK_MS, changed, respond, startingChoice, type Asking, type Change } from './decide';
+import { askMs, changed, respond, startingChoice, type Asking, type Change } from './decide';
 import type { ActDock } from './dockModel';
 import { DockButton, type DockButtonProps } from './DockButton';
 import { useGuard, type Guard } from './guard';
 import type { Command } from './keys';
-import { betLabel, callLabel, foldLabel, potLine, presetLabel, type Label } from './labels';
-import { keepFocus, usePress } from './press';
+import { betLabel, callLabel, foldLabel, potLine, presetLabel, spokenQuestion, type Label } from './labels';
+import { MainRow } from './MainRow';
+import { keepFocus, usePress, type PressedBy } from './press';
 import { isAllIn } from './sizes';
 import { useCommands } from './useCommands';
 
@@ -30,49 +31,52 @@ export function ActPanel({ dock, units }: ActPanelProps) {
   const level = useStore(settings, (s) => s.level);
   const [choice, dispatch] = useReducer(changed, dock, startingChoice);
   const { asking, fine, to } = choice;
+  const [pressedBy, setPressedBy] = useState<PressedBy>('pointer');
+  const answerMs = asking ? askMs(asking, pressedBy) : null;
   const guard = useGuard();
 
   useEffect(() => {
-    if (!asking) return;
-    const timer = setTimeout(() => dispatch({ t: 'calm' }), ASK_MS[asking]);
+    if (answerMs === null) return;
+    const timer = setTimeout(() => dispatch({ t: 'calm' }), answerMs);
     return () => clearTimeout(timer);
-  }, [asking]);
+  }, [asking, answerMs]);
 
   const change = (next: Change) => {
     // These put another button under the finger. Choosing a size does not, and must never slow anybody down.
     if (next.t === 'ask' || next.t === 'open' || next.t === 'close') guard.changed();
     dispatch(next);
   };
-  const perform = (command: Command): boolean => {
+  const perform = (command: Command, by: PressedBy): boolean => {
     if (session.get().hand !== state) return false; // the hand has moved on while this panel fades out
     const response = respond(command, dock, choice, confirmBig);
     if (!response) return false;
     if ('play' in response) session.act(response.play);
     else change(response.change);
+    setPressedBy(by);
     return true;
   };
   useCommands((command, pressedAt) => {
     const isHarmless = command.do === 'preset' || command.do === 'size';
-    return (isHarmless || command.do === 'confirm' || guard.lets(pressedAt)) && perform(command);
+    return (isHarmless || command.do === 'confirm' || guard.lets(pressedAt)) && perform(command, 'key');
   });
 
   const bet = betLabel(dock, choice, units);
   /** While a question stands, a line on its button shows how long. */
-  const timeFor = (about: Asking) => (asking === about ? ASK_MS[about] : undefined);
+  const timeFor = (about: Asking) => (asking === about ? (answerMs ?? undefined) : undefined);
   return (
     <>
       <div className="dock-row">
         {!sizes || to === null || sizes.presets.length < 2 ? (
           <p className="dock-note">{potLine(dock, units)}</p>
         ) : fine ? (
-          <BetSizer sizes={sizes} to={to} units={units} guard={guard} onSize={(size) => change({ t: 'resize', to: size })} onStep={(direction, big) => perform({ do: 'size', direction, big })} />
+          <BetSizer sizes={sizes} to={to} units={units} guard={guard} onSize={(size) => change({ t: 'resize', to: size })} onStep={(direction, big) => perform({ do: 'size', direction, big }, 'pointer')} />
         ) : (
           <SizeRow sizes={sizes} to={to} units={units} guard={guard} onPick={(size) => change({ t: 'pick', to: size })} onOpen={() => change({ t: 'open' })} />
         )}
       </div>
-      <div className="dock-row" data-main="">
+      <MainRow label="Your move">
         {fine ? (
-          <DockButton size="lg" className="dock-1" icon={<BackIcon size={18} />} shortcut="Esc" guard={guard} onPress={() => perform({ do: 'back' })}>
+          <DockButton size="lg" className="dock-1" icon={<BackIcon size={18} />} shortcut="Esc" guard={guard} onPress={(by) => perform({ do: 'back' }, by)}>
             Back
           </DockButton>
         ) : (
@@ -84,7 +88,7 @@ export function ActPanel({ dock, units }: ActPanelProps) {
             data-free={(legal.check !== null && asking !== 'fold') || undefined}
             shortcut="F"
             guard={guard}
-            onPress={() => perform({ do: 'fold' })}
+            onPress={(by) => perform({ do: 'fold' }, by)}
           />
         )}
         <MainButton
@@ -94,7 +98,7 @@ export function ActPanel({ dock, units }: ActPanelProps) {
           timer={timeFor('call')}
           shortcut="C"
           guard={guard}
-          onPress={() => perform({ do: 'call' })}
+          onPress={(by) => perform({ do: 'call' }, by)}
         />
         {bet && sizes && to !== null ? (
           <MainButton
@@ -105,12 +109,15 @@ export function ActPanel({ dock, units }: ActPanelProps) {
             shortcut="R"
             haptic="confirm"
             guard={guard}
-            onPress={() => perform({ do: 'bet' })}
+            onPress={(by) => perform({ do: 'bet' }, by)}
           />
         ) : (
           <p className="dock-3 dock-none">No raise</p>
         )}
-      </div>
+      </MainRow>
+      <p className="sr-only" role="status">
+        {spokenQuestion(dock, choice, units)}
+      </p>
     </>
   );
 }

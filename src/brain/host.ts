@@ -5,7 +5,7 @@
  * place and the question is asked once more.
  */
 import type { Card, HandState, Hole } from '@/poker/types';
-import { Analyst, LONGEST_HINT_MS } from './analyst';
+import { Analyst, decisionsOf, LONGEST_HINT_MS } from './analyst';
 import { Bots } from './bots';
 import { chartIndexOf, chartNodeOf } from './chartNode';
 import { Engine, type Role } from './engine';
@@ -26,7 +26,7 @@ const clock = {
 /** Keeps something that works with an engine, and builds it again after a crash. */
 class Room<T extends { readonly engine: Engine }> {
   private readonly charts: Assets['charts'][number][];
-  private latest: Promise<T>;
+  private latest: Promise<T> | null = null;
 
   constructor(
     private readonly assets: Assets,
@@ -34,21 +34,27 @@ class Room<T extends { readonly engine: Engine }> {
     private readonly furnish: (engine: Engine) => T,
   ) {
     this.charts = [...assets.charts];
-    this.latest = this.make();
   }
 
   private async make(): Promise<T> {
+    const charts = [...this.charts];
     const engine = await Engine.create(this.assets.engine, this.role);
-    for (const chart of this.charts) engine.addChart(chart);
+    for (const chart of charts) engine.addChart(chart);
     return this.furnish(engine);
   }
 
-  /** The current one, or a new one if that has crashed. */
+  /** The current one, or a new one if that has crashed. Whoever asks after a failure tries again. */
   async ready(): Promise<T> {
-    const { latest } = this;
-    const it = await latest;
+    const latest = (this.latest ??= this.make());
+    const forget = (): void => {
+      if (this.latest === latest) this.latest = null;
+    };
+    const it = await latest.catch((error: unknown) => {
+      forget();
+      throw error;
+    });
     if (!it.engine.isBroken) return it;
-    if (this.latest === latest) this.latest = this.make();
+    forget();
     return this.ready();
   }
 
@@ -62,10 +68,12 @@ class Room<T extends { readonly engine: Engine }> {
     }
   }
 
-  /** Charts that arrive later, even in the middle of a hand. */
+  /** Charts that arrive later, even in the middle of a hand. Whatever is made from now on has them from the start. */
   async add(charts: Assets['charts']): Promise<void> {
+    const { latest } = this;
     this.charts.push(...charts);
-    await this.use(({ engine }) => charts.forEach((chart) => engine.addChart(chart)));
+    const it = await latest?.catch(() => null);
+    if (it && !it.engine.isBroken) for (const chart of charts) it.engine.addChart(chart);
   }
 }
 
@@ -150,7 +158,11 @@ export class CoachHost {
   async see(state: HandState, seats: readonly SeatProfile[]): Promise<void> {
     for (const seat of seats) this.people.set(seat.id, seat);
     await this.open.use(({ analyst }) => analyst.see(state, seats));
-    if (strangersAt(state, seats, 0).length > 0) await this.scouting?.use(({ scout }) => scout.see(state, seats));
+    if (this.scouts || strangersAt(state, seats, 0).length > 0) await this.scouting?.use(({ scout }) => scout.see(state, seats));
+  }
+
+  private seatsOf({ config }: HandState, given: readonly SeatProfile[]): SeatProfile[] {
+    return config.seats.map(({ id }) => given.find((seat) => seat.id === id) ?? this.people.get(id) ?? { id, style: 'gto' });
   }
 
   /** Only made once it is needed, because it takes as much memory as everything else in here. */
@@ -161,28 +173,44 @@ export class CoachHost {
     return this.scouts;
   }
 
-  async hint(state: HandState): Promise<DecisionFacts> {
-    const reading = this.read(state, state.events.length, LONGEST_HINT_MS);
-    const facts = await this.open.use(({ analyst }) => analyst.hint(state));
+  async hint(state: HandState, given: readonly SeatProfile[] = []): Promise<DecisionFacts> {
+    const seats = this.seatsOf(state, given);
+    const reading = this.read(state, seats, state.events.length, LONGEST_HINT_MS);
+    const facts = await this.open.use(({ analyst }) => analyst.hint(state, seats));
     return (await reading)(facts);
   }
 
-  async review(state: HandState, onDecision: (facts: DecisionFacts, done: number, total: number) => void): Promise<HandFacts> {
+  async review(
+    state: HandState,
+    given: readonly SeatProfile[],
+    onDecision: (facts: DecisionFacts, done: number, total: number) => void,
+  ): Promise<HandFacts> {
+    const seats = this.seatsOf(state, given);
+    const reading = new Map(decisionsOf(state).map((event) => [event, this.read(state, seats, event)]));
+    const withReads = async (facts: DecisionFacts): Promise<DecisionFacts> =>
+      (await (reading.get(facts.event) ?? this.read(state, seats, facts.event)))(facts);
     let told = Promise.resolve();
-    const withReads = async (facts: DecisionFacts): Promise<DecisionFacts> => (await this.read(state, facts.event))(facts);
     const review = await this.open.use(({ analyst }) =>
-      analyst.review(state, (facts, done, total) => {
-        const whole = withReads(facts);
-        told = told.then(async () => onDecision(await whole, done, total));
-      }),
+      analyst.review(
+        state,
+        (facts, done, total) => {
+          const whole = withReads(facts);
+          told = told.then(async () => onDecision(await whole, done, total));
+        },
+        seats,
+      ),
     );
     await told;
     return { ...review, decisions: await Promise.all(review.decisions.map(withReads)) };
   }
 
   /** Finds out what is best against the people who are in the hand, to be added to the facts. They can do without it. */
-  private async read(state: HandState, event: number, patience?: number): Promise<(facts: DecisionFacts) => DecisionFacts> {
-    const seats = state.config.seats.map(({ id }) => this.people.get(id) ?? ({ id, style: 'gto' } as const));
+  private async read(
+    state: HandState,
+    seats: readonly SeatProfile[],
+    event: number,
+    patience?: number,
+  ): Promise<(facts: DecisionFacts) => DecisionFacts> {
     const players = strangersAt(state, seats, event);
     const raw = players.length > 0 ? await this.scouting?.use(({ scout }) => scout.read(state, seats, event, patience)).catch(() => null) : null;
     return (facts) => ({ ...facts, reads: raw ? readFacts(facts, raw, players) : null });

@@ -13,6 +13,7 @@ import { ENOUGH_HANDS, MANY_HANDS } from './play';
 import { PlaySection } from './PlaySection';
 import { rangesFor, readRange } from './range';
 import type { Range } from './range';
+import { missingWords } from './sentences';
 import { SpotSection } from './SpotSection';
 import { canCompare, StatSection } from './StatSection';
 import { studyOf } from './study';
@@ -36,10 +37,10 @@ export default function ProgressScreen() {
       <RangeSwitch study={study} range={wanted?.range ?? study.range} now={now} />
       <PlaySection study={study} now={now} />
       <MoneySection study={study} now={now} />
-      {study.hands.length >= ENOUGH_HANDS && <LeakSection study={study} />}
+      {study.reviewed.length >= ENOUGH_HANDS && <LeakSection study={study} />}
       {canCompare(study) && <StatSection study={study} />}
       <SpotSection study={study} />
-      {study.hands.length < ENOUGH_HANDS && <ComingUp study={study} />}
+      {study.reviewed.length < ENOUGH_HANDS && <ComingUp study={study} />}
       <NoticedSection />
       <p className="pg-end">Hands you played again for practice are not counted anywhere on this page.</p>
     </Page>
@@ -53,7 +54,7 @@ const Page = ({ children }: { readonly children: ReactNode }) => (
 );
 
 /** Above everything it changes. Ranges that would show the same hands are left out. */
-function RangeSwitch({ study: { hands, total }, range, now }: { readonly study: Study; readonly range: Range; readonly now: number }) {
+function RangeSwitch({ study: { hands, reviewed, total }, range, now }: { readonly study: Study; readonly range: Range; readonly now: number }) {
   const options = rangesFor(total);
   const shown = options.some(({ value }) => value === range) ? range : 'all';
   return (
@@ -68,6 +69,7 @@ function RangeSwitch({ study: { hands, total }, range, now }: { readonly study: 
       )}
       <p role="status">
         {counted(hands.length)} {since(hands[0].time, now)}
+        {missingWords(hands.length - reviewed.length)}
       </p>
     </div>
   );
@@ -77,7 +79,7 @@ function RangeSwitch({ study: { hands, total }, range, now }: { readonly study: 
 const ComingUp = ({ study }: { readonly study: Study }) => (
   <Section title="With more hands" footer="Fewer hands would only show luck.">
     {!canCompare(study) && <Row title="Your habits against balanced play" value="soon" />}
-    <Row title="What you give up per 100 hands, and your win rate" value={`from ${ENOUGH_HANDS}`} />
+    <Row title={`What you give up per 100 hands${study.winRate ? '' : ', and your win rate'}`} value={`from ${ENOUGH_HANDS}`} />
     <Row title="Leaks: mistakes that keep coming back" value={`from ${MANY_HANDS}`} />
   </Section>
 );

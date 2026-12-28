@@ -9,7 +9,7 @@ import type { Study } from './study';
 
 /** The habits that cost the most, each with what to do about it and the hands that show it. */
 export function LeakSection({ study }: { readonly study: Study }) {
-  const { hands, report } = study;
+  const { reviewed, report } = study;
   return (
     <Section title="Leaks" card={false}>
       {report.leaks.length > 0 ? (
@@ -20,9 +20,9 @@ export function LeakSection({ study }: { readonly study: Study }) {
         </ul>
       ) : (
         <div className="pg-card k-surface">
-          <h3 className="pg-say">{hands.length < MANY_HANDS ? 'Too few hands to see a habit' : 'No habit costs you much'}</h3>
+          <h3 className="pg-say">{reviewed.length < MANY_HANDS ? 'Too few hands to see a habit' : 'No habit costs you much'}</h3>
           <p className="pg-text">
-            {hands.length < MANY_HANDS
+            {reviewed.length < MANY_HANDS
               ? `A leak is a mistake that keeps coming back. It takes about ${MANY_HANDS} hands before one can show.`
               : 'A leak is a mistake that keeps coming back. In these hands there is none that stands out from the rest.'}
           </p>

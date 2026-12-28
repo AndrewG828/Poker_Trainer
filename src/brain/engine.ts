@@ -145,6 +145,8 @@ export class Engine {
   private isWatching = true;
   private strength = 1;
   private readonly loaded: Uint8Array[] = [];
+  private owner: object | null = null;
+  private readonly waiting = new Map<object, Exports>();
 
   private constructor(
     private readonly module: WebAssembly.Module,
@@ -182,10 +184,26 @@ export class Engine {
   private renew(): void {
     const memory = this.saveMemory();
     this.x = this.open(new WebAssembly.Instance(this.module, {}));
-    this.loaded.splice(0).forEach((chart) => this.addChart(chart));
+    this.loaded.forEach((chart) => this.readChart(this.x, chart));
     this.loadMemory(memory);
     this.setStrength(this.strength);
     this.setWatching(this.isWatching);
+  }
+
+  /** Not for the bots: hands that wait do not learn from each other. */
+  turnTo(owner: object): void {
+    if (this.owner === owner) return;
+    const own = this.waiting.get(owner);
+    this.waiting.delete(owner);
+    if (this.owner) this.waiting.set(this.owner, this.x);
+    if (own) this.x = own;
+    else if (this.owner) this.renew();
+    this.owner = owner;
+  }
+
+  letGo(owner: object): void {
+    this.waiting.delete(owner);
+    if (this.owner === owner) this.owner = null;
   }
 
   /** After a crash nothing in here can be trusted any more: make a new one. */
@@ -193,10 +211,10 @@ export class Engine {
     return this.isDead;
   }
 
-  private put(bytes: Uint8Array): void {
+  private put(bytes: Uint8Array, x = this.x): void {
     // Making room may move the memory, so it has to be looked up afterwards.
-    const at = this.x.input(bytes.length);
-    new Uint8Array(this.x.memory.buffer, at, bytes.length).set(bytes);
+    const at = x.input(bytes.length);
+    new Uint8Array(x.memory.buffer, at, bytes.length).set(bytes);
   }
 
   /** The last answer. Copied, because the memory may move with the next call. */
@@ -210,9 +228,13 @@ export class Engine {
   }
 
   addChart(bytes: Uint8Array): void {
-    this.put(bytes);
-    if (!this.x.add_chart(bytes.length)) throw new Error('A preflop chart could not be read.');
+    for (const x of [this.x, ...this.waiting.values()]) this.readChart(x, bytes);
     this.loaded.push(bytes);
+  }
+
+  private readChart(x: Exports, bytes: Uint8Array): void {
+    this.put(bytes, x);
+    if (!x.add_chart(bytes.length)) throw new Error('A preflop chart could not be read.');
   }
 
   start(seats: readonly EngineSeat[], blinds: { readonly sb: Cents; readonly bb: Cents; readonly chip: Cents }, seed: number): void {

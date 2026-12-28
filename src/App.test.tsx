@@ -11,14 +11,16 @@ import { navigate, Screen } from '@/ui/kit';
 import { App } from './App';
 
 // The shell is tested without the real screens, and without the engine.
-const { page, table, loadEngine, keepOffline } = vi.hoisted(() => ({
+const { page, table, loadEngine, keepOffline, catchUp } = vi.hoisted(() => ({
   page: (title: string, link?: string) => ({ default: () => <Screen title={title}>{link && <a href={link}>{link}</a>}</Screen> }),
   table: { broken: false },
   loadEngine: vi.fn(),
   keepOffline: vi.fn(),
+  catchUp: vi.fn(),
 }));
 vi.mock('@/ui/lobby/start', () => ({ loadEngine }));
 vi.mock('./offline/keep', () => ({ keepOffline }));
+vi.mock('@/ui/hands/catchUp', () => ({ catchUp }));
 vi.mock('@/ui/lobby/LobbyScreen', () => page('Play'));
 vi.mock('@/ui/table/TableScreen', () => ({
   default: () => {
@@ -160,6 +162,7 @@ it('asks the browser to keep the finished app, but not before the first hand can
   await act(() => vi.advanceTimersByTimeAsync(5000));
   vi.useRealTimers();
   await vi.waitFor(() => expect(loadEngine).toHaveBeenCalledTimes(1));
+  expect(catchUp).toHaveBeenCalledTimes(1);
   expect(keepOffline).not.toHaveBeenCalled();
   arrive();
   await vi.waitFor(() => expect(keepOffline).toHaveBeenCalledTimes(1));

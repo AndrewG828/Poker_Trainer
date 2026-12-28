@@ -7,17 +7,10 @@
 import type { Action, HandState } from '@/poker/types';
 import { viewAt } from '@/poker/view';
 import type { Engine, RawFacts } from './engine';
-import { continues, isSameAction, publicPart, startHand, type PublicHand } from './hand';
-import { Loop, Pace } from './loop';
-import { isOffPolicy, playerNumber } from './seats';
+import { Follower, HERO, LEAST_WORK, type Case as BaseCase } from './follower';
+import { isSameAction, publicPart } from './hand';
+import { isOffPolicy } from './seats';
 import type { BotStyle, DecisionFacts, ReadFacts, ReadOption, SeatProfile } from './types';
-
-const HERO = 0;
-
-/** Somebody else's action needs this share of the usual work before the hand can move on (see `bots.ts`). */
-const LEAST_WORK = 0.4;
-/** On a slow device hands may pile up. The rest of the oldest is given up then. */
-const MOST_HANDS = 2;
 
 interface Question {
   readonly event: number;
@@ -27,12 +20,7 @@ interface Question {
   readonly resolve: (facts: RawFacts | null) => void;
 }
 
-/** A hand and how far it has been worked through. */
-interface Case {
-  state: HandState;
-  hand: PublicHand;
-  /** Moves the engine has seen, or -1 before it starts. */
-  seen: number;
+interface Case extends BaseCase {
   /** What was found out about the player's decisions, by the event that is their answer. */
   readonly found: Map<number, RawFacts>;
   readonly questions: Question[];
@@ -101,36 +89,26 @@ export function readFacts(facts: DecisionFacts, raw: RawFacts, players: ReadFact
   return options.length === facts.options.length ? { players, options, equity: raw.equity } : null;
 }
 
-export class Scout {
-  /** The first one is being worked on. */
-  private cases: Case[] = [];
-  private readonly pace: Pace;
-  private readonly loop = new Loop(
-    () => this.step(),
-    () => this.cases.splice(0).forEach(close),
-  );
-
-  constructor(
-    private readonly engine: Engine,
-    private readonly now: () => number,
-  ) {
-    this.pace = new Pace(now);
+export class Scout extends Follower<Case> {
+  constructor(engine: Engine, now: () => number) {
+    super(engine, now);
     engine.setWatching(false);
   }
 
   see(state: HandState, seats: readonly SeatProfile[]): void {
-    this.caseOf(state, seats);
-    this.loop.wake();
+    this.putOnTable(this.caseOf(state, seats));
   }
 
   /** What is best at the player's decision after the first `event` events of the hand. Null if that cannot be found out. */
   read(state: HandState, seats: readonly SeatProfile[], event: number, patience = Infinity): Promise<RawFacts | null> {
-    const { found, questions } = this.caseOf(state, seats);
-    const known = found.get(event);
+    const one = this.caseOf(state, seats);
+    const known = one.found.get(event);
     if (known) return Promise.resolve(known);
     return new Promise((resolve) => {
-      questions.push({ event, asked: this.now(), patience, resolve });
-      this.loop.wake();
+      one.questions.push({ event, asked: this.now(), patience, resolve });
+      const isOnTable = patience < Infinity;
+      if (isOnTable) this.putOnTable(one);
+      else this.wake();
     });
   }
 
@@ -138,46 +116,44 @@ export class Scout {
   private caseOf(state: HandState, seats: readonly SeatProfile[]): Case {
     // The player makes the most of how the others play, just as adaptive bots do.
     const hand = publicPart(state, seats.map(({ id, style }) => ({ id, style: style === 'human' ? 'adaptive' : style })));
-    const known = this.cases.find((c) => (c.seen < 0 ? c.hand.id === hand.id : continues(hand, c.hand, c.seen)));
-    if (known) return Object.assign(known, { state, hand });
-    const fresh: Case = { state, hand, seen: -1, found: new Map(), questions: [] };
-    this.cases.push(fresh);
-    return fresh;
+    const known = this.find(hand);
+    return known ? Object.assign(known, { state, hand }) : this.add({ state, hand, seen: -1, found: new Map(), questions: [] });
   }
 
-  /** One slice of work. */
-  private step(): boolean {
-    const { cases, engine } = this;
-    while (cases.length > MOST_HANDS || (cases.length > 1 && cases[0].questions.length === 0)) close(cases.shift()!);
-    const [one] = cases;
-    if (!one) return false;
-    const { state, hand, seen } = one;
+  protected isWanted({ questions }: Case): boolean {
+    return questions.length > 0;
+  }
+
+  protected close({ found, questions }: Case): void {
+    for (const { event, resolve } of questions.splice(0)) resolve(found.get(event) ?? null);
+  }
+
+  protected work(one: Case): boolean {
+    const { engine } = this;
+    const { state, hand, seen, questions } = one;
     if (Math.max(seen, 0) >= lastMove(one)) {
-      close(one);
-      return cases.length > 1;
+      if (questions.length === 0) return false;
+      this.close(one);
+      return true;
     }
-    if (seen < 0) {
-      startHand(engine, hand, Number(BigInt.asUintN(32, playerNumber(hand.id))));
-      engine.keep(state.config.seats[HERO].hole);
-      one.seen = 0;
-    } else if (seen < hand.moves.length) {
-      this.follow(one);
-    } else {
+    if (seen < 0) this.begin(one);
+    else if (seen < hand.moves.length) this.follow(one);
+    else {
       // Somebody is thinking.
-      const spent = Math.max(0, ...one.questions.map(({ asked, patience }) => (this.now() - asked) / patience));
-      if (engine.toAct >= 0 && !engine.isReady() && spent < 1) this.pace.slice(engine, engine.enough(), spent);
-      else {
+      const spent = Math.max(0, ...questions.map(({ asked, patience }) => (this.now() - asked) / patience));
+      if (engine.toAct < 0 || engine.isReady() || spent >= 1) {
+        if (questions.length === 0) return false;
         const facts = state.toAct === HERO ? engine.facts(state.config.seats[HERO].hole, null, null) : null;
-        for (const { event, resolve } of one.questions.splice(0)) resolve(one.found.get(event) ?? (event === state.events.length ? facts : null));
-        return false;
+        for (const { event, resolve } of questions.splice(0)) resolve(one.found.get(event) ?? (event === state.events.length ? facts : null));
+        return true;
       }
+      this.pace.slice(engine, engine.enough(), spent);
     }
     // Whoever cannot wait any longer goes without.
-    const waiting = one.questions.splice(0);
-    for (const question of waiting) {
+    for (const question of questions.splice(0)) {
       const facts = one.found.get(question.event);
       if (facts || this.now() - question.asked > question.patience) question.resolve(facts ?? null);
-      else one.questions.push(question);
+      else questions.push(question);
     }
     return true;
   }
@@ -194,17 +170,12 @@ export class Scout {
         this.pace.slice(engine, engine.enough(isHero ? 1 : LEAST_WORK));
         return;
       }
-      const facts = isHero ? engine.facts(state.config.seats[HERO].hole, null, move.action) : null;
+      const facts = isHero && !found.has(event) ? engine.facts(state.config.seats[HERO].hole, null, move.action) : null;
       if (facts) found.set(event, facts);
       engine.act(move.action);
     }
     one.seen++;
   }
-}
-
-/** Nothing more will be found out about this hand. */
-function close({ found, questions }: Case): void {
-  for (const { event, resolve } of questions.splice(0)) resolve(found.get(event) ?? null);
 }
 
 /** Which event is move number `index` of the hand. */

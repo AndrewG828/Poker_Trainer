@@ -376,8 +376,10 @@ export interface Brain {
    * Shows the brain the public state of the hand. Call it once after the hand
    * is created and again after every change. The part that plays for the bots
    * gets public information only (`publicPart`), never anybody's hole cards.
+   * Bots learn from the hand unless `counts` is false, as for practice and for a
+   * hand they have learned from before.
    */
-  sync(state: HandState, seats: readonly SeatProfile[]): void;
+  sync(state: HandState, seats: readonly SeatProfile[], counts?: boolean): void;
 
   /** Decides for the bot in seat `state.toAct`. */
   decide(state: HandState): Promise<BotDecision>;
@@ -392,9 +394,14 @@ export interface Brain {
    * Analyses the hero's decisions in this hand so far. `onDecision` is called as
    * each one is done, not necessarily in order. Usually asked when the hand is
    * over; during the hand it tells what the last decision was worth. Asking
-   * again about the same hand rejects the answer that is still open.
+   * again about the same hand rejects the answer that is still open. `seats` says
+   * who the players are in a hand that was never shown with `sync`.
    */
-  review(state: HandState, onDecision?: (d: DecisionFacts, done: number, total: number) => void): Promise<HandFacts>;
+  review(
+    state: HandState,
+    onDecision?: (d: DecisionFacts, done: number, total: number) => void,
+    seats?: readonly SeatProfile[],
+  ): Promise<HandFacts>;
 
   chartIndex(): Promise<ChartIndex>;
   chart(players: number, depthBb: number, line: Line): Promise<ChartNode>;

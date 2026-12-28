@@ -22,7 +22,7 @@ import { timeline } from './timeline';
 import type { Queued, SessionState } from './types';
 
 interface TableServices {
-  readonly brain: Brain;
+  readonly brain: Pick<Brain, 'decide' | 'equity' | 'hint'>;
   readonly clock: Clock;
   readonly rng: Rng;
   readonly pace: (isSkipping: boolean) => Pace;
@@ -232,7 +232,7 @@ export class LiveHand {
     this.services.brain.equity(holes, view.board).then(
       (all) => {
         if (this.view.board.length !== cards || this.view.winners.length > 0) return;
-        this.chances = Object.fromEntries(live.map(({ seat }, i) => [seat, { equity: all[i].equity, tie: all[i].tie }]));
+        this.chances = Object.fromEntries(live.map(({ seat }, i) => [seat, all[i]]));
         this.services.wake();
       },
       () => {

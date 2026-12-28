@@ -35,7 +35,7 @@ export interface WatchDock {
   readonly kind: 'watch';
   readonly folded: boolean;
   /** The player's chance in an all-in run-out. */
-  readonly chance: { readonly equity: number; readonly tie: number } | null;
+  readonly chance: { readonly win: number; readonly tie: number } | null;
 }
 
 export interface DecisionMark {

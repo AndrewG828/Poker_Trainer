@@ -3,8 +3,8 @@ import { navigate, parseRoute, toast } from '@/ui/kit';
 
 const freshPage = () => location.reload();
 
-/** News from other tabs also reaches a page nobody looks at. What it says there has to wait. */
-function whenVisible(say: () => void): void {
+/** News also reaches a page nobody looks at. What it says there has to wait. */
+export function whenVisible(say: () => void): void {
   if (document.visibilityState === 'visible') return say();
   const onChange = () => {
     if (document.visibilityState !== 'visible') return;

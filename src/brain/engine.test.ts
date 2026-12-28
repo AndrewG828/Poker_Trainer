@@ -5,10 +5,10 @@ import { equities } from '@/poker/equity';
 import { act, legal } from '@/poker/rules';
 import { playHand, randomHand } from '@/poker/testing';
 import type { HandState, Hole } from '@/poker/types';
-import type { Engine } from './engine';
+import { Engine } from './engine';
 import { publicPart, startHand } from './hand';
 import { fromEngineSeat, playerNumber, styleCode, toEngineSeat } from './seats';
-import { testEngine } from './testing';
+import { testAssets, testEngine } from './testing';
 
 /** Set the variable to look longer. */
 const RANDOM_HANDS = Number(process.env.RANDOM_HANDS ?? 60);
@@ -190,6 +190,52 @@ describe('Engine', () => {
     });
     expect(answers[1]).toEqual(answers[0]);
     expect(answers[0].habits.some((t) => t.chances > 0)).toBe(true);
+  });
+
+  it('leaves a hand in the middle of the work and goes on with it as if nothing had happened', async () => {
+    const lines = ['500 c | x 340', '500 c | x x | 700'];
+    const hands = lines.map((line) => playHand([20_000, 20_000], line, { holes: ['Ah Kd'], board: 'Kh 7c 2d 9s' }));
+    const start = (it: Engine, state: HandState): void => {
+      const { moves } = asGto(state);
+      startHand(it, asGto(state), 1);
+      it.keep(hole('Ah Kd'));
+      for (const move of moves.slice(0, -1)) 'cards' in move ? it.deal(move.cards) : it.act(move.action);
+      it.run(40, 0);
+    };
+    const finish = (it: Engine, state: HandState) => {
+      const move = asGto(state).moves.at(-1)!;
+      if ('action' in move) it.act(move.action);
+      it.run(40, 0);
+      return it.facts(hole('Ah Kd'), 0, null);
+    };
+    const [alone, both] = [await testEngine('coach'), await testEngine('coach')];
+    const expected = hands.map((state) => {
+      start(alone, state);
+      return finish(alone, state);
+    });
+    for (const state of hands) {
+      both.turnTo(state);
+      start(both, state);
+    }
+    const found = hands.map((state) => {
+      both.turnTo(state);
+      return finish(both, state);
+    });
+    expect(expected.every((facts) => facts !== null)).toBe(true);
+    expect(found).toEqual(expected);
+  });
+
+  it('gives charts that come later to the hands that wait as well', async () => {
+    const { engine: module, charts } = await testAssets();
+    const late = await Engine.create(module, 'coach');
+    const [first, second] = [{}, {}];
+    late.turnTo(first);
+    late.turnTo(second);
+    late.addChart(charts[0]);
+    for (const owner of [first, second, {}]) {
+      late.turnTo(owner);
+      expect(late.charts()).toHaveLength(1);
+    }
   });
 
   it('refuses a chart that is not one', () => {

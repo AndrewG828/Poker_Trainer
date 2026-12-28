@@ -133,6 +133,18 @@ describe('Felt', () => {
     expect(app.querySelector('[role="img"][aria-label^="You"]')?.getAttribute('aria-label')).toBe('You, cutoff, 100 big blinds, folded, Ace of hearts and King of diamonds');
   });
 
+  it('leaves out the seats under a card for the keyboard, not for a finger', async () => {
+    const onSeat = vi.fn();
+    const seats = () => [...app.querySelectorAll('button')];
+    show(4, { onSeat });
+    await wait(endOf(4));
+    expect(seats().every(({ tabIndex }) => tabIndex === 0)).toBe(true);
+    show(4, { onSeat, isCovered: true });
+    expect(seats().map(({ tabIndex }) => tabIndex)).toEqual([-1, -1, -1]);
+    act(() => seats()[0].click());
+    expect(onSeat.mock.calls).toEqual([[1]]);
+  });
+
   it('has nothing to press when nobody listens', () => {
     show(4);
     expect(app.querySelector('button')).toBeNull();

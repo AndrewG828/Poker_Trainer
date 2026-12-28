@@ -1,7 +1,7 @@
 import { useId, useMemo, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, PointerEvent } from 'react';
 import { cx } from '@/ui/kit/cx';
-import { useElementSize } from '@/ui/kit/hooks';
+import { useElementSize, useHasKeys } from '@/ui/kit/hooks';
 import { decimalsOf, formatNumber, linePath, nearestIndex, niceTicks, thin } from './scale';
 import './charts.css';
 
@@ -44,6 +44,7 @@ const BOTTOM = 24;
  */
 export function LineChart({ series, x, height = 180, formatX = formatNumber, formatY, formatTick = formatY, zero = true, label, className }: LineChartProps) {
   const [box, { width }] = useElementSize<HTMLDivElement>();
+  const hasKeys = useHasKeys();
   const [picked, setPicked] = useState<number | null>(null);
   const [spoken, setSpoken] = useState(false);
   const fade = useId();
@@ -112,7 +113,7 @@ export function LineChart({ series, x, height = 180, formatX = formatNumber, for
         className="ch-line-plot"
         style={{ height }}
         role="group"
-        aria-label={`${label}. ${readout}. Use the arrow keys to read other points.`}
+        aria-label={`${label}. ${readout}.${hasKeys ? ' Use the arrow keys to read other points.' : ''}`}
         tabIndex={0}
         data-own-drag=""
         onPointerDown={follow}

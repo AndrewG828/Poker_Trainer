@@ -6,7 +6,7 @@ import type { AmountUnits } from '@/poker/format';
 import { SEAT_NAMES } from '@/poker/seatNames';
 import { CardRow, spokenCard } from '@/ui/cards';
 import { GRADE_WORDS, GradeGlyph } from '@/ui/kit';
-import { ending, hasCost, highFirst, isQuiet, quietName, worstGrade } from './reading';
+import { ending, hasCost, highFirst, isQuiet, nameWithoutGrade, worstGrade } from './reading';
 import { timeOfDay } from './when';
 
 interface HandRowProps {
@@ -31,7 +31,7 @@ export const HandRow = memo(function HandRow({ hand, href, units }: HandRowProps
       </span>
       <span className="hh-words">
         <span className="hh-verdict">
-          <b>{grade ? GRADE_WORDS[grade] : quietName(hand)}</b>
+          <b>{grade ? GRADE_WORDS[grade] : nameWithoutGrade(hand)}</b>
           {cost && <span className="num"> {cost}</span>}
         </span>
         <span className="hh-seat">
@@ -53,7 +53,7 @@ function spoken(hand: HandSummary, grade: Grade | null, units: AmountUnits['unit
   const money = { units, bb: hand.bb };
   const amount = (cents: number) => formatAmountWithUnit(Math.abs(cents), money).replace(' bb', ' big blinds');
   const cards = (list: readonly number[]) => list.map(spokenCard).join(', ');
-  const verdict = grade ? `${GRADE_WORDS[grade]}${hasCost(hand.lossBb) ? `, about ${amount(hand.lossBb * hand.bb)} given up` : ''}` : quietName(hand);
+  const verdict = grade ? `${GRADE_WORDS[grade]}${hasCost(hand.lossBb) ? `, about ${amount(hand.lossBb * hand.bb)} given up` : ''}` : nameWithoutGrade(hand);
   const result = hand.net === 0 ? 'Broke even' : `${hand.net > 0 ? 'Won' : 'Lost'} ${amount(hand.net)}`;
   return [
     cards(highFirst(hand.hole)),

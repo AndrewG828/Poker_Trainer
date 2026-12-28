@@ -4,7 +4,6 @@ import { chancesOf } from './words';
 
 /** All chips are in and the cards decide: how often the player wins from here. */
 export function ChancePanel({ chance }: { readonly chance: NonNullable<WatchDock['chance']> }) {
-  const win = chance.equity - chance.tie / 2;
   return (
     <div className="dock-chance">
       <dl>
@@ -15,7 +14,7 @@ export function ChancePanel({ chance }: { readonly chance: NonNullable<WatchDock
           </div>
         ))}
       </dl>
-      <div className="dock-chance-bar" style={{ '--win': win, '--split': chance.tie } as CSSProperties} aria-hidden="true">
+      <div className="dock-chance-bar" style={{ '--win': chance.win, '--split': chance.tie } as CSSProperties} aria-hidden="true">
         <span />
         <span />
       </div>

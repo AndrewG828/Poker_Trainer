@@ -24,6 +24,7 @@ import { liveVerdict } from './review';
 import { SeatSheet } from './SeatSheet';
 import { TopBar } from './TopBar';
 import { useCommands } from './useCommands';
+import { useKeptFocus } from './useKeptFocus';
 import { useLast } from './useLast';
 import { useMakeRoom } from './useMakeRoom';
 import { useMoveOver } from './useMoveOver';
@@ -33,6 +34,7 @@ import { announcement, spoken } from './words';
 
 /** From this width on the review stands beside the table instead of covering a part of it. table.css asks the same question. */
 const ROOMY = '(min-width: 1100px)';
+const REVIEW_BESIDE_SEATS = '(orientation: landscape) and (max-height: 500px)';
 /** From the end of a hand to the next one, when hands follow by themselves. */
 const AUTO_NEXT_MS = 2600;
 /** They wait this long for the coach. On a slow device a review can take longer, and is then found in the history. */
@@ -71,7 +73,9 @@ export function OpenTable({ state, setup }: OpenTableProps) {
 
   const place = useRef<HTMLDivElement>(null);
   const isRoomy = useMediaQuery(ROOMY);
+  const isReviewBeside = useMediaQuery(REVIEW_BESIDE_SEATS);
   useMoveOver(place, reading.isCardOpen && isRoomy);
+  useKeptFocus();
   useMakeRoom(place, isHintOpen ? '.rv-hint' : reading.isCardOpen ? '.rv-card' : null);
 
   const isRunning = hand !== null && !hand.over && !practice;
@@ -122,6 +126,8 @@ export function OpenTable({ state, setup }: OpenTableProps) {
   /** The review counts the decisions it has, the session all of the hand: after practice these are not the same. */
   const retry = (at: number) => review && session.retry(review.decisions[at].facts.index);
   const openReview = (decision: ReviewedDecision) => review && reading.setSheet(review.decisions.indexOf(decision));
+  const isDockCovered = reading.isCardOpen && !isRoomy;
+  const areSeatsCovered = (isHintOpen && !isRoomy) || (isDockCovered && !isReviewBeside);
   const lastHint = useLast(hint);
   const lastReview = useLast(review);
   const lastSeat = useLast(seat);
@@ -136,7 +142,7 @@ export function OpenTable({ state, setup }: OpenTableProps) {
         onEndPractice={() => session.endPractice()}
       />
       <div className="ts-stage" onClick={onFelt}>
-        <Felt view={table} bots={bots} pace={view && view !== rushed ? pace : null} replay={state.queued !== null} chances={runout} onSeat={(at) => at !== HERO && setSeat(at)} />
+        <Felt view={table} bots={bots} pace={view && view !== rushed ? pace : null} replay={state.queued !== null} chances={runout} onSeat={(at) => at !== HERO && setSeat(at)} isCovered={areSeatsCovered} />
       </div>
       <Dock
         state={state}
@@ -144,7 +150,7 @@ export function OpenTable({ state, setup }: OpenTableProps) {
         verdict={verdict && <VerdictPill decision={verdict} bb={setup.bb} />}
         isSkipping={hasJumped}
         onSkip={skip}
-        isCovered={reading.isCardOpen && !isRoomy}
+        isCovered={isDockCovered}
         isWaiting={reading.isWaiting}
         autoNext={hasMore ? undefined : nextIn}
         onReview={() => reading.setCard(!reading.isCardOpen)}

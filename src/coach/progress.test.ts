@@ -57,6 +57,7 @@ const handWith = (decisions: readonly DecisionSummary[], patch: Partial<HandSumm
   decisions,
   flags,
   practice: false,
+  reviewed: true,
   ...patch,
 });
 
@@ -153,6 +154,14 @@ describe('progress', () => {
     const real = sampleHands(60, 5);
     const practice = sampleHands(200, 6, () => ({ slips: 1 })).map((hand) => ({ ...hand, practice: true }));
     expect(progress([...real, ...practice])).toEqual(progress(real));
+  });
+
+  it('does not take a hand that nobody has reviewed for a faultless one', () => {
+    const real = sampleHands(60, 5, () => ({ slips: 0.5 }));
+    const unreviewed = sampleHands(40, 6).map((hand) => ({ ...hand, lossBb: 0, decisions: [], reviewed: false }));
+    const report = progress([...real, ...unreviewed]);
+    expect(report).toEqual(progress(real));
+    expect(report.lossPer100).toBeGreaterThan(0);
   });
 });
 

@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { parseCards } from '@/poker/cards';
+import { equities } from '@/poker/equity';
 import type { AmountUnits } from '@/poker/format';
 import { playHand, type DealOptions } from '@/poker/testing';
+import type { Hole } from '@/poker/types';
 import { viewAt } from '@/poker/view';
 import { sessionWith } from './testing';
 import { announcement, chancesOf, resultLine, spoken, statusLine, written } from './words';
@@ -52,10 +55,15 @@ describe('statusLine', () => {
 });
 
 it('chances are whole percents that add up', () => {
-  expect(chancesOf({ equity: 0.82, tie: 0 })).toEqual([['Win', '82%'], ['Lose', '18%']]);
-  expect(chancesOf({ equity: 0.625, tie: 0.04 })).toEqual([['Win', '61%'], ['Split', '4%'], ['Lose', '35%']]); // not 36
-  expect(chancesOf({ equity: 0.003, tie: 0 })).toEqual([['Win', '<1%'], ['Lose', '>99%']]);
-  expect(chancesOf({ equity: 0, tie: 0 })).toEqual([['Win', '0%'], ['Lose', '100%']]);
+  expect(chancesOf({ win: 0.82, tie: 0 })).toEqual([['Win', '82%'], ['Lose', '18%']]);
+  expect(chancesOf({ win: 0.605, tie: 0.04 })).toEqual([['Win', '61%'], ['Split', '4%'], ['Lose', '35%']]);
+  expect(chancesOf({ win: 0.003, tie: 0 })).toEqual([['Win', '<1%'], ['Lose', '>99%']]);
+  expect(chancesOf({ win: 0, tie: 0 })).toEqual([['Win', '0%'], ['Lose', '100%']]);
+});
+
+it('three players who hold the same hand split, and none of them loses', () => {
+  const [hero] = equities(['Ah 2h', 'Ad 3d', 'As 4s'].map((hole) => parseCards(hole) as unknown as Hole), parseCards('Tc Jh Qd Ks'));
+  expect(chancesOf(hero)).toEqual([['Win', '0%'], ['Split', '100%'], ['Lose', '0%']]);
 });
 
 describe('announcement', () => {

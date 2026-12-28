@@ -34,6 +34,15 @@ describe('the review of a hand', () => {
     expect(ask).toHaveBeenCalledTimes(2);
   });
 
+  it('hears who sat at the table', async () => {
+    const brain = createMockBrain();
+    const ask = vi.spyOn(brain, 'review');
+    const seats = hand.config.seats.map(({ id }, i) => ({ id, style: i === 0 ? 'human' : 'nit' }) as const);
+    const { decisions } = await shareReviews(brain).review(hand, undefined, seats);
+    expect(ask).toHaveBeenCalledWith(hand, expect.any(Function), seats);
+    expect(decisions[0].reads?.players).toEqual([{ seat: 1, style: 'nit' }]);
+  });
+
   it('is asked for again when the hand has moved on, or was played differently', async () => {
     const { review } = shareReviews(createMockBrain({ delay: 1 }));
     const early = review(play(start, '500 c'));

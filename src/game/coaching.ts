@@ -4,6 +4,7 @@
  * and the review follows as soon as there is one, even if the player has long
  * moved on to the next hand.
  */
+import { isSameAction } from '@/brain/hand';
 import type { Brain, DecisionFacts, HandFacts } from '@/brain/types';
 import { reviewDecision, reviewHand } from '@/coach/review';
 import { summarize } from '@/coach/summary';
@@ -46,11 +47,13 @@ export class Coaching {
   /**
    * `id` is the one the hand is stored under. `from` is the decision a practice
    * hand starts with: only what was decided from there on is judged. Null for a
-   * hand that counts.
+   * hand that counts. `before` is what the coach has said about the decisions up to
+   * that one.
    */
   constructor(
     private readonly id: string,
     private readonly from: number | null,
+    private readonly before: readonly DecisionFacts[],
     private readonly brain: Brain,
     private readonly wake: () => void,
   ) {}
@@ -58,6 +61,16 @@ export class Coaching {
   /** What the hand has cost, in big blinds. Null if nobody knows yet. */
   get cost(): number | null {
     return this.facts && this.review && this.review.lossBb;
+  }
+
+  upTo(decision: number): readonly DecisionFacts[] {
+    const earlier = this.before.filter(({ index }) => index < (this.from ?? 0));
+    return [...earlier, ...(this.facts?.decisions ?? [])].filter(({ index }) => index <= decision);
+  }
+
+  hint(hand: HandState): Promise<DecisionFacts> {
+    const known = decisionsIn(hand) === this.from ? this.firstTry : undefined;
+    return known ? Promise.resolve({ ...known, chosen: -1 }) : this.brain.hint(hand);
   }
 
   /** A verdict on what the player has just done, for those who want one during the hand. */
@@ -77,13 +90,14 @@ export class Coaching {
 
   /**
    * Puts the finished hand into the history, without a review first. If that never comes, because the page is closed or
-   * the engine fails, the hand can still be analysed from there.
+   * the engine fails, the hand is marked there and analysed later.
    */
   keep(bots: readonly Bot[]): void {
     const { finished } = this;
     if (!finished) return;
-    const { hand } = finished;
-    void saveHand({ summary: this.summaryOf(finished, this.emptyReview(hand)), script: scriptOf(hand), bots, review: null });
+    const { hand, decided } = finished;
+    const summary = { ...this.summaryOf(finished, this.emptyReview(hand)), reviewed: this.decisionsToJudge(finished) === 0 };
+    void saveHand({ summary, script: scriptOf(hand), bots, review: null, leftEarly: decisionsIn(decided) < decisionsIn(hand) });
   }
 
   /**
@@ -102,7 +116,7 @@ export class Coaching {
   async examine(): Promise<void> {
     const { finished } = this;
     if (!finished || this.review) return;
-    const total = decisionsIn(finished.decided) - (this.from ?? 0);
+    const total = this.decisionsToJudge(finished);
     const done = new Set<number>();
     this.reviewing = total > 0 ? { done: 0, total } : null;
     const note = (facts: DecisionFacts): void => {
@@ -114,7 +128,8 @@ export class Coaching {
     };
     try {
       const facts = await this.brain.review(finished.decided, note);
-      const review = this.conclude(finished, { ...facts, handId: this.id, decisions: facts.decisions.filter((d) => this.isJudged(d)) });
+      const decisions = facts.decisions.filter((d) => this.isJudged(d)).map((d) => this.withFirstNumbers(d));
+      const review = this.conclude(finished, { ...facts, handId: this.id, decisions });
       void updateReview(this.id, review, this.summaryOf(finished, review));
     } catch {
       // The result is still worth showing, and the game goes on.
@@ -138,8 +153,23 @@ export class Coaching {
 
   private add(facts: DecisionFacts): void {
     if (!this.isJudged(facts) || this.live.some((d) => d.facts.index === facts.index)) return;
-    this.live = [...this.live, reviewDecision(facts, ...wording())].sort((a, b) => a.facts.index - b.facts.index);
+    this.live = [...this.live, reviewDecision(this.withFirstNumbers(facts), ...wording())].sort((a, b) => a.facts.index - b.facts.index);
     this.wake();
+  }
+
+  private get firstTry(): DecisionFacts | undefined {
+    return this.before.find(({ index }) => index === this.from);
+  }
+
+  private withFirstNumbers(facts: DecisionFacts): DecisionFacts {
+    const known = facts.index === this.from ? this.firstTry : undefined;
+    const { action } = facts.options[facts.chosen];
+    const chosen = known ? known.options.findIndex((o) => isSameAction(o.action, action)) : -1;
+    return known && chosen >= 0 ? { ...known, chosen } : facts;
+  }
+
+  private decisionsToJudge({ decided }: Finished): number {
+    return decisionsIn(decided) - (this.from ?? 0);
   }
 
   private isJudged({ index }: DecisionFacts): boolean {

@@ -13,6 +13,7 @@ import { useChances } from './chances';
 import { decisionAt, eventInto, filmOf, frameBefore, lastFrame, viewOf } from './film';
 import { tell } from './happening';
 import { NoReview } from './NoReview';
+import { reworded } from './rewording';
 import { Spoken } from './Spoken';
 import { Transport } from './Transport';
 import { useReplay } from './useReplay';
@@ -34,13 +35,16 @@ interface ReplayerProps {
 
 /** The table at any moment of a finished hand, with the review of the decision it belongs to. */
 export function Replayer({ record, start, children }: ReplayerProps) {
-  const { script, bots, review } = record;
+  const { script, bots, review: stored } = record;
+  const level = useStore(settings, (s) => s.level);
   const units = useStore(settings, (s) => s.units);
   const isSplit = useMediaQuery(SPLIT);
   const open = useStore(cardsUp);
   const stage = useRef<HTMLElement>(null);
 
-  const film = useMemo(() => filmOf(rebuild(script)), [script]);
+  const hand = useMemo(() => rebuild(script), [script]);
+  const review = useMemo(() => stored && reworded(hand, stored, level, units), [hand, stored, level, units]);
+  const film = useMemo(() => filmOf(hand), [hand]);
   const last = lastFrame(film);
   const marks = useMemo(() => (review?.decisions ?? []).map(({ facts, verdict }) => ({ frame: frameBefore(film, facts.event), grade: verdict.grade })), [film, review]);
   const frames = marks.map(({ frame }) => frame);
@@ -58,12 +62,15 @@ export function Replayer({ record, start, children }: ReplayerProps) {
     const next = direction > 0 ? frames.find((at) => at > frame) : frames.findLast((at) => at < frame);
     replay.jump(next ?? (direction > 0 ? last : 0));
   };
-  /** Whoever moves the table with a key wants to see it, even with the review pulled up over it. */
+  const uncoverTable = (toleratedPx: number) => {
+    const scroller = stage.current?.closest('[data-scroller]');
+    if (!isSplit && scroller && scroller.scrollTop > toleratedPx) scroller.scrollTo({ top: 0, behavior: prefersStill() ? 'auto' : 'smooth' });
+  };
+  /** Whoever moves the table with a key wants to see it. */
   const showing =
     <A extends readonly unknown[]>(move: (...args: A) => void) =>
     (...args: A) => {
-      const scroller = stage.current?.closest('[data-scroller]');
-      if (!isSplit && scroller && scroller.scrollTop > 120) scroller.scrollTo({ top: 0, behavior: prefersStill() ? 'auto' : 'smooth' });
+      uncoverTable(120);
       move(...args);
     };
   const jump = showing(replay.jump);
@@ -78,7 +85,7 @@ export function Replayer({ record, start, children }: ReplayerProps) {
 
   return (
     <div className="hr-page">
-      <section ref={stage} className="hr-stage" aria-label="Table">
+      <section ref={stage} className="hr-stage" aria-label="Table" onFocus={({ target }) => target.matches(':focus-visible') && uncoverTable(0)}>
         <div className="hr-felt">
           <Felt view={view} bots={bots} pace={replay.pace} replay open={open} chances={chances} />
         </div>

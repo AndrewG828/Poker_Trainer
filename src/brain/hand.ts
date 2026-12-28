@@ -22,9 +22,10 @@ export interface PublicHand {
   readonly over: boolean;
   /** Whether a person is still in the hand. */
   readonly isWatched: boolean;
+  readonly counts: boolean;
 }
 
-export function publicPart({ config, events, over, players }: HandState, profiles: readonly SeatProfile[]): PublicHand {
+export function publicPart({ config, events, over, players }: HandState, profiles: readonly SeatProfile[], counts = true): PublicHand {
   const { id, button, sb, bb, chip } = config;
   const seats = config.seats.map((seat) => profiles.find((p) => p.id === seat.id) ?? ({ id: seat.id, style: 'gto' } as const));
   return {
@@ -38,6 +39,7 @@ export function publicPart({ config, events, over, players }: HandState, profile
     moves: events.flatMap((e): Move[] => (e.t === 'action' ? [{ action: e.action }] : e.t === 'street' ? [{ cards: e.cards }] : [])),
     over,
     isWatched: seats.some(({ style }, i) => style === 'human' && !players[i].folded),
+    counts,
   };
 }
 

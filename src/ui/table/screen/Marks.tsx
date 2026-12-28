@@ -44,7 +44,7 @@ function Mark({ mark: { street, decision }, units, isReviewing, guard, onDecisio
       data-pending={(!decision && isReviewing) || undefined}
       aria-label={verdict && `${STREETS[street]}: ${gradeWord(verdict)}${verdict.free ? '' : `, ${spoken(units)(-verdict.loss)}`}`}
       icon={verdict ? <GradeGlyph grade={verdict.grade} size={18} /> : <span className="dock-pending" />}
-      detail={cost ?? (isReviewing ? 'Checking' : 'No verdict')}
+      detail={cost ?? (isReviewing ? 'Grading' : 'No verdict')}
       onPress={() => decision && onDecision(decision)}
     >
       {street === 0 ? <>Pre<span className="dock-mark-end">flop</span></> : STREETS[street]}

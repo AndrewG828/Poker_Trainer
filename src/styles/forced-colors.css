@@ -1,0 +1,49 @@
+@media (forced-colors: active) {
+
+:root, .lg {
+  --text: CanvasText; --text-2: CanvasText; --text-3: CanvasText; --text-3-raised: CanvasText;
+  --surface-3: GrayText; --surface-solid: Canvas; --line: CanvasText; --grid-line: GrayText; --axis-line: CanvasText; --allin-line: CanvasText;
+  --primary: Highlight; --on-primary: HighlightText; --on: Highlight; --focus: Highlight; --gold: Highlight;
+  --data-1: CanvasText; --data-2: LinkText;
+  --lg-fade: 0;
+}
+
+.k-btn[data-variant="primary"], .k-badge[data-tone="strong"], .ch-legend em, .hr-play, .lg--prominent,
+.c-card, .c-tile, .k-avatar-orb, .k-grade-glyph, .k-slider,
+.f-rail, .f-dealer, .f-bar, .dock-chance-bar, .r-rail, .r-felt, .l-table, .s-choice-picture, .s-photo,
+.ch-range-hands, .ch-range-hero, .ch-range-pick, .ch-readout-row i, .ch-legend i, .ch-line-key i, .ch-win-keys i, .ch-mix-bar,
+.ch-price-track, .ch-price-dot, .ch-price-tick, .ch-price-ghost-key, .ch-bars-track,
+.rv-swatch, .rv-mark, .rv-bar, .r-swatch, .pg-whiskers, .pg-strength i {
+  forced-color-adjust: none;
+}
+:root :is(.ch-price-track, .ch-bars-track, .dock-chance-bar, .pg-whiskers-track, .k-slider-track) { background: Canvas; box-shadow: 0 0 0 1px CanvasText; }
+.ch-price-need, .ch-price-tick { background: CanvasText; }
+.ch-mix-part[data-chosen] { outline-color: CanvasText; }
+
+.lg { background: Canvas; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.k-bar[data-scrolled]::before { inset: 0; background: Canvas; }
+:where(.lg, .k-btn, .k-pill, .k-iconbtn[data-surface], .k-stepper, .k-seg, .k-card, .pg-card, .l-saved, .k-tile, .k-badge, .k-toast-action, .f-plate, .f-badge, .ch-loupe, .rv-read-line, .r-turn, .r-option, .r-plate):not(:focus-visible),
+:root .lg.dock { outline: 1px solid CanvasText; outline-offset: -1px; }
+.k-btn:is(:disabled, [aria-disabled="true"]) { opacity: 1; color: GrayText; }
+:root :is(.dock-1[data-free], .r-chair[data-out] :is(b, small), .f-body[data-folded] > .f-plate > :is(.f-caption, .f-figure)) { opacity: 1; }
+.l-table { --text-2: #FFF; --on-primary: #101318; }
+
+.k-seg-thumb, .k-tabbar:not([data-min]) > .k-tabbar-thumb { background: Highlight; }
+.k-seg-item[aria-checked="true"], .k-tabbar:not([data-min]) > .k-tab[aria-current] { forced-color-adjust: none; color: HighlightText; }
+:root :is(.k-btn, .k-iconbtn, .k-pill)[aria-pressed="true"], :root .k-pill[data-selected] { --ink: HighlightText; forced-color-adjust: none; background: Highlight; color: HighlightText; }
+.f-plate:is([data-turn], [data-won]), .r-turn[data-state="now"] { outline: 3px solid Highlight; }
+:root .rv-dot[aria-checked="true"] > .k-grade-glyph { box-shadow: 0 0 0 2px Canvas, 0 0 0 4px CanvasText; }
+:root .s-choice-item > :checked ~ .s-choice-picture { box-shadow: 0 0 0 4px Highlight; }
+
+.k-toggle-track, .k-toggle-thumb { forced-color-adjust: none; }
+.k-toggle-track { background: Canvas; }
+.k-toggle input:not(:focus-visible) ~ .k-toggle-track { outline: 1px solid CanvasText; }
+.k-toggle-thumb { background: CanvasText; }
+.k-toggle input:checked ~ .k-toggle-track { background: Highlight; }
+.k-toggle input:checked ~ .k-toggle-thumb { background: HighlightText; }
+
+.k-slider-tick { background: CanvasText; }
+.k-slider-tick[data-under] { background: Canvas; }
+.k-slider .k-slider-thumb { background: Canvas; box-shadow: 0 0 0 4px CanvasText; }
+
+}

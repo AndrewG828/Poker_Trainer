@@ -1,9 +1,9 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties, KeyboardEvent, MouseEvent, PointerEvent, ReactNode } from 'react';
 import { classCells, classCombos } from '@/poker/cards';
 import { formatPercent } from '@/poker/format';
 import { cx } from '@/ui/kit/cx';
-import { useElementSize, useLatest, useMediaQuery } from '@/ui/kit/hooks';
+import { useElementSize, useHasKeys, useLatest, useMediaQuery } from '@/ui/kit/hooks';
 import { ACTION_COLORS, gridColor } from './palette';
 import type { ChartAction } from './palette';
 import { formatMix, mixPercents } from './percents';
@@ -44,6 +44,7 @@ export function RangeGrid({ actions, reach, freq, label, selected = null, onSele
   const canvas = useRef<HTMLCanvasElement>(null);
   const surface = useRef<HTMLDivElement>(null);
   const ratio = usePixelRatio();
+  const hasKeys = useHasKeys();
   const [pointed, setPointed] = useState<number | null>(null); // under a finger, the mouse or the arrow keys
   const [keyed, setKeyed] = useState(false); // the arrow keys brought it there
   const paint = useMemo(() => ({ ratio, reach, freq, colors: actions.map(gridColor) }), [ratio, reach, freq, actions]);
@@ -67,6 +68,10 @@ export function RangeGrid({ actions, reach, freq, label, selected = null, onSele
     setKeyed(false);
     setPointed(cell);
     if (e.buttons & 1) choose.current(cell);
+  };
+  const onClick = ({ target }: MouseEvent) => {
+    const { hand } = (target as HTMLElement).dataset;
+    if (hand) choose.current(Number(hand));
   };
   const onKeyDown = (e: KeyboardEvent) => {
     const from = pointed ?? selected;
@@ -102,17 +107,19 @@ export function RangeGrid({ actions, reach, freq, label, selected = null, onSele
       ref={surface}
       className={cx('ch-range', className)}
       role="group"
-      aria-label={`${label}. Use the arrow keys to read it.`}
+      aria-label={hasKeys ? `${label}. Use the arrow keys to read it.` : label}
       tabIndex={0}
       data-own-drag=""
       onPointerDown={onMouse}
       onPointerMove={onMouse}
       onPointerLeave={() => setPointed(null)}
+      onClick={onClick}
       onKeyDown={onKeyDown}
       onBlur={() => setPointed(null)}
     >
       <div ref={box} className="ch-range-box">
         <canvas ref={canvas} className="ch-range-all" aria-hidden="true" />
+        <SpokenHands actions={actions} reach={reach} freq={freq} />
         {width > 0 && hero !== null && <span className="ch-range-hero" style={place(hero)} />}
         {width > 0 && magnified !== null && <Magnified hand={magnified} place={place(magnified)} paint={paint} follow={keyed} />}
         {width > 0 && pointed !== null && readout !== false && (
@@ -127,6 +134,30 @@ export function RangeGrid({ actions, reach, freq, label, selected = null, onSele
     </div>
   );
 }
+
+interface RangeData {
+  readonly actions: readonly ChartAction[];
+  readonly reach: readonly number[];
+  readonly freq: readonly (readonly number[])[];
+}
+
+const ROWS = Array.from({ length: SIDE }, (_, row) => classCells.slice(row * SIDE, (row + 1) * SIDE).map((_, col) => row * SIDE + col));
+
+const SpokenHands = memo(function SpokenHands({ actions, reach, freq }: RangeData) {
+  return (
+    <div className="ch-range-hands" role="table" aria-label="Hands">
+      {ROWS.map((row, i) => (
+        <div key={i} role="row">
+          {row.map((hand) => (
+            <span key={hand} role="cell" data-hand={hand}>
+              {describeCell(hand, actions, reach, freq)}
+            </span>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+});
 
 /** Rows and columns that a key moves. Home and End run into the edge. */
 const STEPS: Readonly<Record<string, readonly [number, number] | undefined>> = {
@@ -172,10 +203,10 @@ function Magnified({ hand, place, paint, follow }: MagnifiedProps) {
     if (follow) canvas.current?.scrollIntoView({ block: 'nearest' });
   }, [hand, follow]);
   const size = side / paint.ratio;
-  return <canvas ref={canvas} className="ch-range-pick" style={{ left: place.left + (place.width - size) / 2, top: place.top + (place.height - size) / 2, width: size, height: size }} />;
+  return <canvas ref={canvas} className="ch-range-pick" aria-hidden="true" style={{ left: place.left + (place.width - size) / 2, top: place.top + (place.height - size) / 2, width: size, height: size }} />;
 }
 
-const LOUPE = 176;
+const LOUPE = 192;
 const NARROW_LOUPE = 132;
 /** From the cell, whose enlarged picture reaches a little further than itself. */
 const ABOVE = 14;
@@ -224,11 +255,8 @@ function visibleTop(el: Element): number {
   return 0;
 }
 
-interface RangeReadoutProps {
+interface RangeReadoutProps extends RangeData {
   readonly cell: number;
-  readonly actions: readonly ChartAction[];
-  readonly reach: readonly number[];
-  readonly freq: readonly (readonly number[])[];
 }
 
 /** One hand and what it does. Used in the loupe, and useful beside or under a grid. */
@@ -252,7 +280,7 @@ function RangeReadout({ cell, actions, reach, freq }: RangeReadoutProps) {
   );
 }
 
-function describeCell(cell: number, actions: readonly ChartAction[], reach: readonly number[], freq: readonly (readonly number[])[]): string {
+function describeCell(cell: number, actions: RangeData['actions'], reach: RangeData['reach'], freq: RangeData['freq']): string {
   const { name } = classCells[cell];
   if (!(reach[cell] > 0)) return `${name}: not in range`;
   const often = reach[cell] > 0.995 ? '' : `, ${formatPercent(reach[cell])} in range`;

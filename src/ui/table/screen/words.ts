@@ -69,8 +69,7 @@ export function statusLine({ view, hand }: Pick<SessionState, 'view' | 'hand'>, 
 }
 
 /** The player's chances when all chips are in, as whole percents that add up. A split pot is left out when it is very unlikely. */
-export function chancesOf({ equity, tie }: NonNullable<WatchDock['chance']>): readonly (readonly [string, string])[] {
-  const win = equity - tie / 2;
+export function chancesOf({ win, tie }: NonNullable<WatchDock['chance']>): readonly (readonly [string, string])[] {
   const rest = 100 - Math.round(100 * win) - Math.round(100 * tie);
   const lose = rest > 0 && rest < 100 ? `${rest}%` : formatPercent(1 - win - tie);
   return [['Win', formatPercent(win)], ...(tie >= 0.005 ? [['Split', formatPercent(tie)] as const] : []), ['Lose', lose]];

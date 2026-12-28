@@ -1,13 +1,17 @@
 import type { MouseEvent, PointerEvent } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createPress, type PressOptions } from './press';
+import { createPress, type PressedBy, type PressOptions } from './press';
 
 type Button = HTMLButtonElement;
 
 /** A button of 100 by 50 px, and a finger or a mouse on it. */
 function setUp(options?: PressOptions) {
   const pressed: number[] = [];
-  const handlers = createPress((at) => pressed.push(at), options);
+  const by: PressedBy[] = [];
+  const handlers = createPress((at, who) => {
+    pressed.push(at);
+    by.push(who);
+  }, options);
   const button = {
     dataset: {} as DOMStringMap,
     isDisabled: false,
@@ -22,6 +26,7 @@ function setUp(options?: PressOptions) {
   const pointer = (more: object = {}) => event(more) as unknown as PointerEvent<Button>;
   return {
     pressed,
+    by,
     button,
     down: (more?: object) => handlers.onPointerDown(pointer(more)),
     move: (more?: object) => handlers.onPointerMove(pointer(more)),
@@ -115,10 +120,16 @@ describe('press', () => {
   });
 
   it('takes a click without a finger: from a key, or a screen reader', () => {
-    const { click, wait, pressed } = setUp();
+    const { down, up, click, wait, pressed, by } = setUp();
     click();
     wait(0);
     expect(pressed).toEqual([1000]);
+    wait(1000);
+    down();
+    up();
+    click();
+    wait(0);
+    expect(by).toEqual(['key', 'pointer']);
   });
 
   it('counts at once where nothing can go wrong', () => {

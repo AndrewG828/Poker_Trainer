@@ -37,7 +37,11 @@ export function Remembered({ hand, isOld }: RememberedProps) {
       </div>
       <div className="hr-tiles">
         <StatTile label="Result" value={formatAmount(hand.net, money, { sign: true })} unit={unit} />
-        <StatTile label="Given up" value={formatAmount(hand.lossBb * hand.bb, money)} unit={unit} detail={hasCost(hand.lossBb) ? undefined : 'Nothing to improve'} />
+        {hand.reviewed ? (
+          <StatTile label="Given up" value={formatAmount(hand.lossBb * hand.bb, money)} unit={unit} detail={hasCost(hand.lossBb) ? undefined : 'Nothing to improve'} />
+        ) : (
+          <StatTile label="Given up" value="–" detail="Never reviewed" />
+        )}
       </div>
       {hand.decisions.length > 0 && (
         <Section title="Your decisions">

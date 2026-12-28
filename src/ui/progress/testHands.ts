@@ -20,7 +20,7 @@ let made = 0;
 /** A six-handed hand with blinds of $1 and $2 in which nothing happens, apart from what is asked for. */
 export const hand = (change: Partial<HandSummary> = {}): HandSummary => {
   made++;
-  return { id: `h${made}`, time: made * 60_000, players: 6, position: 'BTN', bb: 200, net: 0, expectedNet: change.net ?? 0, lossBb: 0, hole: [0, 1], board: [], decisions: [], flags: FLAGS, practice: false, ...change };
+  return { id: `h${made}`, time: made * 60_000, players: 6, position: 'BTN', bb: 200, net: 0, expectedNet: change.net ?? 0, lossBb: 0, hole: [0, 1], board: [], decisions: [], flags: FLAGS, practice: false, reviewed: true, ...change };
 };
 
 export const hands = (count: number, change: (i: number) => Partial<HandSummary> = () => ({})): readonly HandSummary[] => Array.from({ length: count }, (_, i) => hand(change(i)));

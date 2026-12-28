@@ -1,5 +1,6 @@
 /** Which hands the list shows, as it stands in the address: "#hands?filter=mistakes" or "#hands?leak=bb-overfold&last=1000". */
 import { findLeaks } from '@/coach/leaks';
+import { isMeasured } from '@/coach/progress';
 import type { HandSummary } from '@/coach/types';
 import type { AmountUnits } from '@/poker/format';
 import { BIG_HAND_BB, selectHands } from '@/store/history';
@@ -68,7 +69,7 @@ export const EXPLAINED: Readonly<Record<HandFilter, (n: number) => string>> = {
 
 /** The coach's name for a leak. Null once the player has got over it. */
 export const leakTitle = (summaries: readonly HandSummary[], leak: string, last: string | undefined): string | null =>
-  findLeaks(latest(summaries, readRange(last))).find(({ id }) => id === leak)?.title ?? null;
+  findLeaks(latest(summaries, readRange(last)).filter(isMeasured)).find(({ id }) => id === leak)?.title ?? null;
 
 /** At the end of the line above a day. */
 export function dayTotal({ leak, filter }: Pick<Listing, 'leak' | 'filter'>, hands: readonly HandSummary[], units: AmountUnits['units']): string {

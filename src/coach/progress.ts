@@ -1,4 +1,4 @@
-/** Everything the progress page shows, from the summaries of all hands. */
+/** How well the player plays, from the summaries of all hands. */
 import type { Position, Street } from '@/poker/types';
 import { findLeaks } from './leaks';
 import { Count, deviation, ENOUGH, rate, target } from './tally';
@@ -144,9 +144,11 @@ function lineOf({ key, label, help, hasTarget = true }: Stat, t: Count): StatLin
 /* The report                                                          */
 /* ------------------------------------------------------------------ */
 
-/** All hands that count, added up in one go. Practice hands are left out. */
+export const isMeasured = ({ practice, reviewed }: HandSummary): boolean => reviewed && !practice;
+
+/** All hands that say something about the play, added up in one go. */
 export function progress(summaries: readonly HandSummary[]): ProgressReport {
-  const hands = summaries.filter((hand) => !hand.practice);
+  const hands = summaries.filter(isMeasured);
   const sum = { net: 0, expectedNet: 0, won: 0, expectedWon: 0, lost: 0 };
   const byGrade: Record<Grade, number> = { best: 0, good: 0, inaccuracy: 0, mistake: 0, blunder: 0 };
   const byStreet = STREETS.map((street) => ({ street, decisions: 0, lossBb: 0 }));

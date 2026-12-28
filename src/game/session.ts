@@ -6,7 +6,7 @@
  * next thing and publishes the result. Every tap and every answer changes
  * something and then calls `run`, so it does not matter in which order they come.
  */
-import type { Brain, BrainStatus } from '@/brain/types';
+import type { Brain, BrainStatus, DecisionFacts } from '@/brain/types';
 import { secureRng, type Rng } from '@/poker/cards';
 import { formatMoney } from '@/poker/format';
 import { act, createHand, legal } from '@/poker/rules';
@@ -217,19 +217,24 @@ export function createSession({ brain, clock = systemClock, rng = secureRng() }:
     return lastStamp;
   }
 
-  /** A hand for the table. With `from` it is for practice and starts at this decision. */
-  function put(hand: HandState, start: 'at-rest' | 'dealing', from: number | null = null): Played {
+  /** A hand for the table. With `from` it is for practice and starts at this decision, about which the coach has said something `before`. */
+  function put(hand: HandState, start: 'at-rest' | 'dealing', from: number | null = null, before: readonly DecisionFacts[] = []): Played {
     const { id } = hand.config;
+    const coaching = new Coaching(from === null ? id : `${id}-${stamp().toString(36)}`, from, before, brain, run);
     const played: Played = {
       live: new LiveHand(hand, start, {
-        brain,
+        brain: {
+          decide: (state) => brain.decide(state),
+          equity: (holes, board) => brain.equity(holes, board),
+          hint: (state) => coaching.hint(state),
+        },
         clock,
         rng,
         pace: paceFor,
         onAction: (now, isByHero) => onAction(played, now, isByHero),
         wake: run,
       }),
-      coaching: new Coaching(from === null ? id : `${id}-${stamp().toString(36)}`, from, brain, run),
+      coaching,
       practice: from === null ? null : { decision: from },
     };
     return played;
@@ -239,7 +244,7 @@ export function createSession({ brain, clock = systemClock, rng = secureRng() }:
   function onAction(played: Played, hand: HandState, isByHero: boolean): void {
     if (hand.over) return finish(played, hand);
     if (!table || (!played.practice && !save({ ...table, script: scriptOf(hand) }))) return;
-    brain.sync(hand, profilesOf(table.bots));
+    brain.sync(hand, profilesOf(table.bots), !played.practice);
     if (isByHero) played.coaching.judge(hand);
   }
 
@@ -252,7 +257,7 @@ export function createSession({ brain, clock = systemClock, rng = secureRng() }:
     const isOutrun = played === outrun;
     // The money has the result of the other page, and so has the history.
     if (isOutrun && !save({ ...before, stacks: after.stacks, script: null, lastHand: null })) return;
-    brain.sync(decided, profilesOf(before.bots));
+    brain.sync(decided, profilesOf(before.bots), !played.practice);
     const { coaching } = played;
     coaching.finish(hand, clock.date(), decided);
     if (!isOutrun) coaching.keep(before.bots);
@@ -338,8 +343,8 @@ export function createSession({ brain, clock = systemClock, rng = secureRng() }:
     starting = loading = null;
     if (game) {
       const { hand } = game.live;
-      // From a finished hand the bots have learned before. Shown again, it would count twice, so they only hear who is sitting here.
-      brain.sync(hand.over ? createHand(hand.config) : hand, profilesOf(table.bots));
+      // Of a finished hand the bots only have to hear who is sitting here. They have learned from it before.
+      brain.sync(hand.over ? createHand(hand.config) : hand, profilesOf(table.bots), !hand.over);
       game.live.askBot();
       void game.coaching.examine();
     } else {
@@ -451,8 +456,8 @@ export function createSession({ brain, clock = systemClock, rng = secureRng() }:
       const { hand } = played.live;
       if (!Number.isInteger(decision) || decision < 0 || decision >= decisionsIn(hand)) return;
       const again = stateAt(scriptOf(hand), decision);
-      practice = put(again, 'at-rest', decision);
-      brain.sync(again, profilesOf(table.bots));
+      practice = put(again, 'at-rest', decision, played.coaching.upTo(decision));
+      brain.sync(again, profilesOf(table.bots), false);
       run();
     },
 

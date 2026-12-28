@@ -128,6 +128,34 @@ describe('RangeGrid with the keyboard', () => {
   });
 });
 
+describe('RangeGrid with a screen reader', () => {
+  const cells = () => [...document.querySelectorAll<HTMLElement>('[role="table"] > [role="row"] > [role="cell"]')];
+  const label = () => find('.ch-range').getAttribute('aria-label');
+
+  it('has every hand as text at the place where it is drawn', () => {
+    show(<RangeGrid {...range} />);
+    expect(document.querySelectorAll('[role="row"]')).toHaveLength(13);
+    expect(cells().map(({ textContent }) => textContent?.split(/[:,]/)[0])).toEqual(classCells.map(({ name }) => name));
+    expect(cells()[classFromName('KK')].textContent).toBe('KK, 40% in range: Raise 25%, Fold 75%');
+    expect(cells()[classFromName('72o')].textContent).toBe('72o: Raise 25%, Fold 75%');
+  });
+
+  it('chooses the hand it stands on when that is activated', () => {
+    const onSelect = vi.fn();
+    show(<RangeGrid {...range} selected={null} onSelect={onSelect} />);
+    act(() => cells()[classFromName('T9s')].click());
+    expect(onSelect.mock.calls).toEqual([[classFromName('T9s')]]);
+  });
+
+  it('speaks of arrow keys only where there is a keyboard', () => {
+    show(<RangeGrid {...range} />);
+    expect(label()).toBe('Test range');
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
+    show(<RangeGrid {...range} label="With a mouse" />);
+    expect(label()).toBe('With a mouse. Use the arrow keys to read it.');
+  });
+});
+
 describe('RangeGrid with a finger', () => {
   const touch = (type: 'touchstart' | 'touchmove' | 'touchend', name?: string) => {
     const { row, col } = classCells[classFromName(name ?? 'AA')];

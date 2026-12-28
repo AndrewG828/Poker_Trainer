@@ -27,6 +27,9 @@ export const inBb = (bb: number): string => `${bbs(bb)}\u00a0bb`;
 /** The same in a column, where the points should stand below each other: "5.0 bb". */
 export const inBbColumn = (bb: number): string => `${bbs(bb, { fixed: true })}\u00a0bb`;
 
+export const missingWords = (missing: number): string =>
+  missing === 0 ? '' : `. ${missing.toLocaleString('en-US')} not reviewed yet, so only ${missing === 1 ? 'its' : 'their'} money counts.`;
+
 /** In two parts, because the first one is set in bold. */
 export function changeWords({ trend, now, before, hands, isSplit }: Change): readonly [string, string] {
   const [compared, split] = TRENDS[trend];

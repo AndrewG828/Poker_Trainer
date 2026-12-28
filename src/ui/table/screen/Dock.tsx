@@ -33,7 +33,7 @@ export function Dock({ isCovered, ...rest }: DockProps) {
   const { state } = rest;
   const dock = useMemo(() => dockFor(state), [state]);
   return (
-    <Glass as="section" size="bar" radius={33} pad={6} k={0.5} aria-label="Your decision" className="dock" data-kind={dock.kind} data-covered={isCovered || undefined} inert={isCovered}>
+    <Glass as="section" size="bar" radius={33} pad={6} k={0.5} aria-label="Your decision" tabIndex={-1} className="dock" data-kind={dock.kind} data-covered={isCovered || undefined} inert={isCovered}>
       <CrossFade id={panelId(dock)}>
         <Panel dock={dock} {...rest} />
       </CrossFade>

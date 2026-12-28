@@ -221,6 +221,7 @@ export interface HandSummary {
   readonly flags: HandFlags;
   /** Replays from a decision do not count for money or statistics. */
   readonly practice: boolean;
+  readonly reviewed: boolean;
 }
 
 /* ------------------------------------------------------------------ */

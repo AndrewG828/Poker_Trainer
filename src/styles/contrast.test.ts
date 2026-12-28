@@ -23,14 +23,15 @@ function paint(text: string): Paint {
   return [r, g, b, alpha];
 }
 
-/** A colour from the first rule with this selector. */
-function from(css: string, selector: string, property: string): Paint {
+function valueOf(css: string, selector: string, property: string): string {
   const at = css.indexOf(`${selector} {`);
   const rule = at < 0 ? '' : css.slice(at, css.indexOf('}', at));
   const text = new RegExp(`[{;\\s]${property}:\\s*([^;}]+)`).exec(rule)?.[1].trim();
   if (!text) throw new Error(`${selector} has no ${property}`);
-  return paint(text);
+  return text;
 }
+const from = (css: string, selector: string, property: string): Paint => paint(valueOf(css, selector, property));
+const number = (css: string, selector: string, property: string): number => Number(valueOf(css, selector, property));
 
 const over = ([r, g, b, alpha]: Paint, ground: Paint): Paint => [...[r, g, b].map((channel, i) => channel * alpha + ground[i] * (1 - alpha)), 1] as unknown as Paint;
 const stack = (ground: Paint, ...layers: readonly Paint[]): Paint => layers.reduce((below, layer) => over(layer, below), ground);
@@ -160,15 +161,31 @@ describe('the felt', () => {
     }
   });
 
-  it('has plates on which every action can be read in its own colour', () => {
+  const said = (action: string): Paint => {
     const share = Number(/\[data-tone="action"\] \{ color: color-mix\(in srgb, var\(--action\) ([\d.]+)%, #FFF\)/.exec(felt)?.[1]) / 100;
+    const [r, g, b] = token(action);
+    return stack(WHITE, [r, g, b, share]);
+  };
+
+  it('has plates on which every action can be read in its own colour', () => {
     for (const cloth of cloths) {
       const plate = stack(cloth, token('plate'));
       expectReadable({ name: [token('text-2'), plate], won: [token('gold'), plate] });
-      for (const action of ['fold', 'check', 'bet-s', 'bet-m', 'bet-l']) {
-        const [r, g, b] = token(action);
-        expectReadable({ [action]: [stack(WHITE, [r, g, b, share]), plate] });
-      }
+      for (const action of ['fold', 'check', 'bet-s', 'bet-m', 'bet-l']) expectReadable({ [action]: [said(action), plate] });
+    }
+  });
+
+  it('can still be read where somebody has folded and gone dark', () => {
+    const faded = (selector: string, [r, g, b]: Paint): Paint => [r, g, b, number(felt, selector, 'opacity')];
+    const inPlate = '.f-body[data-folded] > .f-plate >';
+    for (const cloth of cloths) {
+      const plate = stack(cloth, token('plate'));
+      expectReadable({
+        name: [faded(`${inPlate} .f-caption`, token('text-2')), plate],
+        stack: [faded(`${inPlate} *`, token('text')), plate],
+        fold: [faded(`${inPlate} [data-tone="action"]`, said('fold')), plate],
+        position: [from(felt, '.f-body[data-folded] > .f-badge', 'color'), from(felt, '\n.f-badge', 'background')],
+      });
     }
   });
 });

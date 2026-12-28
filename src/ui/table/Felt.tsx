@@ -50,7 +50,7 @@ interface TableProps extends Omit<FeltProps, 'className'> {
 /** For seats without a bot, in old records for example. */
 const NO_COLORS = ['#7586B3', '#274C65'] as const;
 
-function Table({ view, bots, pace, replay = false, open = false, chances = null, onSeat, width, height, taps }: TableProps) {
+function Table({ view, bots, pace, replay = false, open = false, chances = null, onSeat, isCovered = false, width, height, taps }: TableProps) {
   const players = view.config.seats.length;
   const { bb, id } = view.config;
   const table = useMemo(() => layout(players, width, height), [players, width, height]);
@@ -96,7 +96,7 @@ function Table({ view, bots, pace, replay = false, open = false, chances = null,
         return seat === HERO ? (
           <HeroSeat key={seat} {...shared} parts={hero} />
         ) : (
-          <Seat key={seat} {...shared} parts={parts[seat]} name={name} colors={bots[seat - 1]?.colors ?? NO_COLORS} onSeat={onSeat && pick} />
+          <Seat key={seat} {...shared} parts={parts[seat]} name={name} colors={bots[seat - 1]?.colors ?? NO_COLORS} onSeat={onSeat && pick} isCovered={isCovered} />
         );
       })}
       {times?.award && <Winnings scene={scene} drawing={drawing} />}

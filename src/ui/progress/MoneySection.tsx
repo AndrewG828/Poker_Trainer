@@ -22,12 +22,12 @@ const ENOUGH_FOR_CURVES = 20;
 
 /** Second, because the money of a few hundred hands is mostly luck. */
 export function MoneySection({ study, now }: Props) {
-  const { hands, winRate } = study;
+  const { hands, reviewed, winRate } = study;
   return (
     <Section title="Money" card={false}>
       <div className="pg-cards">
         <Worth study={study} now={now} />
-        {hands.length >= ENOUGH_FOR_CURVES && <Luck study={study} now={now} />}
+        {reviewed.length >= ENOUGH_FOR_CURVES && <Luck study={study} now={now} />}
         {winRate && <Rate hands={hands.length} winRate={winRate} />}
       </div>
     </Section>
@@ -78,9 +78,9 @@ function Worth({ study: { hands, range }, now }: Props) {
   );
 }
 
-function Luck({ study: { hands }, now }: Props) {
+function Luck({ study: { reviewed }, now }: Props) {
   const units = useStore(settings, (s) => s.units);
-  const { net, expected, times } = useMemo(() => resultsOf(hands, units), [hands, units]);
+  const { net, expected, times } = useMemo(() => resultsOf(reviewed, units), [reviewed, units]);
   const luck = net[net.length - 1] - expected[expected.length - 1];
   const amount = written(Math.abs(luck), units, false);
   const isSmall = Math.abs(luck) < 50; // half a big blind, or half a dollar

@@ -34,6 +34,14 @@ export function callLabel({ legal, price }: ActDock, { asking }: Choice, units: 
   return { ...label, detail: [...cost, `need ${formatPercent(price.need)}`] };
 }
 
+export function spokenQuestion({ legal, sizes }: ActDock, { asking, to }: Choice, units: AmountUnits): string {
+  if (asking === 'fold') return 'Checking is free. Press again to fold.';
+  if (asking === 'call') return `Press again to call ${formatAmountWithUnit(legal.toCall, units)} all-in.`;
+  if (asking !== 'bet' || !legal.raise || !sizes || to === null) return '';
+  const does = isAllIn(sizes.facts, to) ? 'go all-in with' : legal.raise.kind === 'bet' ? 'bet' : 'raise to';
+  return `Press again to ${does} ${formatAmountWithUnit(to, units)}.`;
+}
+
 /** Above this many times the last bet nobody thinks in multiples any more. */
 const MANY_TIMES = 10;
 

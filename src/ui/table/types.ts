@@ -30,5 +30,6 @@ export interface FeltProps {
   readonly chances?: Readonly<Record<number, { readonly equity: number; readonly tie: number }>> | null;
   /** An opponent was tapped. Without this, and for the player's own seat, there is nothing to press. */
   readonly onSeat?: (seat: number) => void;
+  readonly isCovered?: boolean;
   readonly className?: string;
 }

@@ -444,6 +444,16 @@ describe('everybody all-in', () => {
     expect(page.brain.asked('equity').map(({ board }) => board!.length)).toEqual([0, 3, 4, 5]);
   });
 
+  it('a pot that three may split keeps apart who wins it and who shares it', async () => {
+    const page = await sitDown({ players: 3 }, heroFirst, ['c', 'c']);
+    page.brain.equity = async (holes) => holes.map(() => ({ equity: 1 / 3, win: 0, tie: 1 }));
+    await page.rest();
+    const seen = page.watch();
+    page.say('a');
+    await page.rest();
+    expect(seen.find(({ state }) => state.runout)?.state.runout?.[0]).toMatchObject({ win: 0, tie: 1 });
+  });
+
   it('the player also sees the chances of two others', async () => {
     const page = await sitDown({ players: 3 }, heroFirst, ['a', 'c']);
     await page.rest();

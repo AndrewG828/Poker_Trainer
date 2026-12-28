@@ -21,6 +21,7 @@
 
 /* ---- dock: 120px high in every state ---- */
 .dock { z-index: 1; height: 114px; margin: 0 max(6px, var(--safe-r)) max(6px, calc(var(--safe-b) - 12px)) max(6px, var(--safe-l)); padding: 6px; }
+:is(.dock, .dock-row):focus-visible { outline: none; }
 .dock[data-covered] { visibility: hidden; transition: visibility 0s .3s; }
 .dock-fade { position: relative; height: 100%; }
 .dock-panel { position: absolute; inset: 0; display: grid; grid-template: 40px 54px / minmax(0, 1fr); gap: 8px; animation: dock-in var(--dur-state) var(--ease-move); }

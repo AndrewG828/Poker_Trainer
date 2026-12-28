@@ -298,6 +298,7 @@ function playOne(n: number, habits: Habits, rng: Rng): HandSummary {
     decisions,
     flags: flagsOf(state, HERO),
     practice: false,
+    reviewed: true,
   };
 }
 

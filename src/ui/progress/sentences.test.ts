@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { StatLine } from '@/coach/types';
-import { bbs, changeWords, gradeWords, inBb, inBbColumn, seatWords, statWords, streetWords, winRateWords } from './sentences';
+import { bbs, changeWords, gradeWords, inBb, inBbColumn, missingWords, seatWords, statWords, streetWords, winRateWords } from './sentences';
 
 describe('big blinds per 100 hands', () => {
   it('have tenths up to a hundred, and none from there on', () => {
@@ -20,6 +20,10 @@ describe('sentences', () => {
     expect(winRateWords({ rate: -20, margin: 60 })).toMatch(/Too early/);
     expect(winRateWords({ rate: 20, margin: 9 })).toMatch(/winning/);
     expect(winRateWords({ rate: -20, margin: 9 })).toMatch(/losing/);
+  });
+
+  it('hands without a review are named, and what they still count for', () => {
+    expect([0, 1, 1200].map(missingWords)).toEqual(['', '. 1 not reviewed yet, so only its money counts.', '. 1,200 not reviewed yet, so only their money counts.']);
   });
 
   it('a change names both numbers', () => {

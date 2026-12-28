@@ -78,5 +78,6 @@ export function summarize(state: HandState, review: HandReview, { time, practice
     decisions: review.decisions.flatMap(summarizeDecision),
     flags: flagsOf(state, HERO),
     practice,
+    reviewed: true,
   };
 }

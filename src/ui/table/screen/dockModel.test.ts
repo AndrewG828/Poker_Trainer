@@ -57,8 +57,8 @@ describe('while others act', () => {
 
   it('only watches after a fold, and when all chips are in', () => {
     expect(dockFor(sessionWith(playHand(THREE, 'f')))).toEqual({ kind: 'watch', folded: true, chance: null });
-    const chance = { equity: 0.62, tie: 0.04 };
-    const allIn = sessionWith(playHand([20_000, 20_000], 'a c'), { phase: 'playing', runout: { 0: chance, 1: { equity: 0.38, tie: 0.04 } } });
+    const chance = { equity: 0.62, win: 0.6, tie: 0.04 };
+    const allIn = sessionWith(playHand([20_000, 20_000], 'a c'), { phase: 'playing', runout: { 0: chance, 1: { equity: 0.38, win: 0.36, tie: 0.04 } } });
     expect(dockFor(allIn)).toEqual({ kind: 'watch', folded: false, chance });
   });
 });

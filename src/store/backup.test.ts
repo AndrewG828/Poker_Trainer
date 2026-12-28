@@ -1,6 +1,7 @@
 import * as fc from 'fast-check';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { FakeIndexedDb, FakeStorage, sampleRecord, sampleReview, sampleScript, sampleSession } from './testing';
+import type { HandSummary } from '@/coach/types';
+import { FakeIndexedDb, FakeStorage, sampleRecord, sampleReview, sampleScript, sampleSession, sampleSummary } from './testing';
 
 /** The whole store of one device, freshly loaded. */
 async function visit() {
@@ -83,6 +84,19 @@ describe('backup', () => {
     // And the copy is as good as the original.
     const again = JSON.parse(await app.exportAll());
     expect({ ...again, savedAt: '' }).toEqual({ ...JSON.parse(file), savedAt: '' });
+  });
+
+  it('finds the hands without a review in a file of an older version, which did not mark them', async () => {
+    const walk = { flags: { ...sampleSummary(3).flags, vpip: false, sawFlop: false } };
+    const app = await usedDevice();
+    await app.saveHand(sampleRecord(3, walk));
+    const { hands, ...others } = JSON.parse(await app.exportAll());
+    const file = JSON.stringify({ ...others, hands: hands.map(({ reviewed: _, ...hand }: HandSummary) => hand) });
+    device();
+    const next = await visit();
+    expect(next.inspectBackup(file)).toMatchObject({ hands: 3, skipped: 0 });
+    await next.importAll(file);
+    expect((await next.summaries()).map(({ reviewed }) => reviewed)).toEqual([false, false, true]);
   });
 
   it.each([

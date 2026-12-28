@@ -5,8 +5,11 @@ import { analyse, useAnalysis } from './analysis';
 
 /** In the place of the review: nothing to say about this hand, or nobody has looked at it yet. */
 export function NoReview({ record }: { readonly record: HandRecord }) {
-  const analysis = useAnalysis(record.summary.id);
-  if (record.review) return <Note title="Nothing to decide">The hand was over before it was your turn.</Note>;
+  const { id, reviewed, decisions } = record.summary;
+  const analysis = useAnalysis(id);
+  if (record.review || (reviewed && decisions.length === 0)) {
+    return <Note title="Nothing to decide">{record.leftEarly ? 'You left the table before you decided anything.' : 'The hand was over before it was your turn.'}</Note>;
+  }
 
   const start = () => void analyse(record);
   if (analysis?.step === 'failed') {

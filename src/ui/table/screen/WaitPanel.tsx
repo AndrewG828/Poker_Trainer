@@ -5,6 +5,7 @@ import { CheckIcon } from '@/ui/kit';
 import { isQueued, queueOptions, type WaitDock, type WatchDock } from './dockModel';
 import { DockButton } from './DockButton';
 import { useGuard } from './guard';
+import { MainRow } from './MainRow';
 
 interface WaitPanelProps {
   readonly dock: WaitDock;
@@ -58,11 +59,11 @@ export function WatchPanel({ dock: { folded }, status, verdict, isSkipping, onSk
   return (
     <>
       <StatusRow status={isSkipping ? 'Playing it out' : status} verdict={verdict} />
-      <div className="dock-row" data-main="">
+      <MainRow label="What next">
         <DockButton size="lg" className="dock-wide" shortcut="Space" loading={isSkipping} guard={guard} onPress={onSkip}>
           Skip to result
         </DockButton>
-      </div>
+      </MainRow>
     </>
   );
 }

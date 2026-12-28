@@ -37,6 +37,11 @@ describe('listingOf', () => {
     expect(leakTitle([hand()], 'cbet-missed', undefined)).toBeNull();
   });
 
+  it('a leak keeps its name when hands wait for their review', () => {
+    const unreviewed = made(40 * summaries.length, () => ({ reviewed: false }));
+    expect(leakTitle([...summaries, ...unreviewed], 'cbet-missed', undefined)).toBe('Missing continuation bets');
+  });
+
   it('a hand knows its neighbours in the list it was opened from', () => {
     const played = made(4, (i) => ({ practice: i === 2 }));
     const [oldest, middle, practice, newest] = played;

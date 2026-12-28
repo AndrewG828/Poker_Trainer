@@ -23,7 +23,7 @@ export function shareReviews(brain: Brain): Brain {
   const open = new Map<string, Question>();
   return {
     ...brain,
-    review(state, onDecision = () => {}) {
+    review(state, onDecision = () => {}, seats) {
       const key = keyOf(state);
       const same = open.get(key);
       if (same) {
@@ -35,11 +35,12 @@ export function shareReviews(brain: Brain): Brain {
       }
       const listeners = [onDecision];
       const told: Parameters<OnDecision>[] = [];
-      const answer = brain.review(state, (...news) => {
+      const tell: OnDecision = (...news) => {
         told.push(news);
         // Whoever joins right now has heard it already.
         for (const listener of [...listeners]) listener(...news);
-      });
+      };
+      const answer = brain.review(state, tell, seats);
       const close = (): void => {
         open.delete(key);
       };

@@ -28,6 +28,7 @@ import Lobby from '@/ui/lobby/LobbyScreen'; // nearly every visit begins here, s
 import { loadEngine } from '@/ui/lobby/start';
 import { followOtherTabs } from './followOtherTabs';
 import { keepOffline } from './offline/keep';
+import { warnIfNotKept } from './warnIfNotKept';
 import { whenLoaded } from './whenLoaded';
 
 const loadTable = () => import('@/ui/table/TableScreen');
@@ -46,9 +47,12 @@ const QUIET_MS = 1200;
 /**
  * Everything is small, so it comes while nothing else happens: later taps are then instant. One after the other, because
  * the engine needs the line more. The first one that does not arrive ends it: Safari would never ask for the others again.
+ * After that the coach can make up for the reviews that are missing.
  */
 async function fetchAhead(): Promise<void> {
   for (const load of [loadTable, loadHands, loadHand, loadRanges, loadProgress, loadSettings]) await load();
+  const { catchUp } = await import('@/ui/hands/catchUp');
+  catchUp();
   if (!import.meta.env.PROD) return;
   await loadEngine(); // keeping the app asks for all of its files once more, and the first hand must not have to share the line with that
   await keepOffline();
@@ -112,6 +116,7 @@ export function App() {
     document.title = route.screen === 'play' ? 'Poker Trainer' : `${TITLES[route.screen]} – Poker Trainer`;
   }, [route.screen]);
   useEffect(() => followOtherTabs(), []);
+  useEffect(() => warnIfNotKept(shell.openSettings), [shell]);
   useEffect(() => {
     const timer = setTimeout(() => void fetchAhead().catch(() => {}), QUIET_MS);
     return () => clearTimeout(timer);

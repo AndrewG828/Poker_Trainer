@@ -70,6 +70,7 @@ button:is(.r-option, .r-turn-back, .r-turn-skip):active { background: var(--surf
 /* ---- grid and numbers ---- */
 .r-charts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .r-readout-row em { width: 42px; font-style: normal; text-align: end; color: var(--text-2); font-variant-numeric: tabular-nums; }
+@container (max-width: 160px) { .r-readout-row em, .r-readout-unit { display: none; } }
 .r-card { display: grid; gap: 12px; padding: 16px; }
 .r-card-head { display: flex; align-items: center; gap: 8px; }
 .r-card-head .k-iconbtn { margin-inline-start: auto; }

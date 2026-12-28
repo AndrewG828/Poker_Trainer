@@ -34,6 +34,7 @@ describe('summarize', () => {
       hole: config.seats[0].hole,
       board,
       practice: false,
+      reviewed: true,
     });
   });
 

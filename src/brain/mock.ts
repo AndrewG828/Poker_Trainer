@@ -1252,8 +1252,12 @@ function chartOf(players: number, depth: number, line: string): ChartNode {
 
 const KEPT_HANDS = 4;
 
+type Styles = ReadonlyMap<string, SeatProfile['style']>;
+
+const stylesOf = (seats: readonly SeatProfile[]): Styles => new Map(seats.map(({ id, style }) => [id, style]));
+
 export function createMockBrain({ delay = 0 }: MockOptions = {}): Brain {
-  let styles = new Map<string, SeatProfile['style']>();
+  let styles: Styles = new Map();
   let memory = new Map<string, Notes>();
   let exploit = 1;
   /** By hand: how many of its actions have been noticed, so that a hand played again does not count twice. */
@@ -1296,14 +1300,14 @@ export function createMockBrain({ delay = 0 }: MockOptions = {}): Brain {
     return trail;
   }
 
-  const styleOf = (state: HandState, seat: number): SeatProfile['style'] => styles.get(state.config.seats[seat].id) ?? 'gto';
+  const styleOf = (state: HandState, seat: number, people = styles): SeatProfile['style'] => people.get(state.config.seats[seat].id) ?? 'gto';
   const hasHabits = (style: SeatProfile['style']): boolean => style !== 'gto' && style !== 'adaptive';
 
   /** A decision of the hero after these steps, against balanced opponents and against the people who are really there. */
-  function judged(moment: Moment, steps: readonly Step[], analysis: Analysis, place: Place): DecisionFacts {
+  function judged(moment: Moment, steps: readonly Step[], analysis: Analysis, place: Place, people = styles): DecisionFacts {
     const { state } = moment;
     const players = rivalsOf(state, HERO).flatMap((seat) => {
-      const style = styleOf(state, seat);
+      const style = styleOf(state, seat, people);
       return style !== 'human' && hasHabits(style) ? [{ seat, style }] : [];
     });
     const facts = factsOf(moment, analysis, place, (seat) => players.some((p) => p.seat === seat));
@@ -1413,11 +1417,11 @@ export function createMockBrain({ delay = 0 }: MockOptions = {}): Brain {
       onStatus?.({ ready: true, progress: 1, error: null });
     },
 
-    sync(state, seats) {
-      styles = new Map(seats.map(({ id, style }) => [id, style]));
+    sync(state, seats, counts = true) {
+      styles = stylesOf(seats);
       const { steps } = follow(state);
       const hand = keyOf(state);
-      const from = noticed.get(hand) ?? 0;
+      const from = counts ? (noticed.get(hand) ?? 0) : Infinity;
       steps.slice(from).forEach(notice);
       noticed.set(hand, Math.max(from, steps.length));
     },
@@ -1439,7 +1443,8 @@ export function createMockBrain({ delay = 0 }: MockOptions = {}): Brain {
       return judged(last, steps, analysisOf(last), { index, event: state.events.length, chosen: -1 });
     },
 
-    async review(state, onDecision) {
+    async review(state, onDecision, seats) {
+      const people = seats && stylesOf(seats);
       const hand = keyOf(state);
       const request = Symbol();
       reviews.set(hand, request);
@@ -1453,7 +1458,7 @@ export function createMockBrain({ delay = 0 }: MockOptions = {}): Brain {
         await think();
         stopIfReplaced();
         const chosen = analysis.options.findIndex((o) => isSame(o.action, action));
-        const facts = judged(before, trail.steps.slice(0, trail.steps.indexOf(mine[index])), analysis, { index, event, chosen });
+        const facts = judged(before, trail.steps.slice(0, trail.steps.indexOf(mine[index])), analysis, { index, event, chosen }, people);
         decisions.push(facts);
         onDecision?.(facts, index + 1, mine.length);
       }

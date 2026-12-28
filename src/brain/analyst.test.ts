@@ -1,5 +1,5 @@
 /** The coach's numbers: complete, consistent with the rules, and right where the answer is known. */
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseCards, seededRng } from '@/poker/cards';
 import { equities } from '@/poker/equity';
 import { act, createHand, legal } from '@/poker/rules';
@@ -18,10 +18,8 @@ const isShare = (x: number): boolean => x >= 0 && x <= 1.0001;
 describe('Analyst', () => {
   let engine: Engine;
   let coach: Analyst;
-  beforeAll(async () => {
+  beforeEach(async () => {
     engine = await testEngine('coach');
-  });
-  beforeEach(() => {
     coach = new Analyst(engine, () => performance.now());
   });
 
@@ -241,14 +239,69 @@ describe('Analyst', () => {
     expect((await review(second)).decisions.map((d) => d.spot)).toEqual(['open', 'checked-to', 'vs-raise']);
   });
 
-  it('finishes reviews in order when hands come quickly', async () => {
-    const hands = [1, 2, 3].map((n) => {
-      const config = { ...deal([20_000, 20_000], { rng: seededRng(n) }), id: `quick ${n}` };
-      return play(createHand(config), '500 c | x 340 f');
+  describe('when hands come quickly', () => {
+    const quick = (n: number, line = '500 c | x 340 c | x 900 f'): HandState =>
+      play(createHand({ ...deal([20_000, 20_000], { rng: seededRng(n) }), id: `quick ${n}` }), line);
+
+    function start(state: HandState): { readonly facts: Promise<HandFacts>; readonly isUnderWay: Promise<void>; readonly told: DecisionFacts[] } {
+      const told: DecisionFacts[] = [];
+      let facts!: Promise<HandFacts>;
+      const isUnderWay = new Promise<void>((resolve) => {
+        facts = review(state, (d) => {
+          told.push(d);
+          if (d.street > 0) resolve();
+        });
+      });
+      return { facts, isUnderWay, told };
+    }
+
+    it('reviews the one on the table first, and then the others in order', async () => {
+      const done: string[] = [];
+      await Promise.all([1, 2, 3].map((n) => review(quick(n)).then(({ handId }) => done.push(handId))));
+      expect(done).toEqual(['quick 3', 'quick 1', 'quick 2']);
     });
-    const done: string[] = [];
-    await Promise.all(hands.map((state) => review(state).then(({ handId }) => done.push(handId))));
-    expect(done).toEqual(['quick 1', 'quick 2', 'quick 3']);
+
+    it('gives a hint before it goes on with earlier hands, whose reviews stay the same', async () => {
+      const alone: HandFacts[] = [];
+      for (const n of [1, 2]) alone.push(await review(quick(n)));
+      coach = new Analyst(engine, () => performance.now());
+
+      const first = start(quick(1));
+      await first.isUnderWay;
+      const second = start(quick(2));
+      await second.isUnderWay;
+      const now = quick(3, '500 c | x');
+      coach.see(now, profilesOf(now));
+      const order: string[] = [];
+      const [hint, ...reviews] = await Promise.all([
+        coach.hint(now).finally(() => order.push('hint')),
+        first.facts.finally(() => order.push('first')),
+        second.facts.finally(() => order.push('second')),
+      ]);
+      expect(order).toEqual(['hint', 'first', 'second']);
+      expect(hint).toMatchObject({ index: 1, chosen: -1 });
+      expect(reviews).toEqual(alone);
+    });
+
+    it('finishes every review, even if more hands are half done than the engine can keep', async () => {
+      const hands = [1, 2, 3, 4, 5].map((n) => quick(n));
+      const reviews: ReturnType<typeof start>[] = [];
+      for (const state of hands) {
+        reviews.push(start(state));
+        await reviews.at(-1)!.isUnderWay;
+      }
+      const facts = await Promise.all(reviews.map((r) => r.facts));
+      expect(reviews.map(({ told }) => told)).toEqual(facts.map(({ decisions }) => decisions));
+      coach = new Analyst(engine, () => performance.now());
+      for (const [i, state] of hands.entries()) expect(await review(state)).toEqual(facts[i]);
+    });
+
+    it('goes on with the others if one of them makes no sense to the engine', async () => {
+      const [first, second] = [start(quick(1)), start(quick(2))];
+      vi.spyOn(engine, 'facts').mockReturnValueOnce(null);
+      await expect(second.facts).rejects.toThrow('does not know this decision');
+      expect((await first.facts).decisions).toHaveLength(3);
+    });
   });
 
   it('knows every option of random hands', async () => {

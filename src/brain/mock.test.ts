@@ -197,6 +197,19 @@ describe('any hand', () => {
     expect(await busy.decide(bot)).toEqual(await createMockBrain().decide(bot));
   });
 
+  it('learns nothing about the player from practice', async () => {
+    const start = createHand(deal([20000, 20000]));
+    const seats = start.config.seats.map(({ id }, i) => ({ id, style: i === 0 ? 'human' : 'adaptive' }) as const);
+    const after = async (...counts: boolean[]) => {
+      const brain = createMockBrain();
+      for (const one of counts) for (const line of ['', '500 c | x', '500 c | x 500 f']) brain.sync(play(start, line), seats, one);
+      return brain.tendencies(start.config.seats[0].id);
+    };
+    expect(await after(false)).toEqual(await after());
+    expect(await after(true)).not.toEqual(await after());
+    expect(await after(true, false)).toEqual(await after(true));
+  });
+
   it('tells during the hand what the decisions so far were worth', async () => {
     const start = createHand(deal([20000, 20000], { holes: ['Ah Qh'], board: 'Qc 8h 3h 2s Td' }));
     const brain = createMockBrain();

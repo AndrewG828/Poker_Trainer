@@ -30,7 +30,7 @@ const rowOf = (n: number) => `hand-${n}.${sampleSummary(n).time.toString(36)}`;
 function otherHand(n: number, changes: Partial<HandSummary> = {}): HandRecord {
   const { summary, script, bots } = sampleRecord(n, { net: -100 * n, hole: [40, 36], ...changes });
   const seats = script.config.seats.map((seat, i): SeatStart => (i === 0 ? { ...seat, hole: summary.hole } : seat));
-  return { summary, script: { ...script, config: { ...script.config, seats } }, bots, review: null };
+  return { summary, script: { ...script, config: { ...script.config, seats } }, bots, review: null, leftEarly: false };
 }
 
 it('lists show the newest hand first, and only what their filter lets through', () => {
@@ -342,6 +342,40 @@ describe('hand history', () => {
     // Changing a page keeps entries this version cannot read.
     await next.updateReview('hand-1', sampleReview('hand-1'), sampleSummary(1));
     expect(summaries.get('p000000')!.text).toContain('the future');
+  });
+
+  it('remembers which hands still wait for a review', async () => {
+    const history = open();
+    for (const n of [1, 2, 3]) await history.saveHand(sampleRecord(n, { reviewed: false }));
+    await history.updateReview('hand-2', sampleReview('hand-2'), sampleSummary(2));
+    const next = open();
+    expect(next.unreviewed()).toEqual([]);
+    await next.summaries();
+    for (const view of [history, next]) expect(ids(view.unreviewed())).toEqual(['hand-3', 'hand-1']);
+    fake.tables.get('hands')!.delete(rowOf(3));
+    const last = open();
+    expect((await last.summaries()).map(({ reviewed }) => reviewed)).toEqual([false, true, false]);
+    expect(ids(last.unreviewed())).toEqual(['hand-1']);
+  });
+
+  it('finds the hands without a review among those of an older version, which did not mark them', async () => {
+    const flags = { ...sampleSummary(1).flags, vpip: false, sawFlop: false };
+    const old = open();
+    await old.saveHand(sampleRecord(1, { decisions: [decision('mistake')] }));
+    await old.saveHand(sampleRecord(2));
+    await old.saveHand(sampleRecord(3, { flags, net: 500 }));
+    await old.saveHand(sampleRecord(4, { flags, net: 0 }));
+    const page = fake.tables.get('summaries')!.get('p000000')!;
+    const unmarked = JSON.parse(page.text).map(({ reviewed: _, ...hand }: HandSummary) => hand);
+    fake.tables.get('summaries')!.set(page.id, { ...page, text: JSON.stringify(unmarked) });
+
+    const history = open();
+    expect((await history.summaries()).map(({ reviewed }) => reviewed)).toEqual([true, false, true, false]);
+    await history.updateReview('hand-2', sampleReview('hand-2'), sampleSummary(2, { decisions: [decision('best')] }));
+    for (const view of [history, open()]) {
+      expect(ids(await view.summaries())).toEqual(['hand-1', 'hand-2', 'hand-3', 'hand-4']);
+      expect(ids(view.unreviewed())).toEqual(['hand-4']);
+    }
   });
 
   it('two tabs do not overwrite each other', async () => {

@@ -18,9 +18,17 @@ export const PlaySection = (props: Props) => (
   </section>
 );
 
-function Loss({ study: { hands, report, change, curve, folding }, now }: Props) {
-  if (hands.length < ENOUGH_HANDS) {
-    const total = hands.reduce((sum, hand) => sum + hand.lossBb, 0);
+function Loss({ study: { reviewed, report, change, curve, folding }, now }: Props) {
+  if (reviewed.length === 0) {
+    return (
+      <div className="pg-card k-surface">
+        <h2 className="pg-say">What you give up</h2>
+        <p className="pg-text">You will see it here as soon as the coach has looked at your hands.</p>
+      </div>
+    );
+  }
+  if (reviewed.length < ENOUGH_HANDS) {
+    const total = reviewed.reduce((sum, hand) => sum + hand.lossBb, 0);
     return (
       <div className="pg-card k-surface">
         <h2 className="pg-label">Given up so far</h2>
@@ -28,7 +36,7 @@ function Loss({ study: { hands, report, change, curve, folding }, now }: Props) 
           {bbs(total)} <span>bb</span>
         </p>
         <p className="pg-text">
-          In {counted(hands.length)}, balanced play would have made {total < 0.05 ? 'no more than you' : 'this much more'} with the same cards.
+          In {counted(reviewed.length)}, balanced play would have made {total < 0.05 ? 'no more than you' : 'this much more'} with the same cards.
         </p>
       </div>
     );

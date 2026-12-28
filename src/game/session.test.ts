@@ -78,7 +78,7 @@ describe('the end of a hand', () => {
     expect(record.script).toEqual({ config: page.state.hand!.config, actions: [{ kind: 'call', to: BB }, { kind: 'check', to: BB }, { kind: 'check', to: 0 }, { kind: 'fold', to: 0 }] });
     expect(record.bots).toEqual(page.state.bots);
     expect(record.review).toBeNull();
-    expect(record.summary).toMatchObject({ id, practice: false, net: -BB, time: page.clock.date(), decisions: [] });
+    expect(record.summary).toMatchObject({ id, practice: false, net: -BB, time: page.clock.date(), decisions: [], reviewed: false });
 
     await page.rest();
     expect(page.state).toMatchObject({ phase: 'over', review: null, reviewing: { done: 0, total: 2 } });
@@ -90,7 +90,7 @@ describe('the end of a hand', () => {
     expect(page.state.lossBb).toBe(3);
     const after = (await getHand(id))!;
     expect(after.review!.decisions).toHaveLength(2);
-    expect(after.summary).toMatchObject({ lossBb: 3, time: record.summary.time });
+    expect(after.summary).toMatchObject({ lossBb: 3, time: record.summary.time, reviewed: true });
     expect(await summaries()).toHaveLength(1);
   });
 
@@ -112,7 +112,7 @@ describe('the end of a hand', () => {
     expect(review).toMatchObject({ handId: lastId(page), decisions: [], net: page.state.net });
     expect(page.state).toMatchObject({ phase: 'over', reviewing: null, lossBb: 0 });
     // In the history it has none, so that it can still be asked for there.
-    expect((await getHand(lastId(page)))!.review).toBeNull();
+    expect(await getHand(lastId(page))).toMatchObject({ review: null, summary: { reviewed: false } });
     page.session.next();
     expect(page.state.hand!.config.number).toBe(2);
   });
@@ -122,6 +122,13 @@ describe('the end of a hand', () => {
     await page.rest();
     expect(page.state).toMatchObject({ phase: 'over', reviewing: null });
     expect((await getHand(lastId(page)))!.review).toMatchObject({ decisions: [], net: BB / 2 });
+  });
+
+  it('is not missing when there was nothing to decide', async () => {
+    const page = await sitDown({}, (hand) => !heroFirst(hand), ['f']);
+    page.brain.review = () => Promise.reject(new Error('The engine failed.'));
+    await page.rest();
+    expect(await getHand(lastId(page))).toMatchObject({ review: null, summary: { reviewed: true, decisions: [] } });
   });
 
   it('is reviewed even when the next hand is already running', async () => {
@@ -379,15 +386,80 @@ describe('practice', () => {
   it('has a review of its own, from the first new decision on', async () => {
     const page = await played();
     page.session.retry(2);
+    page.say('x');
+    await page.rest();
     page.say('f');
     await page.rest();
     const { review } = page.state;
-    expect(review!.decisions.map(({ facts }) => facts.index)).toEqual([2]);
+    expect(review!.decisions.map(({ facts }) => facts.index)).toEqual([2, 3]);
     expect(review!.handId).not.toBe(lastId(page));
     const record = (await getHand(review!.handId))!;
-    expect(record.summary).toMatchObject({ id: review!.handId, practice: true, lossBb: 2 });
+    expect(record.summary).toMatchObject({ id: review!.handId, practice: true, lossBb: 5 });
     expect(record.script.config.id).toBe(lastId(page));
     expect((await summaries()).map(({ practice }) => practice).sort()).toEqual([false, true]);
+  });
+
+  it.each(['right after the hand', 'on a later visit'])('judges the same decision by the same numbers, %s', async (when) => {
+    changeSettings({ livePill: 'every' });
+    let page = await played();
+    if (when === 'on a later visit') {
+      page = await page.reload();
+      await page.session.resume();
+      await settle();
+    }
+    page.brain.costOf = () => 5 * BB;
+    const { facts, verdict } = page.state.review!.decisions[2];
+    expect(verdict.lossBb).toBe(2);
+    expect(facts.options.map(({ action }) => action.kind)).toEqual(['check', 'fold']);
+
+    page.session.retry(2);
+    page.session.hint();
+    await settle();
+    expect(page.state.hint!.facts).toEqual({ ...facts, chosen: -1 });
+    page.say('f');
+    await page.rest();
+    expect(page.state.live[0].facts).toEqual({ ...facts, chosen: 1 });
+    expect(page.state.review!.decisions).toMatchObject([{ facts: { ...facts, chosen: 1 }, verdict: { lossBb: 0 } }]);
+
+    page.session.retry(2);
+    await checkDown(page);
+    const [again, next] = page.state.review!.decisions;
+    expect(again).toMatchObject({ facts, verdict });
+    expect(next.verdict.lossBb).toBe(5);
+    page.brain.costOf = () => 0;
+    page.session.retry(3);
+    page.say('x');
+    await page.rest();
+    expect(page.state.review!.decisions).toMatchObject([{ facts: next.facts, verdict: next.verdict }]);
+    page.session.retry(2);
+    await checkDown(page);
+    expect(page.state.review!.decisions[0]).toMatchObject({ facts, verdict });
+  });
+
+  it('has new numbers for a bet that was not looked at before', async () => {
+    const page = await played();
+    page.brain.costOf = () => 5 * BB;
+    page.session.retry(2);
+    page.say('400');
+    await page.rest();
+    page.say('f');
+    await page.rest();
+    const [{ facts, verdict }] = page.state.review!.decisions;
+    expect(facts.options[facts.chosen].action).toEqual({ kind: 'bet', to: 400 });
+    expect(verdict.lossBb).toBe(5);
+  });
+
+  it('is nothing the bots learn from', async () => {
+    const page = await played();
+    expect(page.brain.asked('sync').every(({ counts }) => counts)).toBe(true);
+    const before = page.brain.notes.length;
+    page.session.retry(0);
+    await checkDown(page);
+    const practice = page.brain.notes.slice(before).filter(({ what }) => what === 'sync');
+    expect(practice.length).toBeGreaterThan(5);
+    expect(practice.some(({ counts }) => counts)).toBe(false);
+    page.session.next();
+    expect(page.brain.asked('sync').at(-1)!.counts).toBe(true);
   });
 
   it('follows the level of the player like everything else', async () => {
@@ -499,6 +571,7 @@ describe('leaving', () => {
     await settle();
     await settle();
     const record = (await getHand(id))!;
+    expect(record.leftEarly).toBe(true);
     expect(replay(record.script).players[0].folded).toBe(true);
     expect(record.summary).toMatchObject({ net: -600, lossBb: 2 });
     expect(record.review!.decisions.map(({ facts }) => facts.index)).toEqual([0]);
@@ -517,6 +590,7 @@ describe('leaving', () => {
     await settle();
     const record = (await getHand(id))!;
     expect(replay(record.script).over).toBe(true);
+    expect(record.leftEarly).toBe(false);
     expect(record.review!.decisions).toHaveLength(1);
     expect(totalWorth.get()).toBe(START + record.summary.net);
   });
@@ -618,7 +692,10 @@ describe('coming back', () => {
     expect(await summaries()).toHaveLength(1);
     // Nobody has to look at it again, and the bots must not learn from it again.
     expect(page.brain.asked('review')).toHaveLength(0);
-    for (const { hand } of page.brain.asked('sync')) expect(hand!.events.filter((e) => e.t === 'action')).toEqual([]);
+    for (const { hand, counts } of page.brain.asked('sync')) {
+      expect(hand!.events.filter((e) => e.t === 'action')).toEqual([]);
+      expect(counts).toBe(false);
+    }
     const { decisions } = page.state.review!;
     changeSettings({ level: 'beginner' });
     expect(page.state.review!.decisions).toEqual(decisions.map(({ facts }) => reviewDecision(facts, 'beginner')));

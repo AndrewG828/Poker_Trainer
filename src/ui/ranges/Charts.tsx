@@ -116,7 +116,7 @@ function Readout({ node, hand }: { readonly node: ChartNode; readonly hand: numb
     <div className="ch-readout">
       <div className="ch-readout-head">
         <strong>{className(hand)}</strong>
-        <span>{reach >= NEARLY_ALL ? 'EV in bb' : reach > 0 ? `${formatPercent(reach)} here` : 'Never gets here'}</span>
+        {reach >= NEARLY_ALL ? <span className="r-readout-unit">EV in bb</span> : <span>{reach > 0 ? `${formatPercent(reach)} here` : 'Never gets here'}</span>}
       </div>
       {reach > 0 &&
         range.source.map((action, i) => (

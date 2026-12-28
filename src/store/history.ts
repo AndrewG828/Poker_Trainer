@@ -10,7 +10,7 @@ import type { HandReview, HandSummary } from '@/coach/types';
 import { createStore } from './createStore';
 import { keepData, openDatabase, persistence, type Change, type Database, type Row } from './storage';
 import type { HandRecord } from './types';
-import { isBot, isRecord, isReview, isScript, isSummary } from './validate';
+import { isBot, isRecord, isReview, isScript, readSummary } from './validate';
 
 export const FULL_HANDS = 1000;
 /** From this many big blinds won or lost a hand counts as big. */
@@ -67,16 +67,13 @@ const tidy = (_: string, value: unknown): unknown => {
   return Number.isFinite(value) ? Math.round(value * 1e4) / 1e4 : 0;
 };
 
-const encodeRecord = ({ summary, script, bots, review }: HandRecord): Row => ({
-  id: nameOf(summary),
-  text: JSON.stringify({ script, bots, review }, tidy),
-});
+const encodeRecord = ({ summary, ...hand }: HandRecord): Row => ({ id: nameOf(summary), text: JSON.stringify(hand, tidy) });
 
 /** The full hand without its summary. A damaged review is dropped, the hand itself can still be shown. */
 export function decodeRecord(data: unknown): Omit<HandRecord, 'summary'> | null {
   if (!isRecord(data) || !isScript(data.script)) return null;
   const bots = Array.isArray(data.bots) ? data.bots.filter(isBot) : [];
-  return { script: data.script, bots, review: isReview(data.review) ? data.review : null };
+  return { script: data.script, bots, review: isReview(data.review) ? data.review : null, leftEarly: data.leftEarly === true };
 }
 
 function parseJson(text: string | null): unknown {
@@ -107,7 +104,10 @@ const parsePage = (text: string | null): readonly unknown[] => {
 
 /** The other hands of a page. Entries this version does not understand are carried along. */
 const without = (hand: HandSummary, text: string | null): readonly unknown[] =>
-  parsePage(text).filter((other) => !isRecord(other) || other.time !== hand.time || !isSummary(other) || !isSame(other, hand));
+  parsePage(text).filter((entry) => {
+    const other = isRecord(entry) && entry.time === hand.time ? readSummary(entry) : null;
+    return !other || !isSame(other, hand);
+  });
 
 const putSummary = (hand: HandSummary) => (text: string | null) => JSON.stringify([...without(hand, text), hand], tidy);
 const dropSummary = (hand: HandSummary) => (text: string | null) => JSON.stringify(without(hand, text));
@@ -188,7 +188,7 @@ export function createHistory(db: Database) {
     const read: Page[] = [];
     let started = performance.now();
     for (const { id, text } of stored) {
-      read.push({ page: Number(id.slice(1)), hands: parsePage(text).filter(isSummary) });
+      read.push({ page: Number(id.slice(1)), hands: parsePage(text).flatMap((entry) => readSummary(entry) ?? []) });
       if (performance.now() - started < STEP) continue;
       await nextTask();
       started = performance.now();
@@ -380,6 +380,8 @@ export function createHistory(db: Database) {
 
     /** True when `getHand` can still open the hand. */
     hasRecord: (id: string): boolean => rowOf(find(id)) !== undefined,
+
+    unreviewed: (): readonly HandSummary[] => (hands.get() ?? []).filter((hand) => !hand.reviewed && rowOf(hand) !== undefined).toReversed(),
 
     /** Rejects when the browser could not delete them. */
     deleteAll: (): Promise<void> => replace([], []),

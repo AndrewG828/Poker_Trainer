@@ -30,6 +30,7 @@ interface SeatProps extends AnySeatProps {
   readonly colors: readonly [string, string];
   readonly parts: SeatParts;
   readonly onSeat?: (seat: number) => void;
+  readonly isCovered: boolean;
 }
 
 /** For the outermost element of a seat: its place, and what it is called. */
@@ -42,7 +43,7 @@ export const seatProps = ({ side, pod }: SeatPlace, summary: string) => ({
 });
 
 /** An opponent: avatar, plate and two cards. All of it together is one thing to tap. */
-export const Seat = memo(function Seat({ seat, deal, name, position, colors, place, parts, moves, summary, onSeat, hand, first, second, firstMark, secondMark, isFolded, isTurn, ...line }: SeatProps) {
+export const Seat = memo(function Seat({ seat, deal, name, position, colors, place, parts, moves, summary, onSeat, isCovered, hand, first, second, firstMark, secondMark, isFolded, isTurn, ...line }: SeatProps) {
   const isOpen = hand === 'open';
   const cards = isOpen ? parts.faces : parts.backs;
   const outer = place.side === 'right' ? 'right' : 'left';
@@ -70,7 +71,7 @@ export const Seat = memo(function Seat({ seat, deal, name, position, colors, pla
     </>
   );
   return onSeat ? (
-    <button type="button" {...outside} onClick={() => onSeat(seat)}>
+    <button type="button" {...outside} tabIndex={isCovered ? -1 : undefined} onClick={() => onSeat(seat)}>
       {inside}
     </button>
   ) : (

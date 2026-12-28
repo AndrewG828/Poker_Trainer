@@ -3,7 +3,7 @@
  * for the player and hands finished hands to the coach. The UI only renders
  * `SessionState` and calls the methods of `Session`.
  */
-import type { BrainStatus, DecisionFacts } from '@/brain/types';
+import type { BrainStatus, DecisionFacts, Equity } from '@/brain/types';
 import type { HandReview, ReviewedDecision } from '@/coach/types';
 import type { Action, Cents, HandState, Legal, TableView } from '@/poker/types';
 import type { Bot, SeenPlay, TableSetup } from '@/store/types';
@@ -54,7 +54,7 @@ export interface SessionState {
   readonly legal: Legal | null;
   readonly queued: Queued | null;
   /** Win chances of the shown hands during an all-in run-out, by seat. */
-  readonly runout: Readonly<Record<number, { readonly equity: number; readonly tie: number }>> | null;
+  readonly runout: Readonly<Record<number, Equity>> | null;
   /** The solver's view of the current decision, once the player asked for it. */
   readonly hint: { readonly loading: boolean; readonly facts: DecisionFacts | null } | null;
   /** Verdicts that are ready, by decision index. Filled while the hand is still running. */

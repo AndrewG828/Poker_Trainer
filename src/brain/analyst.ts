@@ -11,17 +11,13 @@
 import { act, createHand } from '@/poker/rules';
 import type { Action, Card, HandState, Hole, Street } from '@/poker/types';
 import { viewAt } from '@/poker/view';
-import type { Engine, RawFacts } from './engine';
+import type { RawFacts } from './engine';
 import { allInValue, decisionFacts } from './facts';
-import { continues, isSameAction, publicPart, startHand, type PublicHand } from './hand';
-import { Loop, Pace } from './loop';
-import { fromEngineSeat, isOffPolicy, playerNumber, toEngineSeat } from './seats';
+import { Follower, HERO, LEAST_WORK, type Case as BaseCase } from './follower';
+import { isSameAction, publicPart } from './hand';
+import { fromEngineSeat, isOffPolicy, toEngineSeat } from './seats';
 import type { DecisionFacts, Equity, HandFacts, LuckPoint, SeatProfile, Tier } from './types';
 
-const HERO = 0;
-
-/** Somebody else's action needs this share of the usual work before the hand can move on (see `bots.ts`). */
-const LEAST_WORK = 0.4;
 /** After this long a hint shows what is known so far, if this share of the work is done. */
 export const LONGEST_HINT_MS = 1800;
 const LEAST_HINT_WORK = 0.2;
@@ -46,16 +42,13 @@ interface Answer<T> {
   readonly reject: (error: unknown) => void;
 }
 
-/** A hand and how far it has been worked through. */
-interface Case {
-  state: HandState;
-  hand: PublicHand;
+interface Case extends BaseCase {
+  seats: readonly SeatProfile[];
   moves: readonly Move[];
-  /** Moves the engine has seen, or -1 before it starts. */
-  seen: number;
   /** Actions on the current street. */
   inStreet: number;
   readonly decisions: Decision[];
+  readonly open: Decision[];
   /** The player's chances against the ranges at the start of each street. */
   readonly luck: { readonly street: Street; readonly rivals: readonly number[]; readonly vsRange: number }[];
   /** The player has folded, or everybody else has. */
@@ -66,50 +59,32 @@ interface Case {
 
 type OnDecision = (facts: DecisionFacts, done: number, total: number) => void;
 
-export class Analyst {
-  /** The first one is being worked on. */
-  private cases: Case[] = [];
-  private readonly styles = new Map<string, SeatProfile['style']>();
-  private readonly pace: Pace;
-  private readonly loop = new Loop(
-    () => this.step(),
-    (error) => this.fail(error),
-  );
-
-  constructor(
-    private readonly engine: Engine,
-    private readonly now: () => number,
-  ) {
-    this.pace = new Pace(now);
-  }
-
+export class Analyst extends Follower<Case> {
   see(state: HandState, seats: readonly SeatProfile[]): void {
-    for (const { id, style } of seats) this.styles.set(id, style);
-    this.caseOf(state);
-    this.loop.wake();
+    this.putOnTable(this.caseOf(state, seats));
   }
 
   /** The player's decision right now. */
-  hint(state: HandState): Promise<DecisionFacts> {
-    const one = this.caseOf(state);
+  hint(state: HandState, seats?: readonly SeatProfile[]): Promise<DecisionFacts> {
+    const one = this.caseOf(state, seats);
     one.hint?.reject(new Error('Asked again.'));
     const answer = new Promise<DecisionFacts>((resolve, reject) => {
       one.hint = { resolve, reject, asked: this.now() };
     });
-    this.loop.wake();
+    this.putOnTable(one);
     return answer;
   }
 
   /** All decisions of the player so far, usually of a finished hand. */
-  review(state: HandState, onDecision: OnDecision): Promise<HandFacts> {
-    const one = this.caseOf(state);
+  review(state: HandState, onDecision: OnDecision, seats?: readonly SeatProfile[]): Promise<HandFacts> {
+    const one = this.caseOf(state, seats);
     one.review?.reject(new Error('Asked again.'));
     const answer = new Promise<HandFacts>((resolve, reject) => {
       one.review = { resolve, reject, onDecision };
     });
     const ready = one.decisions.flatMap((d) => (d.facts ? [d.facts] : []));
-    ready.forEach((facts, i) => onDecision(facts, i + 1, decisionsIn(state)));
-    this.loop.wake();
+    ready.forEach((facts, i) => onDecision(facts, i + 1, decisionsOf(state).length));
+    this.wake();
     return answer;
   }
 
@@ -118,56 +93,50 @@ export class Analyst {
   }
 
   /** The case for this hand, brought up to date. */
-  private caseOf(state: HandState): Case {
+  private caseOf(state: HandState, seats?: readonly SeatProfile[]): Case {
     // Everybody counts as balanced here, whatever their real style is.
     const hand = publicPart(state, state.config.seats.map(({ id }) => ({ id, style: 'gto' })));
-    const known = this.cases.find((c) => (c.seen < 0 ? c.hand.id === hand.id : continues(hand, c.hand, c.seen)));
-    const now = { state, hand, moves: movesOf(state) };
+    const known = this.find(hand);
+    const now = { state, hand, moves: movesOf(state), seats: seats ?? known?.seats ?? [] };
     if (known) return Object.assign(known, now);
-    const fresh: Case = { ...now, seen: -1, inStreet: 0, decisions: [], luck: [], isDecided: false, review: null, hint: null };
-    this.cases.push(fresh);
-    return fresh;
+    return this.add({ ...now, seen: -1, inStreet: 0, decisions: [], open: [], luck: [], isDecided: false, review: null, hint: null });
   }
 
-  private fail(error: unknown): void {
-    const { cases } = this;
-    this.cases = [];
-    for (const { review, hint } of cases) {
-      review?.reject(error);
-      hint?.reject(error);
-    }
+  protected isWanted({ review, hint }: Case): boolean {
+    return review !== null || hint !== null;
+  }
+
+  protected override rewind(one: Case): void {
+    super.rewind(one);
+    one.inStreet = 0;
+    one.isDecided = false;
+    one.open.length = one.luck.length = 0;
+  }
+
+  protected close({ review, hint }: Case, error?: unknown): void {
+    review?.reject(error);
+    hint?.reject(error);
   }
 
   /* ---------------------------------------------------------------- */
   /* One slice of work                                                 */
   /* ---------------------------------------------------------------- */
 
-  private step(): boolean {
+  protected work(one: Case): boolean {
     const { engine } = this;
-    // Hands nobody waits for any more make room for the next one.
-    while (this.cases.length > 1 && !this.cases[0].review && !this.cases[0].hint) this.cases.shift();
-    const [one] = this.cases;
-    if (!one) return false;
     if (one.seen < 0) this.begin(one);
     else if (!one.isDecided && one.seen < one.moves.length) this.follow(one, one.moves[one.seen]);
     else if (one.hint) this.answerHint(one, one.hint);
     else if (one.review || one.isDecided || one.state.over) {
       if (!this.readStreet(one)) return true;
-      if (one.review) this.finish(one, one.review);
-      return this.cases.length > 1;
+      if (!one.review) return false;
+      this.finish(one, one.review);
     } else {
       // The player is thinking: get ahead.
       if (engine.toAct < 0 || engine.isReady()) return false;
       this.pace.slice(engine, engine.enough());
     }
     return true;
-  }
-
-  private begin(one: Case): void {
-    // The same hand always gets the same review.
-    startHand(this.engine, one.hand, Number(BigInt.asUintN(32, playerNumber(one.hand.id))));
-    this.engine.keep(holeOf(one));
-    one.seen = 0;
   }
 
   private follow(one: Case, move: Move): void {
@@ -191,9 +160,9 @@ export class Analyst {
       return;
     }
     if (isHero) {
-      const decision: Decision = { before, event, action, upto: one.inStreet, facts: null };
-      one.decisions.push(decision);
-      if (isLastLook) this.explain(one, decision, engine.facts(holeOf(one), null, action));
+      const decision = decisionAt(one, move);
+      if (isLastLook) this.explain(one, decision, () => engine.facts(holeOf(one), null, action));
+      else one.open.push(decision);
     }
     // From here on there is nothing left to win or lose for the player.
     one.isDecided = rivalsAt(one.state, event + 1).length === 0;
@@ -205,22 +174,23 @@ export class Analyst {
 
   /** Reads off the decisions of the current street. False if the solution needed more work first. */
   private readStreet(one: Case): boolean {
-    const open = one.decisions.filter((d) => !d.facts);
-    if (open.length === 0) return true;
+    if (one.open.length === 0) return true;
     const { engine } = this;
     if (engine.done < 1) {
       this.pace.slice(engine, engine.enough());
       return false;
     }
-    for (const decision of open) this.explain(one, decision, engine.facts(holeOf(one), decision.upto, null));
+    for (const decision of one.open.splice(0)) this.explain(one, decision, () => engine.facts(holeOf(one), decision.upto, null));
     return true;
   }
 
-  private explain(one: Case, decision: Decision, raw: RawFacts | null): void {
+  private explain(one: Case, decision: Decision, read: () => RawFacts | null): void {
+    if (decision.facts) return;
+    const raw = read();
     if (!raw) throw new Error('The engine does not know this decision.');
     const { before, event, action } = decision;
-    decision.facts = this.translate(before, raw, { index: one.decisions.indexOf(decision), event, chosen: optionFor(raw, action) });
-    one.review?.onDecision(decision.facts, one.decisions.filter((d) => d.facts).length, decisionsIn(one.state));
+    decision.facts = this.translate(one, before, raw, { index: one.decisions.indexOf(decision), event, chosen: optionFor(raw, action) });
+    one.review?.onDecision(decision.facts, one.decisions.filter((d) => d.facts).length, decisionsOf(one.state).length);
   }
 
   private answerHint(one: Case, hint: NonNullable<Case['hint']>): void {
@@ -239,7 +209,7 @@ export class Analyst {
     const raw = engine.facts(holeOf(one), null, null);
     if (!raw) throw new Error('The engine does not know this decision.');
     one.hint = null;
-    hint.resolve(this.translate(state, raw, { index: one.decisions.length, event: state.events.length, chosen: -1 }));
+    hint.resolve(this.translate(one, state, raw, { index: one.decisions.length, event: state.events.length, chosen: -1 }));
   }
 
   private finish(one: Case, review: NonNullable<Case['review']>): void {
@@ -267,7 +237,7 @@ export class Analyst {
     one.luck.push({ street, rivals, vsRange: this.engine.handEquity(seat, holeOf(one)) });
   }
 
-  private translate(state: HandState, raw: RawFacts, place: { index: number; event: number; chosen: number }): DecisionFacts {
+  private translate({ seats }: Case, state: HandState, raw: RawFacts, place: { index: number; event: number; chosen: number }): DecisionFacts {
     const { config, street } = state;
     const players = config.seats.length;
     const bySeat = <T>(list: readonly T[]): T[] => config.seats.map((_, seat) => list[toEngineSeat(seat, config.button, players)]);
@@ -287,14 +257,22 @@ export class Analyst {
         versus: bySeat(raw.versus),
       },
       place,
-      (seat) => isOffPolicy(this.styles.get(config.seats[seat].id) ?? 'gto'),
+      (seat) => isOffPolicy(seats.find(({ id }) => id === config.seats[seat].id)?.style ?? 'gto'),
     );
   }
 }
 
 const holeOf = ({ state }: Case): Hole => state.config.seats[HERO].hole;
 
-const decisionsIn = ({ events }: HandState): number => events.filter((e) => e.t === 'action' && e.seat === HERO).length;
+function decisionAt({ decisions, inStreet }: Case, { before, event, action }: Extract<Move, { action: Action }>): Decision {
+  const known = decisions.find((d) => d.event === event);
+  if (known) return known;
+  const decision = { before, event, action, upto: inStreet, facts: null };
+  decisions.push(decision);
+  return decision;
+}
+
+export const decisionsOf = ({ events }: HandState): number[] => events.flatMap((e, i) => (e.t === 'action' && e.seat === HERO ? [i] : []));
 
 /** Opponents still in the hand after the first `cursor` events. None once the player has folded. */
 function rivalsAt({ config, events }: HandState, cursor: number): number[] {

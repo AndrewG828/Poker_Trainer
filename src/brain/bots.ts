@@ -80,6 +80,7 @@ export class Bots {
   see(hand: PublicHand): void {
     if (this.hand && this.seen >= 0 && !continues(hand, this.hand, this.seen)) this.seen = -1;
     if (this.question && this.question.hand.id !== hand.id) this.drop();
+    if (!hand.counts) this.counted.set(hand.id, Infinity);
     this.hand = hand;
     this.loop.wake();
   }

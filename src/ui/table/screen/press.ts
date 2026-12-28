@@ -19,6 +19,8 @@ const EDGE = 6;
 
 type Button = HTMLButtonElement;
 
+export type PressedBy = 'pointer' | 'key';
+
 interface PressHandlers {
   readonly onPointerDown: (e: PointerEvent<Button>) => void;
   readonly onPointerMove: (e: PointerEvent<Button>) => void;
@@ -38,16 +40,16 @@ function isInside({ clientX: x, clientY: y, currentTarget }: PointerEvent<Button
   return x >= box.left - EDGE && x <= box.right + EDGE && y >= box.top - EDGE && y <= box.bottom + EDGE;
 }
 
-/** `commit` gets the time at which the press began. */
-export function createPress(commit: (pressedAt: number) => void, { eager = false }: PressOptions = {}): PressHandlers {
+/** `commit` gets the time at which the press began. A press without a pointer comes from a key, or from a screen reader. */
+export function createPress(commit: (pressedAt: number, by: PressedBy) => void, { eager = false }: PressOptions = {}): PressHandlers {
   let held: { readonly id: number; readonly at: number } | null = null;
   let lifted: { readonly timer: ReturnType<typeof setTimeout>; readonly at: number } | null = null;
   let doneAt = -Infinity;
 
-  const done = (at: number, now: number) => {
+  const done = (at: number, now: number, by: PressedBy = 'pointer') => {
     doneAt = now;
     // After the event, not during it: what the browser still does with the tap needs the button to be there.
-    setTimeout(() => commit(at), 0);
+    setTimeout(() => commit(at, by), 0);
   };
   const letGo = (e: PointerEvent<Button>): number | null => {
     if (held?.id !== e.pointerId) return null;
@@ -84,15 +86,15 @@ export function createPress(commit: (pressedAt: number) => void, { eager = false
         done(lifted.at, e.timeStamp);
         lifted = null;
       } else if (e.timeStamp - doneAt > SAME_PRESS_MS) {
-        done(e.timeStamp, e.timeStamp); // a key, or a screen reader
+        done(e.timeStamp, e.timeStamp, 'key');
       }
     },
   };
 }
 
-export function usePress(onPress: (pressedAt: number) => void, options?: PressOptions): PressHandlers {
+export function usePress(onPress: (pressedAt: number, by: PressedBy) => void, options?: PressOptions): PressHandlers {
   const latest = useLatest(onPress);
-  const [handlers] = useState(() => createPress((at) => latest.current(at), options));
+  const [handlers] = useState(() => createPress((at, by) => latest.current(at, by), options));
   return handlers;
 }
 

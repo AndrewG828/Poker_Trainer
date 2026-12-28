@@ -133,6 +133,32 @@ describe('Scout', () => {
     expect(facts === null || facts.options.length > 1).toBe(true);
     expect(await scout.read(now, seats(now), now.events.length)).not.toBeNull();
   });
+
+  it('answers for the hand on the table first, and gives up none of the others', async () => {
+    const hand = (id: string, line: string): HandState => {
+      const state = playHand([20_000, 20_000], line, { holes: ['Ah Qd'], board: 'Qs 7h 2c 9d 4s' });
+      return { ...state, config: { ...state.config, id } };
+    };
+    const seats = (state: HandState): SeatProfile[] => profilesOf(state, ['station']);
+    const earlier = ['first', 'second', 'third', 'fourth'].map((id) => hand(id, '500 c | x 340 c | x x | x x'));
+    const lastOf = (scout: Scout, state: HandState) => scout.read(state, seats(state), decisionsOf(state).at(-1)!);
+
+    const alone = [];
+    for (const state of earlier) alone.push(await lastOf(new Scout(engine, clock), state));
+    expect(alone).not.toContain(null);
+
+    const scout = new Scout(engine, clock);
+    const order: string[] = [];
+    const reads = earlier.map((state) => {
+      scout.see(state, seats(state));
+      return lastOf(scout, state).finally(() => order.push(state.config.id));
+    });
+    const now = hand('now', '500 c | x');
+    scout.see(now, seats(now));
+    await scout.read(now, seats(now), now.events.length, 60_000).finally(() => order.push('now'));
+    expect(await Promise.all(reads)).toEqual(alone);
+    expect(order).toEqual(['now', 'first', 'second', 'third', 'fourth']);
+  }, 60_000);
 });
 
 describe('CoachHost', () => {
@@ -148,7 +174,7 @@ describe('CoachHost', () => {
   it('gives both opinions at once, in the order of the hand', async () => {
     const coach = await host(['nit']);
     const seen: DecisionFacts[] = [];
-    const { decisions } = await coach.review(HAND, (facts, done, total) => {
+    const { decisions } = await coach.review(HAND, [], (facts, done, total) => {
       seen.push(facts);
       expect([done, total]).toEqual([seen.length, 4]);
     });
@@ -157,8 +183,17 @@ describe('CoachHost', () => {
     expect(decisions.every((d) => d.reads!.options.length === d.options.length)).toBe(true);
   }, 60_000);
 
+  it('knows the people in a hand that was never on the table, if it is told', async () => {
+    const coach = new CoachHost();
+    await coach.load(await testAssets());
+    const old = playHand([20_000, 20_000], '500 1600 f', { holes: ['Ah Qd'] });
+    const { decisions } = await coach.review(old, profilesOf(old, ['nit']), () => {});
+    expect(decisions.map((d) => d.reads?.players)).toEqual(Array(2).fill([{ seat: 1, style: 'nit' }]));
+    expect(decisions.every((d) => d.offPolicy)).toBe(true);
+  }, 60_000);
+
   it('has nothing to add against balanced players', async () => {
-    const { decisions } = await (await host(['gto'])).review(HAND, () => {});
+    const { decisions } = await (await host(['gto'])).review(HAND, [], () => {});
     expect(decisions.map((d) => d.reads)).toEqual([null, null, null, null]);
   }, 60_000);
 

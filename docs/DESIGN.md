@@ -43,6 +43,7 @@ Kitsch to avoid: gold gradients on text, glossy bevels, all-caps slogans, neon f
 Bet colour by size: up to 40% pot `--bet-s`, up to 90% `--bet-m`, larger `--bet-l`, all-in `--allin`.
 Text on yellow, light green, orange or teal fills is near-black (#101318); on blue, red and wine it is white.
 `src/styles/contrast.test.ts` reads the values out of the stylesheets and computes every pair of text and ground, on the page and over whatever may lie under glass. A new colour or a new pair belongs in there.
+`tokens.css` also sets the order of the style layers: base, glass, kit, cards, charts. The styles are the first imports of `main.tsx`, because a component that is loaded before them would put its own layer first.
 
 Grade glyphs: best ★, good ✓, inaccuracy ?!, mistake ?, blunder ??. Draw them as text in a small filled circle; always next to the word.
 
@@ -75,7 +76,7 @@ The complete recipe lives in `src/styles/glass.css` and `src/ui/kit/glassEffects
 - Refraction (`backdrop-filter:url()`) is Chromium only and switched on by a class from JavaScript, never by `@supports`.
 - At most four glass elements on the table screen, blur ≤ 20px, nothing animating underneath all the time.
 - White cards must never rest under glass that carries text. Where one passes, `--lg-through` limits how much of its light gets through: .44 under icons, .3 under white text, .16 under paler text.
-- `data-glass="solid"` on `<html>` turns all glass opaque; the same happens for `prefers-contrast: more` and `prefers-reduced-transparency`.
+- `data-glass="solid"` on `<html>` turns all glass opaque; the same happens for `prefers-contrast: more`, `prefers-reduced-transparency` and `forced-colors`.
 
 ---
 
@@ -145,7 +146,7 @@ Three slots that never move in row B: Fold (flex 1) | Check or Call (1.25) | Bet
 - Slider uses the power curve in `sizing.ts` (pot-size bet at mid-track), ticks at presets with a 6px snap, 44px hit area, last step snaps to all-in.
 - Second line on Call: price, for example "11 bb · need 31%" (setting: beginner and standard).
 - Ignore taps for 300ms after the dock changes state, 600ms on "Next hand".
-- Folding for free: first tap says "Checking is free", a second within 2s folds. All-ins and bets above 2× pot confirm in place ("Confirm all-in 89"), 2.5s, no dialog, can be turned off.
+- Folding for free: first tap says "Checking is free", a second within 2s folds. All-ins and bets above 2× pot confirm in place ("Confirm all-in 89"), 2.5s, no dialog, can be turned off. After a key or a screen reader the question stands for 10s, and it is always read out.
 - Commit on pointer-up inside the button; sliding off cancels.
 - Desktop: same dock, 640px wide, centred, key hints on buttons. Sideways phone: 146px column on the right.
 - Keyboard: F fold, C check/call, R bet/raise at the selected size, 1–5 presets, ↑↓ size by 0.5bb (Shift 5bb), A all-in, Enter confirms, Esc back, Space next hand, V review, H hint. Ignore repeats and modifiers.
@@ -204,8 +205,10 @@ Verdict first, then the reason, then result and luck. Never open with the money.
 ## 8. Accessibility and quality bar
 
 - Contrast 4.5:1 for text (3:1 from 24px, or 18.66px bold). Hit areas at least 44×44, also where the drawing is smaller.
-- Everything reachable by keyboard, visible focus ring, `aria-label` on icon buttons, results announced in a `role="status"` region.
+- Everything reachable by keyboard, visible focus ring, `aria-label` on icon buttons, results announced in a `role="status"` region. At the table the focus stays in the dock from one turn to the next, or goes to the review that covers it.
 - Colour is never the only signal: words, glyphs and positions carry the meaning too.
+- A range grid is one picture, so every hand also lies as unseen text where it is drawn. Name the arrow keys only where there is a keyboard.
+- Where the system chooses the colours (`forced-colors`), `src/styles/forced-colors.css` keeps the drawings, gives every surface an edge and shows a selection in `Highlight`. A new drawing or a new kind of selection belongs in there.
 - `prefers-reduced-motion` and the in-app setting are both honoured.
 - No layout shift, no horizontal scrolling at 320px and up, no console errors.
 - Check at 375×553, 390×664, 402×681, 440×763, 844×390 sideways, 768×1024, 1280×720, 1440×900, with 2, 3, 6 and 8 players.

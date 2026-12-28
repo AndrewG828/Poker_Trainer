@@ -4,8 +4,10 @@ import { reviewHand } from '@/coach/review';
 import { summarize } from '@/coach/summary';
 import { brain } from '@/game/app';
 import { decisionsIn } from '@/game/coaching';
-import { replay } from '@/poker/script';
+import { profilesOf } from '@/game/table';
+import { replay, stateAt } from '@/poker/script';
 import { createStore, useStore } from '@/store/createStore';
+import type { Readable } from '@/store/createStore';
 import { getHand, summaries, updateReview } from '@/store/history';
 import { settings } from '@/store/settings';
 import type { HandRecord, HandScript } from '@/store/types';
@@ -17,6 +19,7 @@ export type Analysis =
   | { readonly step: 'failed' };
 
 const running = createStore<ReadonlyMap<string, Analysis>>(new Map());
+export const analyses: Readable<ReadonlyMap<string, Analysis>> = running;
 
 function put(id: string, analysis: Analysis | null): void {
   running.update((all) => {
@@ -28,7 +31,7 @@ function put(id: string, analysis: Analysis | null): void {
 }
 
 /** Null when nothing is going on, before as well as afterwards: then the review is in the record. */
-export const useAnalysis = (id: string): Analysis | null => useStore(running, (all) => all.get(id) ?? null);
+export const useAnalysis = (id: string): Analysis | null => useStore(analyses, (all) => all.get(id) ?? null);
 
 /** How many actions two hands have in common before they part. */
 function sharedActions(a: HandScript, b: HandScript): number {
@@ -52,18 +55,20 @@ async function firstOwnDecision({ summary, script }: HandRecord): Promise<number
 }
 
 export async function analyse(record: HandRecord): Promise<void> {
-  const { id, time, practice } = record.summary;
+  const { summary, script, bots, leftEarly } = record;
+  const { id, time, practice } = summary;
   const now = running.get().get(id);
   if (now && now.step !== 'failed') return;
   try {
     put(id, { step: 'loading', progress: 0 });
     await brain.init(({ progress }) => put(id, { step: 'loading', progress }));
-    const hand = replay(record.script);
+    const hand = replay(script);
+    const decided = leftEarly ? stateAt(script, decisionsIn(hand) - 1) : hand;
     const first = await firstOwnDecision(record);
-    const total = decisionsIn(hand) - first;
+    const total = decisionsIn(decided) - first;
     const show = (done: number): void => put(id, { step: 'solving', done: Math.max(0, done), total });
     if (total > 0) show(0);
-    const facts = await brain.review(hand, (_, done) => show(done - first));
+    const facts = await brain.review(decided, (_, done) => show(done - first), profilesOf(bots));
     const decisions = facts.decisions.filter(({ index }) => index >= first);
     const { level, units } = settings.get();
     const review = reviewHand(hand, { ...facts, handId: id, decisions }, level, units);

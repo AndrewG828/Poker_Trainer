@@ -128,6 +128,7 @@ export interface HandRecord {
   readonly script: HandScript;
   readonly bots: readonly Bot[];
   readonly review: HandReview | null;
+  readonly leftEarly: boolean;
 }
 
 export interface BalancePoint {

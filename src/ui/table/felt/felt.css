@@ -79,10 +79,11 @@ button.f-seat:active { scale: calc(1 - .04 * var(--slide)); transition: scale va
 .f-avatar .k-avatar-orb, .f-body > .f-plate > * { transition: opacity var(--soft); }
 .f-body[data-folded] .k-avatar-orb { opacity: .38; }
 .f-body[data-folded] > .f-plate > * { opacity: .5; }
+.f-body[data-folded] > .f-plate > .f-caption { opacity: .7; }
 /* What he has just done is still news. */
-.f-body[data-folded] > .f-plate > [data-tone="action"] { opacity: .85; }
+.f-body[data-folded] > .f-plate > [data-tone="action"] { opacity: .9; }
 .f-body > .f-badge { translate: 0 -100%; }
-.f-body[data-folded] > .f-badge { color: #8A919C; }
+.f-body[data-folded] > .f-badge { color: #959CA7; }
 .f-hand { transition: filter var(--soft); }
 .f-hand[data-folded] { filter: brightness(.46) saturate(.6); }
 

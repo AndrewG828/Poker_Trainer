@@ -6,13 +6,14 @@
 import type { Action, Cents } from '@/poker/types';
 import type { ActDock } from './dockModel';
 import type { Command } from './keys';
+import type { PressedBy } from './press';
 import { isBig, stepSize, usualSize } from './sizes';
 
 /** An action that was pressed once and waits for the second press. */
 export type Asking = 'fold' | 'call' | 'bet';
 
-/** How long the question stands, in ms. */
-export const ASK_MS: Readonly<Record<Asking, number>> = { fold: 2000, call: 2500, bet: 2500 };
+/** How long the question stands, in ms. Whoever pressed a key may have to listen to it first. */
+export const askMs = (about: Asking, by: PressedBy): number => (by === 'key' ? 10_000 : about === 'fold' ? 2000 : 2500);
 
 /** What the player has picked so far in one decision. */
 export interface Choice {

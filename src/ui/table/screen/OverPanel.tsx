@@ -6,6 +6,7 @@ import { useStore } from '@/store/createStore';
 import type { OverDock } from './dockModel';
 import { DockButton } from './DockButton';
 import { NEXT_HAND_MS, useGuard, type Guard } from './guard';
+import { MainRow } from './MainRow';
 import { Marks } from './Marks';
 import { useCommands } from './useCommands';
 
@@ -40,7 +41,7 @@ export function OverPanel({ dock, units, isPractice, isWaiting, autoNext, onRevi
   return (
     <>
       <Marks marks={marks} units={units} isReviewing={isReviewing} guard={guard} onDecision={onDecision} />
-      <div className="dock-row" data-main="">
+      <MainRow label="What next">
         {rebuy !== null ? (
           <BuyIn price={rebuy} bb={units.bb} guard={guard} onRebuy={onRebuy} onLeave={onLeave} />
         ) : (
@@ -59,7 +60,7 @@ export function OverPanel({ dock, units, isPractice, isWaiting, autoNext, onRevi
             </DockButton>
           </>
         )}
-      </div>
+      </MainRow>
     </>
   );
 }

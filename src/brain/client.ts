@@ -16,7 +16,7 @@ import { Remote, serve, type Port } from './remote';
 import type { BotDecision, Brain, BrainStatus, BrainTable, SeatProfile } from './types';
 
 /** Much longer than a bot ever takes. After that something is wrong, and the game has to go on. */
-const PATIENCE_MS = 12_000;
+const PATIENCE_SECONDS = 12;
 const MEMORY_VERSION = 1;
 
 /** One end of a line to somebody who answers calls. */
@@ -98,6 +98,7 @@ async function assemble(assets: Assets, spawn: NonNullable<BrainOptions['spawn']
 
 export function createBrain({ load = loadAssets, spawn = spawnWorker }: BrainOptions = {}): Brain {
   let seats: readonly SeatProfile[] = [];
+  let counts = true;
   let assets: Assets | null = null;
   /** Gets the charts that were left out so that the first hand can start sooner. Null once they are here. */
   let missing: (() => Promise<Assets['charts']>) | null = null;
@@ -185,10 +186,10 @@ export function createBrain({ load = loadAssets, spawn = spawnWorker }: BrainOpt
       }
     },
 
-    sync(state, profiles) {
-      seats = profiles;
+    sync(state, profiles, isReal = true) {
+      [seats, counts] = [profiles, isReal];
       if (!team) return;
-      team.bots.call('see', [publicPart(state, seats)]).catch(ignore);
+      team.bots.call('see', [publicPart(state, seats, counts)]).catch(ignore);
       team.coach.call('see', [state, seats]).catch(ignore);
     },
 
@@ -196,7 +197,7 @@ export function createBrain({ load = loadAssets, spawn = spawnWorker }: BrainOpt
       const started = performance.now();
       try {
         const { hole } = state.config.seats[state.toAct];
-        return await inTime(ask(({ bots }) => bots.call('decide', [publicPart(state, seats), hole])));
+        return await inTime(ask(({ bots }) => bots.call('decide', [publicPart(state, seats, counts), hole])));
       } catch (error) {
         // Somebody who has left the table does not wait for the answer.
         const isOvertaken = error instanceof Error && error.message === OVERTAKEN;
@@ -207,8 +208,8 @@ export function createBrain({ load = loadAssets, spawn = spawnWorker }: BrainOpt
     },
 
     equity: (holes, board) => ask(({ coach }) => coach.call('odds', [holes, board])),
-    hint: (state) => ask(({ coach }) => coach.call('hint', [state])),
-    review: (state, onDecision) => ask(({ coach }) => coach.call('review', [state], onDecision)),
+    hint: (state) => ask(({ coach }) => coach.call('hint', [state, seats])),
+    review: (state, onDecision, who = seats) => ask(({ coach }) => coach.call('review', [state, who], onDecision)),
     chartIndex: () => askWithAll(({ coach }) => coach.call('chartIndex', [])),
     chart: (players, depth, line) => askWithAll(({ coach }) => coach.call('chart', [players, depth, line])),
     tendencies: (id) => ask(({ bots }) => bots.call('tendencies', [id])),
@@ -237,10 +238,14 @@ export function createBrain({ load = loadAssets, spawn = spawnWorker }: BrainOpt
   };
 }
 
+/** Counts the seconds one by one, because the clock goes on while a phone sleeps. */
 function inTime<T>(answer: Promise<T>): Promise<T> {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('No answer in time.')), PATIENCE_MS);
-    answer.then(resolve, reject).finally(() => clearTimeout(timer));
+    let left = PATIENCE_SECONDS;
+    const timer = setInterval(() => {
+      if (--left === 0) reject(new Error('No answer in time.'));
+    }, 1000);
+    answer.then(resolve, reject).finally(() => clearInterval(timer));
   });
 }
 

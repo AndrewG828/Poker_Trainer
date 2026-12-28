@@ -97,6 +97,7 @@ interface Note {
   readonly hand?: HandState;
   readonly board?: readonly Card[];
   readonly table?: BrainTable;
+  readonly counts?: boolean;
 }
 
 /** "f" fold, "x" check, "c" call, "a" all-in, or the total to bet or raise to. */
@@ -165,7 +166,7 @@ export class StandIn implements Brain {
     return this.notes.filter((note) => note.what === what);
   }
 
-  private note(what: Note['what'], about: Pick<Note, 'hand' | 'board' | 'table'> = {}): void {
+  private note(what: Note['what'], about: Omit<Note, 'what' | 'at'> = {}): void {
     this.notes.push({ what, at: this.clock.now(), ...about });
   }
 
@@ -187,8 +188,8 @@ export class StandIn implements Brain {
     onStatus?.({ ready: true, progress: 1, error: null });
   }
 
-  sync(hand: HandState, seats: readonly SeatProfile[]): void {
-    this.note('sync', { hand });
+  sync(hand: HandState, seats: readonly SeatProfile[], counts = true): void {
+    this.note('sync', { hand, counts });
     this.seats = seats;
   }
 

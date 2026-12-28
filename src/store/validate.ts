@@ -241,7 +241,17 @@ export const isSummary = shape<HandSummary>({
   decisions: listOf(isDecision),
   flags: isFlags,
   practice: isFlag,
+  reviewed: isFlag,
 });
+
+const isWalk = ({ flags, net }: HandSummary): boolean => !flags.vpip && !flags.sawFlop && net > 0;
+
+/** Older versions did not store whether a hand was reviewed. */
+export function readSummary(data: unknown): HandSummary | null {
+  if (!isRecord(data) || isFlag(data.reviewed)) return isSummary(data) ? data : null;
+  const hand = { ...data, reviewed: true };
+  return isSummary(hand) ? { ...hand, reviewed: hand.decisions.length > 0 || isWalk(hand) } : null;
+}
 
 /* ---- reviews ---- */
 

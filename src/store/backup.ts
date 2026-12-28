@@ -7,7 +7,7 @@ import { clearMemory, loadMemory, saveMemory } from './memory';
 import { sanitizeSettings, settings } from './settings';
 import { KEYS, localText, persistence, type Key } from './storage';
 import type { HandRecord } from './types';
-import { isInteger, isRecord, isSummary, isText } from './validate';
+import { isInteger, isRecord, isText, readSummary } from './validate';
 import { decodeWallet, encodeMoney, NEW_WALLET, worth } from './wallet';
 import { decodePoints, encodePoints } from './worth';
 
@@ -108,7 +108,7 @@ function open(json: string): Backup {
   if (!bank || !Array.isArray(file.hands) || !Array.isArray(file.records)) {
     throw new BackupError('This backup is damaged and cannot be restored.');
   }
-  const hands = new Map(file.hands.filter(isSummary).map((hand) => [hand.id, hand]));
+  const hands = new Map(file.hands.flatMap((entry) => readSummary(entry) ?? []).map((hand) => [hand.id, hand]));
   return { file, worth: worth(bank), hands, skipped: file.hands.length - hands.size, records: file.records };
 }
 

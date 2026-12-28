@@ -3,7 +3,7 @@ import type { AmountUnits } from '@/poker/format';
 import { playHand } from '@/poker/testing';
 import { startingChoice, type Choice } from './decide';
 import { dockFor, type ActDock } from './dockModel';
-import { betLabel, callLabel, foldLabel, potLine, presetLabel, shortAmount } from './labels';
+import { betLabel, callLabel, foldLabel, potLine, presetLabel, shortAmount, spokenQuestion } from './labels';
 import { sessionWith } from './testing';
 
 const BB: AmountUnits = { units: 'bb', bb: 200 };
@@ -59,6 +59,16 @@ describe('the button on the right', () => {
 it('the button on the left warns before a free hand is given up', () => {
   expect(foldLabel(FREE, choose(FREE))).toEqual({ words: 'Fold' });
   expect(foldLabel(FREE, choose(FREE, { asking: 'fold' })).detail).toBe('Checking is free');
+});
+
+it('a question can be heard as well', () => {
+  const heard = (dock: ActDock, more: Partial<Choice>) => spokenQuestion(dock, choose(dock, more), BB);
+  expect(heard(FREE, { asking: null })).toBe('');
+  expect(heard(FREE, { asking: 'fold' })).toBe('Checking is free. Press again to fold.');
+  expect(heard(FREE, { asking: 'bet', to: 1_600 })).toBe('Press again to bet 8 bb.');
+  expect(heard(FREE, { asking: 'bet', to: FREE.sizes!.facts.max })).toBe('Press again to go all-in with 99 bb.');
+  expect(heard(FACING, { asking: 'bet', to: 5_000 })).toBe('Press again to raise to 25 bb.');
+  expect(heard(SHORT, { asking: 'call' })).toBe('Press again to call 40 bb all-in.');
 });
 
 it('sizes say what they come to, unless that is what they are called', () => {

@@ -1,5 +1,5 @@
 /** Everything on the page that is worked out from the hands. */
-import { progress } from '@/coach/progress';
+import { isMeasured, progress } from '@/coach/progress';
 import type { HandSummary, ProgressReport } from '@/coach/types';
 import { winRateOf } from './money';
 import type { WinRate } from './money';
@@ -10,8 +10,9 @@ import type { Range } from './range';
 
 export interface Study {
   readonly range: Range;
-  /** Oldest first, without practice hands. */
+  /** Oldest first, without practice hands. The money counts all of them. */
   readonly hands: readonly HandSummary[];
+  readonly reviewed: readonly HandSummary[];
   /** How many there are when everything is shown. */
   readonly total: number;
   readonly report: ProgressReport;
@@ -26,15 +27,18 @@ export interface Study {
 function study(summaries: readonly HandSummary[], range: Range): Study {
   const all = counting(summaries);
   const hands = latest(summaries, range);
+  const reviewed = hands.filter(isMeasured);
+  const allReviewed = all.filter(isMeasured);
   return {
     range,
     hands,
+    reviewed,
     total: all.length,
     report: progress(hands),
-    change: changeOf(all, hands.length),
-    curve: curveOf(all, hands.length),
-    folding: foldingPer100(hands),
-    costliest: costliestGrade(hands),
+    change: changeOf(allReviewed, reviewed.length),
+    curve: curveOf(allReviewed, reviewed.length),
+    folding: foldingPer100(reviewed),
+    costliest: costliestGrade(reviewed),
     winRate: winRateOf(hands),
   };
 }
