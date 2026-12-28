@@ -158,14 +158,25 @@ Sets that face a small bet are where most of that error is left. On 12 flops wit
 
 Less than zero means that calling is better. What the grade allows for comes from this table. In 30 reviews of such a call on flops with three suits it was a blunder 16 times before, and now it is never worse than an inaccuracy.
 
-**The same decision twice.** 50 hands were reviewed four times each with nothing but other random numbers, and with other hands from the same ranges as well, which makes about 4,000 plays. The table says how many of them were called fine in one review and a mistake or a blunder in another one:
+**The same decision twice.** 16 hands against one opponent were reviewed four times each with nothing but other random numbers, and with ten other hands from the same ranges at every decision, which makes 2,120 plays. The table says how many of them were called fine in one review and a mistake or a blunder in another one:
 
 | | Flop | Turn | River | All |
 |---|---|---|---|---|
-| Before the coach allowed for chance | 8.5% | 16.0% | 16.6% | 13.8% |
-| Now | 0.7% | 1.9% | 4.0% | 2.3% |
+| Before the coach allowed for chance | 11.4% | 12.7% | 9.7% | 11.3% |
+| Now | 0.9% | 0.0% | 2.7% | 1.1% |
 
-Of the 164 plays that were really made, one changed. Plays that give up more than 20% of the pot are still called a mistake or worse in 91% of the reviews. With several opponents it was far worse: in 24 such hands with five reviews each, 32% of 1,521 plays changed, and now 4.5% do. There a play that gives up more than 30% of the pot is called a mistake or worse in 90% of the reviews, and at least an inaccuracy in all of them.
+Of the 62 plays that were really made, none changed. Plays that give up more than 20% of the pot are still called a mistake or worse in 99% of the reviews.
+
+With several opponents it was far worse. In ten such hands with five reviews each, 1,027 plays:
+
+| | Facing a bet, before the river | All |
+|---|---|---|
+| Fine in one review and a mistake or worse in another, before | 34.0% | 34.6% |
+| Now | 6.9% | 9.4% |
+| Fine in one review and a blunder in another, before | 21.9% | 15.4% |
+| Now | 2.3% | 7.2% |
+
+The price is that some large errors get a milder word there: a play that gives up more than 30% of the pot is called a mistake or worse in 74% of these reviews, and at least an inaccuracy in 94%. The river is what still changes most, above all bets with a weak hand: with several opponents, 18% of all plays there are fine in one review and a blunder in another.
 
 `engine/examples/spread.rs` measures how far the reviews themselves are apart. In 60 hands between two bots, the chance to win differed by 0.6 points on the flop, 1.4 on the turn and 3.1 on the river (standard deviation), and the gap between two plays by 0.8%, 0.5% and 1.3% of the pot to come.
 
@@ -210,8 +221,9 @@ A player who always follows the second opinion wins this much, in big blinds per
 ## What it cannot do
 
 - Before the flop, the value of later streets is a measured average, not solved hand by hand.
-- A close decision after the flop has no certain grade. The coach says so, and still about one play in 25 on the river can be fine in one review and a mistake in the next.
+- A close decision after the flop has no certain grade. The coach says so, and still about one play in 40 on the river can be fine in one review and a mistake in the next.
 - Next to raising again, calling a raise on the flop with two pair or better looks about 0.5 bb worse than it is, and with a set about 1 bb. Just calling a small bet with a set looks 1 to 2 bb worse than it is on a dry flop, in a pot of 7 bb. The grade allows for that, so it is also mild where raising would really have been better.
+- With several opponents on the river the grade is rough: about one play in five can be fine in one review and a mistake or worse in the next.
 - With three or more players the strategy is strong, but there is no proof how strong.
 - There is no rake, and there are no tournament prizes: every chip is worth the same.
 - Advice against particular opponents exists for the five styles, whose habits are known exactly. Adaptive bots count as balanced players, and nobody can tell the coach about people from another table.
