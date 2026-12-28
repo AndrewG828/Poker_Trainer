@@ -133,6 +133,9 @@ const bigPot = '600 c | x 800 c | x 1600 c | x 3200 c';
 /** The opponent bets every street, the hero calls three times. */
 const calledDown = '600 c | 800 c | 1600 c | 3200 c';
 
+/** Balanced play folds the hand, but the raise costs next to nothing. */
+const looseRaise: Twist = { at: 0, better: 'fold', loss: 0.04 };
+
 const check = (tale: Tale, tone: OutcomeTone, label: string, text: RegExp | string): void => {
   const outcome = outcomeOf(tale);
   expect([outcome.label, outcome.tone]).toEqual([label, tone]);
@@ -423,6 +426,13 @@ describe('a clean hand', () => {
     check({ stacks: [20_000, 20_000, 20_000], line: 'f c x | x x | x x | x x' }, 'good', 'Clean', 'A clean fold, with nothing to improve.');
   });
 
+  it('is not said to have nothing to improve where balanced play almost never does the same', () => {
+    const nearlyWorthACall: Twist = { at: 0, better: 'quiet', likes: 0.416 };
+    check({ stacks: [20_000, 20_000, 20_000], line: 'f c x | x x | x x | x x', twists: [nearlyWorthACall] }, 'good', 'Unusual, but fine', 'Balanced play almost never folds this hand, but it is too close to call that a mistake.');
+    check({ stacks: two, line: '600 2400 f' }, 'good', 'Clean', 'A clean fold, with nothing to improve.');
+    check({ stacks: two, line: '600 2400 f', twists: [looseRaise] }, 'good', 'Clean', 'A clean fold.');
+  });
+
   it('gives the numbers of a good fold later on', () => {
     const fold = (equity: number, likes: number): Twist => ({ at: 1, equity, likes });
     check({ stacks: two, line: '600 c | 800 f', twists: [fold(0.2, 0.2)] }, 'good', 'Good fold', 'You had 20% against all the hands Bot 1 can have here and needed 29%.');
@@ -481,6 +491,7 @@ describe('against a player with a style of their own', () => {
   it('says what else was in a hand without errors', () => {
     const more = 'Balanced play has nothing to improve here, but against Gus there was about 2.3\u00a0bb more in it.';
     check({ stacks: two, line: '600 c | 800 c | x x | x x', ...winner, twists: [honestBet] }, 'good', 'Clean', more);
+    check({ stacks: two, line: '600 c | 800 c | x x | x x', ...winner, twists: [looseRaise, honestBet] }, 'good', 'Clean', more.replace('has nothing to improve', 'finds no mistake'));
     // It is no model for the next time.
     const chances = [0.85, 0.9, 0.92, 0];
     const lost: Tale = { stacks: two, line: '600 c | 800 c | x 3200 c | x x', ...loser, chances };

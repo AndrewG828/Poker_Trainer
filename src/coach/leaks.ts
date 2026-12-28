@@ -71,21 +71,28 @@ interface Finding {
   readonly target: number;
   /** All decisions of this kind. */
   readonly chances: readonly DecisionSummary[];
+  /** Most of them came up between two players. */
+  readonly isHeadsUp: boolean;
 }
 
 interface Bin {
   readonly pool: Pool;
   readonly chances: DecisionSummary[];
+  headsUp: number;
 }
 
 /** The decisions of each kind. Every hand is looked at once, and only for what its spots allow: with thousands of hands it matters. */
 function sortOut(hands: readonly HandSummary[]): readonly Bin[] {
-  const bins = POOLS.map((pool): Bin => ({ pool, chances: [] }));
+  const bins = POOLS.map((pool): Bin => ({ pool, chances: [], headsUp: 0 }));
   const at = new Map<SpotKind, Bin[]>();
   for (const bin of bins) for (const spot of bin.pool.spots) at.set(spot, [...(at.get(spot) ?? []), bin]);
   for (const hand of hands) {
     for (const d of hand.decisions) {
-      for (const { pool, chances } of at.get(d.spot) ?? []) if (pool.has(d, hand)) chances.push(d);
+      for (const bin of at.get(d.spot) ?? []) {
+        if (!bin.pool.has(d, hand)) continue;
+        bin.chances.push(d);
+        if (hand.players === 2) bin.headsUp++;
+      }
     }
   }
   return bins;
@@ -102,11 +109,11 @@ function countOf(pool: Pool, chances: readonly DecisionSummary[]): Count {
 
 /** The kinds of decisions that stand out. */
 const examine = (hands: readonly HandSummary[]): readonly Finding[] =>
-  sortOut(hands).flatMap(({ pool, chances }) => {
+  sortOut(hands).flatMap(({ pool, chances, headsUp }) => {
     const count = countOf(pool, chances);
     const direction = deviation(count, MIN_GAP);
     if (direction === 0 || !(direction > 0 ? pool.tooOften : pool.tooRarely)) return [];
-    return [{ pool, direction, you: rate(count), target: target(count), chances }];
+    return [{ pool, direction, you: rate(count), target: target(count), chances, isHeadsUp: headsUp > chances.length / 2 }];
   });
 
 interface Proof {
@@ -158,7 +165,7 @@ const wordsFor = (causes: readonly Words[], wrong: readonly DecisionSummary[]): 
   causes.find(({ reasons }) => !reasons || accountFor(reasons, wrong));
 
 function describe({ finding, wrong, perHundred }: Proof): Leak | null {
-  const { pool, direction, you, target: balanced, chances } = finding;
+  const { pool, direction, you, target: balanced, chances, isHeadsUp } = finding;
   const words = wordsFor((direction > 0 ? pool.tooOften : pool.tooRarely) ?? [], wrong);
   if (!words) return null;
   const isFree = perHundred < MIN_COST;
@@ -166,7 +173,7 @@ function describe({ finding, wrong, perHundred }: Proof): Leak | null {
     id: isFree ? words.id + FREE : words.id,
     title: words.title,
     detail: detail(finding, isFree),
-    tip: words.tip,
+    tip: (isHeadsUp && words.headsUp) || words.tip,
     chances: chances.length,
     you,
     target: balanced,

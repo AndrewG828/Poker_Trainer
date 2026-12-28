@@ -7,6 +7,8 @@ export interface Words {
   readonly id: string;
   readonly title: string;
   readonly tip: string;
+  /** The tip where most of the decisions came up between two players. */
+  readonly headsUp?: string;
   /** Where one habit can have two causes: these words are for the one that such reasons of the coach stand for. */
   readonly reasons?: ReadonlySet<string>;
 }
@@ -66,6 +68,12 @@ const compare = (what: string, where: string): Pick<Pool, 'habit' | 'norm'> => (
 /* Before the flop                                                     */
 /* ------------------------------------------------------------------ */
 
+/** With two players the button is also the small blind, and nobody else can open. */
+const HEADS_UP_OPENS = {
+  loose: 'With two players, play nine hands in ten on the button. The folds are offsuit hands of a two and a card up to nine, plus eight-three and seven-three.',
+  tight: 'With two players, play nearly every hand on the button: every pair, every two suited cards, and every hand with a jack or higher.',
+} as const;
+
 const SEATS: readonly {
   readonly id: string;
   readonly seats: readonly Position[];
@@ -121,6 +129,7 @@ const PREFLOP: readonly Pool[] = [
         id: 'open-loose',
         title: 'Opening too many hands',
         tip: 'Count the players behind you before you open: the more there are, the better the hand has to be. Offsuit hands without an ace need two big cards.',
+        headsUp: HEADS_UP_OPENS.loose,
       },
     ],
     tooRarely: [
@@ -128,6 +137,7 @@ const PREFLOP: readonly Pool[] = [
         id: 'open-tight',
         title: 'Folding hands worth opening',
         tip: 'From the cutoff on, raise every pair, every suited ace and every two cards of ten or higher when everyone folds to you.',
+        headsUp: HEADS_UP_OPENS.tight,
       },
     ],
   },
@@ -137,8 +147,8 @@ const PREFLOP: readonly Pool[] = [
       family: 'open',
       spots: ['open'],
       has: (d) => seats.includes(d.position),
-      tooOften: [{ id: `open-loose-${id}`, title: `Opening too many hands ${where}`, tip: loose }],
-      tooRarely: [{ id: `open-tight-${id}`, title: `Too few opens ${where}`, tip: tight }],
+      tooOften: [{ id: `open-loose-${id}`, title: `Opening too many hands ${where}`, tip: loose, headsUp: HEADS_UP_OPENS.loose }],
+      tooRarely: [{ id: `open-tight-${id}`, title: `Too few opens ${where}`, tip: tight, headsUp: HEADS_UP_OPENS.tight }],
     }),
   ),
   {
@@ -185,6 +195,7 @@ const PREFLOP: readonly Pool[] = [
         id: 'cold-call',
         title: 'Calling raises too often',
         tip: 'Against a raise ask first: is this hand good enough to re-raise? If not, it is usually a fold, except on the button and in the big blind.',
+        headsUp: 'A raise after your call on the button asks for a better hand. Offsuit hands with a four or lower are folds, unless the other card is an ace.',
       },
     ],
   },
@@ -232,6 +243,7 @@ const PREFLOP: readonly Pool[] = [
         id: 'three-bet-loose',
         title: 'Paying off re-raises before the flop',
         tip: 'When you have to act first for the rest of the hand, offsuit hands like king-ten and ace-ten are folds: the hands that re-raise dominate them.',
+        headsUp: 'Let weak offsuit hands go when your raise is raised again: with a card below ten they are folds, unless the other card is an ace.',
       },
     ],
   },

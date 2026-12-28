@@ -437,6 +437,11 @@ const LEAKS: readonly (readonly [id: string, hands: readonly HandSummary[]])[] =
   ['sizes', habit({ ...canBet(3), gto: bets }, { did: 'aggressive', templateId: 'SIZE_ONLY' }, { did: 'passive' })],
 ];
 
+/** The same hands at a table for two, where everybody who is not in the big blind has the button. */
+const betweenTwo = (hands: readonly HandSummary[]): HandSummary[] =>
+  hands.map((hand) => ({ ...hand, players: 2, decisions: hand.decisions.map((d) => ({ ...d, position: d.position === 'BB' ? 'BB' : 'BTN' })) }));
+const tipOf = (hands: readonly HandSummary[]): string => progress(hands).leaks[0].tip;
+
 describe('each leak', () => {
   it.each(LEAKS)('%s is found, and only that', (id, hands) => {
     const { leaks } = progress(hands);
@@ -448,7 +453,10 @@ describe('each leak', () => {
     expect(Math.abs(leak.you - leak.target)).toBeGreaterThanOrEqual(0.1);
   });
 
-  it.each(LEAKS)('%s is explained in plain words', (_, hands) => {
+  // Calling the big blind is no leak between two players.
+  const DUELS = LEAKS.filter(([id]) => id !== 'limp').map(([id, hands]) => [`${id}, two players,`, betweenTwo(hands)] as const);
+
+  it.each([...LEAKS, ...DUELS])('%s is explained in plain words', (_, hands) => {
     const [{ title, detail, tip, you, target: balanced }] = progress(hands).leaks;
     expect(title.split(' ').length).toBeLessThanOrEqual(10);
     expect(detail).toContain(`${Math.round(100 * you)}%`);
@@ -459,6 +467,25 @@ describe('each leak', () => {
       expect(text).not.toMatch(/undefined|NaN|null/);
     }
     expect(`${title} ${detail} ${tip}`).not.toMatch(/\b([345]-bet|c-bet|equity|range|MDF|SPR|EV|solver|GTO)\b/i);
+  });
+});
+
+describe('a tip', () => {
+  it('is for two players where most of the decisions came up between two', () => {
+    const others = tooTight('BTN');
+    const duels = betweenTwo(others);
+    expect(tipOf(duels)).toContain('With two players');
+    expect(tipOf(others)).not.toContain('With two players');
+    expect(tipOf([...duels, ...others.slice(0, 57)])).toBe(tipOf(duels));
+    expect(tipOf([...duels.slice(0, 57), ...others])).toBe(tipOf(others));
+    // Hands without such a decision do not count.
+    expect(tipOf([...duels, ...Array.from({ length: 200 }, () => handWith([]))])).toBe(tipOf(duels));
+  });
+
+  it('names no seat that a table for two does not have', () => {
+    const tips = LEAKS.flatMap(([, hands]) => progress(betweenTwo(hands)).leaks.map(({ tip }) => tip));
+    expect(new Set(tips).size).toBeGreaterThan(20);
+    for (const tip of tips) expect(tip).not.toMatch(/cutoff|hijack|early seat|small blind|players behind|act first/);
   });
 });
 
@@ -547,6 +574,8 @@ describe('the hands a tip names', () => {
     readonly says: string;
     readonly act: 'play' | 'raise' | 'fold';
     readonly names: Names;
+    /** The tip for two players is meant. */
+    readonly headsUp?: true;
     /** Players at the table, and what happened before it is the hero's turn. */
     readonly at: readonly (readonly [players: number, line: string])[];
   }
@@ -614,34 +643,34 @@ describe('the hands a tip names', () => {
       at: [[6, 'ff'], [6, 'fff']],
       names: (high, low, kind) => kind === 'pair' || low >= T || (kind === 'suited' && high === A),
     },
-    { leak: 'bb-overfold', says: 'Every pair has that', act: 'play', at: [[6, 'rffff'], [6, 'ffrff'], [6, 'fffrf'], [8, 'rffffff']], names: (_high, _low, kind) => kind === 'pair' },
-    { leak: 'bb-overfold', says: 'against the button nearly every suited hand', act: 'play', at: [[6, 'fffrf']], names: (_high, _low, kind) => kind === 'suited' },
+    { leak: 'bb-overfold', says: 'Every pair has that', act: 'play', at: [[6, 'rffff'], [6, 'ffrff'], [6, 'fffrf'], [8, 'rffffff'], [2, 'r']], names: (_high, _low, kind) => kind === 'pair' },
+    { leak: 'bb-overfold', says: 'against the button nearly every suited hand', act: 'play', at: [[6, 'fffrf'], [2, 'r']], names: (_high, _low, kind) => kind === 'suited' },
     {
       leak: 'bb-loose',
       says: 'Offsuit hands with a small card and a gap, like jack-four or nine-five, are folds',
       act: 'fold',
-      at: [[6, 'rffff'], [6, 'ffrff'], [6, 'fffrf']],
+      at: [[6, 'rffff'], [6, 'ffrff'], [6, 'fffrf'], [2, 'r']],
       names: (high, low, kind) => kind === 'offsuit' && high < Q && low <= 5 && high - low > 1,
     },
     {
       leak: 'three-bet-rare',
       says: 'Re-raise queens or better and ace-king, above all when the raise comes from a late seat',
       act: 'raise',
-      at: [[6, 'ffr'], [6, 'fffr'], [6, 'fffrf']],
+      at: [[6, 'ffr'], [6, 'fffr'], [6, 'fffrf'], [2, 'r']],
       names: (high, low, kind) => (kind === 'pair' ? low >= Q : high === A && low === K),
     },
     {
       leak: 'three-bet-rare',
       says: 'In the blinds, add tens, jacks and ace-queen against the button',
       act: 'raise',
-      at: [[6, 'fffr'], [6, 'fffrf']],
+      at: [[6, 'fffr'], [6, 'fffrf'], [2, 'r']],
       names: (high, low, kind) => (kind === 'pair' ? low === T || low === J : high === A && low === Q),
     },
     {
       leak: 'three-bet-overfold',
       says: 'On the button that means every pair, suited aces, two suited cards of nine or higher, and offsuit ace-jack or better',
       act: 'play',
-      at: [[6, 'fffrrf'], [6, 'fffrfr']],
+      at: [[6, 'fffrrf'], [6, 'fffrfr'], [2, 'rr']],
       names: (high, low, kind) => kind === 'pair' || (kind === 'suited' ? high === A || low >= 9 : high === A && low >= J),
     },
     {
@@ -650,6 +679,38 @@ describe('the hands a tip names', () => {
       act: 'fold',
       at: [[6, 'rrffff'], [6, 'frrfff'], [6, 'ffrrff']],
       names: (high, low, kind) => kind === 'offsuit' && high >= K && low === T,
+    },
+    {
+      leak: 'open-loose-button',
+      headsUp: true,
+      says: 'The folds are offsuit hands of a two and a card up to nine, plus eight-three and seven-three',
+      act: 'fold',
+      at: [[2, '']],
+      names: (high, low, kind) => kind === 'offsuit' && high <= 9 && (low === 2 || (low === 3 && (high === 8 || high === 7))),
+    },
+    {
+      leak: 'open-tight-button',
+      headsUp: true,
+      says: 'every pair, every two suited cards, and every hand with a jack or higher',
+      act: 'play',
+      at: [[2, '']],
+      names: (high, _low, kind) => kind !== 'offsuit' || high >= J,
+    },
+    {
+      leak: 'cold-call',
+      headsUp: true,
+      says: 'Offsuit hands with a four or lower are folds, unless the other card is an ace',
+      act: 'fold',
+      at: [[2, 'cr']],
+      names: (high, low, kind) => kind === 'offsuit' && high < A && low <= 4,
+    },
+    {
+      leak: 'three-bet-loose',
+      headsUp: true,
+      says: 'with a card below ten they are folds, unless the other card is an ace',
+      act: 'fold',
+      at: [[2, 'rr']],
+      names: (high, low, kind) => kind === 'offsuit' && high < A && low < T,
     },
   ];
 
@@ -674,8 +735,8 @@ describe('the hands a tip names', () => {
   }
 
   it.each(CLAIMS.map((claim) => [claim.leak, claim.says, claim] as const))('fit the charts: %s, "%s"', (leak, says, claim) => {
-    const [{ tip }] = progress(LEAKS.find(([id]) => id === leak)![1]).leaks;
-    expect(tip).toContain(says);
+    const [, hands] = LEAKS.find(([id]) => id === leak)!;
+    expect(tipOf(claim.headsUp ? betweenTwo(hands) : hands)).toContain(says);
     for (const [players, before] of claim.at) {
       const { share, loss } = ask(claim, players, before);
       const where = `${players} players, line "${before}"`;
@@ -684,8 +745,12 @@ describe('the hands a tip names', () => {
     }
   });
 
-  it('are about half of the hands the button raised when it says so', () => {
-    const { total } = chartNodeOf(engine, 6, 100, 'fffrrf');
+  it('are nine in ten where two play', () => {
+    expect(1 - chartNodeOf(engine, 2, 100, '').total[0]).toBeCloseTo(0.9, 1);
+  });
+
+  it.each([[6, 'fffrrf'], [2, 'rr']] as const)('are about half of the hands the button raised when it says so: %i players', (players, before) => {
+    const { total } = chartNodeOf(engine, players, 100, before);
     expect(1 - total[0]).toBeGreaterThan(0.4);
     expect(1 - total[0]).toBeLessThan(0.5);
   });

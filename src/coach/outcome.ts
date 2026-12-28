@@ -302,10 +302,13 @@ function describeLuck(s: Story): Outcome | null {
 /* Nothing went wrong                                                  */
 /* ------------------------------------------------------------------ */
 
+const isUnusual = ({ verdict }: ReviewedDecision): boolean => verdict.edge;
+
 function describeFold(s: Story, decision: ReviewedDecision): Outcome {
+  if (isUnusual(decision)) return say('good', 'Unusual, but fine', 'Balanced play almost never folds this hand, but it is too close to call that a mistake.');
   const { read, trivial } = decision.verdict;
   const facts = factsBehind(decision);
-  if (!read && (trivial || facts.street === 0)) return say('good', 'Clean', 'A clean fold, with nothing to improve.');
+  if (!read && (trivial || facts.street === 0)) return say('good', 'Clean', s.decisions.some(isUnusual) ? 'A clean fold.' : 'A clean fold, with nothing to improve.');
   const [need, had, likes] = [needed(facts), facts.equity, playsLike(facts) ?? facts.equity];
   const isShort = (share: number): boolean => share < need && percent(share) !== percent(need) && isPlausible(share, had);
   if (likes >= need || isCloseToPrice(facts) || (!isShort(had) && !isShort(likes))) return say('good', 'Clean', 'A fold that gives nothing away.');
@@ -336,7 +339,8 @@ function describeClean(s: Story): Outcome {
   const last = decisions.at(-1);
   if (!last) return say('good', 'Clean', 'There was nothing to decide in this hand.');
   const better = missed(s);
-  if (better) return say('good', 'Clean', `Balanced play has nothing to improve here, but against ${better.who} there was ${better.more} in it.`);
+  const praise = decisions.some(isUnusual) ? 'finds no mistake' : 'has nothing to improve';
+  if (better) return say('good', 'Clean', `Balanced play ${praise} here, but against ${better.who} there was ${better.more} in it.`);
   if (kindOf(last.facts) === 'fold') return describeFold(s, last);
   if (state.players[HERO].total < SMALL_POT * state.config.bb) return say('good', 'Clean', 'A small pot, played without a mistake.');
   if (!state.result?.showdown) return say('good', 'Well played', 'Every decision was right, and nobody wanted to see your cards.');
