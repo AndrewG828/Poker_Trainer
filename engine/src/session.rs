@@ -1112,7 +1112,7 @@ impl Session {
 
     // ---------------------------------------------------------------- charts
 
-    fn chart_seat(&self, c: &crate::charts::Chart, seat: usize) -> usize {
+    fn chart_seat(&self, c: &Chart, seat: usize) -> usize {
         // Blinds first; players closest to the button keep their distance to it.
         if c.players == self.n || seat < 2 {
             seat
@@ -1148,35 +1148,32 @@ impl Session {
         let depth = self.depth_for(seat);
         let c = lib.nearest(self.n, depth)?;
         let chart = lib.charts.iter().position(|x| std::ptr::eq(x, c))?;
-        let scale = CHART_BB as f32 / self.bb as f32;
-        let mut id = c.start(self.n)?;
-        let mut off = 0f32;
-        for a in &self.pre_path {
-            let (i, o) = c.step(id, a.kind, a.to as f32 * scale)?;
-            if a.kind.aggressive() {
-                // Unusual sizes matter less the longer ago they were chosen.
-                off = o + off / 2.0;
-            }
-            id = c.nodes[id].child[i] as usize;
-            if id == 0 {
-                return None;
-            }
-        }
+        let (id, off) = self.place_in(c)?;
         if c.nodes[id].player as usize != self.chart_seat(c, seat) {
             return None;
         }
-        let mut stretch = 0.35 * (depth / c.depth_bb).ln().abs();
-        if self.line.raises > 0 {
-            stretch *= 1.6;
-        }
-        off += stretch;
+        let fit = |sizes: f32, raises: u8| sizes + off_depth(depth, c.depth_bb, raises > 0);
+        let mut worst = fit(off, self.line.raises);
         if let Some(w) = wanted {
-            match c.step(id, w.kind, w.to as f32 * scale) {
-                Some((_, o)) => off = off.max(o * 1.4),
-                None => off = off.max(1.0),
+            match c.step(id, w.kind, w.to as f32 * CHART_BB as f32 / self.bb as f32) {
+                Some((_, o)) => worst = worst.max(fit(sizes_off(off, w, o), self.line.raises + w.kind.aggressive() as u8)),
+                None => worst = worst.max(1.0),
             }
         }
-        Some((chart, id, off))
+        Some((chart, id, worst))
+    }
+
+    /// Where the betting so far leads to in a chart, and how far its sizes are off.
+    fn place_in(&self, c: &Chart) -> Option<(usize, f32)> {
+        let mut at = (c.start(self.n)?, 0f32);
+        for a in &self.pre_path {
+            let (i, o) = c.step(at.0, a.kind, a.to as f32 * CHART_BB as f32 / self.bb as f32)?;
+            at = (c.nodes[at.0].child[i] as usize, sizes_off(at.1, *a, o));
+            if at.0 == 0 {
+                return None;
+            }
+        }
+        Some(at)
     }
 
     // ------------------------------------------------------ live preflop solve
@@ -1303,8 +1300,8 @@ impl Session {
         let c = &lib.charts[chart];
         let scale = CHART_BB as f32 / self.bb as f32;
         let mut out = vec![];
-        let mut open = vec![(0usize, node, self.line.raises as usize)];
-        while let Some((id, mut at, raises)) = open.pop() {
+        let mut open = vec![(0usize, node, self.line.raises as usize, self.place_in(c).map_or(0.0, |x| x.1))];
+        while let Some((id, mut at, raises, off)) = open.pop() {
             let nd = &l.solver.nodes[id];
             if nd.kind != PKind::Decision {
                 continue;
@@ -1319,15 +1316,16 @@ impl Session {
                 continue;
             }
             let actions = l.solver.actions(id);
-            let same = |a: &Action| c.step(at, a.kind, a.to as f32 * scale).filter(|x| x.1 < CLOSE).map(|x| x.0);
-            let like: Vec<Option<usize>> = actions.iter().map(same).collect();
-            if let (Some(style), true) = (self.styles[seat], like.iter().all(|k| k.is_some())) {
+            let same = |a: &Action| c.step(at, a.kind, a.to as f32 * scale).filter(|x| x.1 < CLOSE);
+            let like: Vec<Option<(usize, f32)>> = actions.iter().map(same).collect();
+            let fits = off + off_depth(self.depth_for(seat), c.depth_bb, raises > 0) <= CLOSE;
+            if let (Some(style), true) = (self.styles[seat], fits && like.iter().all(|k| k.is_some())) {
                 let (freq, ev) = (c.nodes[at].strategy(), c.nodes[at].values());
                 let (mut p, mut v) = (vec![[0f32; N]; actions.len()], vec![[0f32; N]; actions.len()]);
-                for (i, k) in like.iter().map(|k| k.unwrap()).enumerate() {
+                for (i, k) in like.iter().map(|k| k.unwrap().0).enumerate() {
                     v[i] = ev[k].map(|x| x * self.bb as f32);
                     // Two sizes can be the same one in the chart.
-                    if !like[..i].contains(&Some(k)) {
+                    if !like[..i].iter().flatten().any(|x| x.0 == k) {
                         p[i] = freq[k];
                     }
                 }
@@ -1338,10 +1336,11 @@ impl Session {
                 let moment = Moment { street: 0, raises, pot: 0, bb: self.bb };
                 out.extend(style.play(&actions, &flat(&p), &flat(&v), moment).map(|q| (id, in_rows(&q))));
             }
-            for (i, k) in like.iter().enumerate().filter_map(|(i, k)| Some((i, (*k)?))) {
+            for (i, (k, o)) in like.iter().enumerate().filter_map(|(i, k)| Some((i, (*k)?))) {
                 let next = c.nodes[at].child[k] as usize;
                 if next != 0 {
-                    open.push((nd.first_child as usize + i, next, raises + actions[i].kind.aggressive() as usize));
+                    let is_raise = actions[i].kind.aggressive() as usize;
+                    open.push((nd.first_child as usize + i, next, raises + is_raise, sizes_off(off, actions[i], o)));
                 }
             }
         }
@@ -1677,38 +1676,33 @@ impl Session {
 
     /// What follows a preflop raise, for one hand class; see `Street::facts`.
     fn class_response(&self, lib: &Library, p: &ClassPolicy, action: usize, h: usize) -> Option<Response> {
-        let mut out = self.balanced_response(lib, p, action, h)?;
-        let Book::Live(l) = &self.book else { return Some(out) };
-        if l.balanced.is_empty() {
-            return Some(out);
+        let mut answers = self.balanced_answers(lib, p, action)?;
+        if let Book::Live(l) = &self.book {
+            let menu = l.solver.actions(l.node);
+            let near = most_like(&p.actions[action], &menu).and_then(|i| l.solver.child(l.node, menu[i]));
+            let habits = near.map_or(vec![], |first| self.while_all_fold(&Tree::Habits(l), first, p.seat));
+            for x in habits.into_iter().filter(|x| self.exploit && self.styles[x.who].is_some()) {
+                answers.iter_mut().filter(|y| y.who == x.who).for_each(|y| *y = x.clone());
+            }
         }
-        // What habits change about it, as far as the quick solve goes.
-        let near = l.solver.actions(l.node)[most_like(&p.actions[action], &l.solver.actions(l.node))?];
-        let first = l.solver.child(l.node, near)?;
-        let [before, after] = [Tree::Live(l), Tree::Habits(l)].map(|tree| self.reaction(&self.while_all_fold(&tree, first, p.seat), h));
-        let (before, after) = (before?, after?);
-        out.fold = (out.fold * after.fold / before.fold.max(0.02)).min(1.0);
-        out.raise = (out.raise * after.raise / before.raise.max(0.01)).min(1.0 - out.fold);
-        out.equity_called = (out.equity_called + after.equity_called - before.equity_called).clamp(0.0, 1.0);
-        out.equity_folded = (out.equity_folded + after.equity_folded - before.equity_folded).clamp(0.0, 1.0);
-        Some(out)
+        self.reaction(&answers, h)
     }
 
     /// The same if everybody plays balanced.
-    fn balanced_response(&self, lib: &Library, p: &ClassPolicy, action: usize, h: usize) -> Option<Response> {
+    fn balanced_answers(&self, lib: &Library, p: &ClassPolicy, action: usize) -> Option<Vec<Answer>> {
         let l = match &self.book {
             Book::Unknown => return None,
             Book::Chart { chart, node } if !self.knows_all_answers(lib, (*chart, *node), p.actions[action]) => return None,
-            Book::Chart { chart, node } => return self.reaction(&self.answers_in_chart(lib, (*chart, *node), p, action)?, h),
+            Book::Chart { chart, node } => return self.answers_in_chart(lib, (*chart, *node), p, action),
             Book::Live(l) => l,
         };
         let is_added = p.added && action + 1 == p.actions.len();
         if let Some(base) = l.base.filter(|base| !is_added && self.knows_all_answers(lib, *base, p.actions[action])) {
-            return self.reaction(&self.answers_in_chart(lib, base, p, action)?, h);
+            return self.answers_in_chart(lib, base, p, action);
         }
         let mut all = self.answers_of_left_out(lib, l, p, p.actions[action]);
         all.extend(self.while_all_fold(&Tree::Live(l), l.solver.child(l.node, p.actions[action])?, p.seat));
-        self.reaction(&all, h)
+        Some(all)
     }
 
     fn usual_folds(&self, lib: &Library, p: &ClassPolicy, action: usize) -> Option<Vec<Row>> {
@@ -1935,6 +1929,15 @@ fn share_that(r: &Row, often: &Row) -> Row {
 }
 
 /// What is left of a range after an action that each hand takes this often.
+/// Unusual sizes matter less the longer ago they were chosen.
+fn sizes_off(before: f32, a: Action, off: f32) -> f32 {
+    if a.kind.aggressive() { off + before / 2.0 } else { before }
+}
+
+fn off_depth(depth: f32, chart_depth: f32, is_raised: bool) -> f32 {
+    (if is_raised { 0.56 } else { 0.35 }) * (depth / chart_depth).ln().abs()
+}
+
 fn narrow(r: &mut Row, often: &Row) {
     r.iter_mut().zip(often).for_each(|(x, p)| *x *= p);
     let peak = r.iter().cloned().fold(0.0, f32::max);
@@ -3127,8 +3130,8 @@ mod tests {
     #[test]
     fn a_player_folds_to_an_odd_size_as_often_as_the_advice_expects() {
         let lib = heads_up();
-        for style in [None, Some(Style::Station)] {
-            for to in [750, 1250] {
+        for style in [None, Some(Style::Station), Some(Style::Nit), Some(Style::Maniac)] {
+            for to in [750, 850, 1000, 1200, 1250] {
                 let f = against_an_open(&lib, style, "4d 3c", to);
                 let expected = f.response[f.actions.iter().position(|a| a.to == to).unwrap()].unwrap().fold;
                 let mut s = Session::new(&[10000; 2], 50, 100, 10, Limits::play(), 1);
@@ -3142,7 +3145,7 @@ mod tests {
                 }
                 let held = &s.ranges_now()[1];
                 let folds = held.iter().zip(&p.freq).map(|(r, f)| r * f).sum::<f32>() / held.iter().sum::<f32>();
-                assert!((expected - folds).abs() < 0.08, "{style:?} folds {folds} to {to}, expected {expected}");
+                assert!((expected - folds).abs() < 0.075, "{style:?} folds {folds} to {to}, expected {expected}");
             }
         }
     }

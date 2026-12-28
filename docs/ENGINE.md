@@ -141,8 +141,8 @@ Everything here can be measured again with the [tools](#tools). The first group 
 | | Everybody folds | Wins when called |
 |---|---|---|
 | Two players | 2.3 | 0.3 |
-| First to enter the pot | 2.5 | 0.8 |
-| Against one opponent who is in | 1.0 | 0.4 |
+| First to enter the pot | 2.5 | 0.9 |
+| Against one opponent who is in | 0.4 | 0.2 |
 | Against more of them | 6.6 | 1.3 |
 
 The largest gaps are all unusual raises with somebody else in. Over a raise and two calls the coach expects that all fold 37% of the time, and they do 10% of the time; over a reraise that somebody has called, 45% against 16%. It is the other way round after a limp and a reraise with two players, 22% against 50%, and for a large raise over two limpers, above all with loose bots.
