@@ -263,25 +263,25 @@ export const PACKED_DECISIONS: readonly PackedDecision[] = [
       index: 1, event: 9, chosen: 1, street: 0, board: [], hole: [38, 39], position: 'BB', spot: 'vs-4bet', bb: 100,
       pot: 11150, toCall: 8900, stack: 8900, effective: 8900, invested: 1100, spr: 0, opponents: 1, behind: 0,
       inPosition: false, initiative: false, betFaced: 3.9555555555555557, bettor: 4, tier: 'estimate',
-      equity: 0.5684528350830078, rangeEquity: 0.41415485739707947, rank: 0.10666480667626144, offPolicy: false,
-      nuts: { hero: 0.03555493555875382, villain: 0.00027223695862910256 }, blockers: { value: 0, bluffs: 0 },
+      equity: 0.5423368215560913, rangeEquity: 0.4420786499977112, rank: 0.20147796816627161, offPolicy: false,
+      nuts: { hero: 0.03555493555875382, villain: 0.03442787210608082 }, blockers: { value: 0, bluffs: 0 },
       next: null,
       options: [
-        { action: { kind: 'fold', to: 1100 }, freq: 0, ev: 0, noise: 6, rangeFreq: 0.6896262764930725, response: null, allIn: false },
-        { action: { kind: 'call', to: 10000 }, freq: 1, ev: 2497.4794921875, noise: 6, rangeFreq: 0.3103736937046051, response: null, allIn: true },
+        { action: { kind: 'fold', to: 1100 }, freq: 0, ev: 0, noise: 6, rangeFreq: 0.5948131084442139, response: null, allIn: false },
+        { action: { kind: 'call', to: 10000 }, freq: 1, ev: 1973.853515625, noise: 6, rangeFreq: 0.40518686175346375, response: null, allIn: true },
       ],
       rangeGrid:
         'zzzzB0000J000zzzwL03031000zzzVB00010000JM6zq10063000005CzkV3F010000062ztHC10000O00OF3xl0000000000E1y3000100000010z800H000000000z0000000000000E000000000000000000000000000',
       strategyGrid: [
-        '00zzzzzzzzzzz00zzzzzzzzzzzzz0zzzzzzzzzzzzz0zzzzzzzzzzzzz0zzzzzzzzzzzzz0zzzzzzzzzzzzz0zzzzzzzzzzzzz0zzzzzzzzzzzzz0zzzzzzzzzzzzz0zzzzzzzzzzzzz0zzzzzzzzzzzzz0zzzzzzzzzzzzz0',
-        'zz00000000000zz0000000000000z0000000000000z0000000000000z0000000000000z0000000000000z0000000000000z0000000000000z0000000000000z0000000000000z0000000000000z0000000000000z',
+        '000zzzzzzzzzz00zzzzzzzzzzz0z0zzzzzzzzzzzzz0zzzzzzzzzzzzz0zzzzzzzzzzzzz0zzzzzzzzzzzzz0zzzzzzzzzzzzz0zzzzzzzzzzzzz0zzzzzzzzzzzzz0zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz',
+        'zzz0000000000zz00000000000z0z0000000000000z0000000000000z0000000000000z0000000000000z0000000000000z0000000000000z0000000000000z000000000000000000000000000000000000000000',
       ],
       villains: [
         {
-          seat: 4, position: 'BTN', name: 'Ada', combos: 12.033267766414507, width: 0.009823075727685312, beaten: 0.5684528350830078,
+          seat: 4, position: 'BTN', name: 'Ada', combos: 58.7245346867785, width: 0.047938395662676325, beaten: 0.5423368215560913,
           classes: [],
           grid:
-            '0000000000000z00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000',
+            'NzPD97476ABBAzq56532222222O4u5321111111A43Z3211111106222E2111000021111311110001000002110000200000041100020000000521002000000007210000000000090000000000000900000000000007',
         },
       ],
     },

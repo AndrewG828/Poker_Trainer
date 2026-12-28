@@ -474,6 +474,33 @@ impl Spot {
     }
 }
 
+#[derive(Clone)]
+pub struct Doubt {
+    pub player: usize,
+    pub ahead: Option<(usize, f32)>,
+    pub players_to_answer: usize,
+    pub held: V,
+    pub best_other: V,
+    pub already_in: f32,
+    pub habit: V,
+    pub careless: f32,
+    pub often: V,
+    pub worth: V,
+}
+
+impl Doubt {
+    pub fn holds(&self) -> V {
+        std::array::from_fn(|h| self.held[h] * self.often[h])
+    }
+
+    fn learn(&mut self, won: &V, step: f32) {
+        self.worth.iter_mut().zip(won).for_each(|(x, w)| *x += step * (w + self.already_in - *x));
+        let lost: V = std::array::from_fn(|h| (self.best_other[h] - self.worth[h]) / self.careless - self.habit[h].ln());
+        let least = (0..N).filter(|&h| self.held[h] > 1e-6).map(|h| lost[h]).fold(f32::INFINITY, f32::min).max(0.0);
+        self.often.iter_mut().zip(&lost).for_each(|(x, l)| *x += step * ((least - l).min(0.0).exp() - *x));
+    }
+}
+
 pub struct PreflopSolver {
     pub n: usize,
     pub nodes: Vec<PNode>,
@@ -503,6 +530,7 @@ pub struct PreflopSolver {
     /// No hand gets less than its `least_share` of a pot. Off for charts, which
     /// were solved without.
     pub floors: bool,
+    pub doubt: Option<Doubt>,
 }
 
 type V = [f32; N];
@@ -744,6 +772,7 @@ impl PreflopSolver {
             real: real.clone(),
             big_blind: spot.betting.big_blind,
             floors: false,
+            doubt: None,
         };
         let mut b = B { sizes, chip: spot.chip, dead: &spot.dead, places: &spot.places, heads_up: spot.heads_up, s, max_nodes };
         b.push(1);
@@ -807,9 +836,59 @@ impl PreflopSolver {
             }
             for me in 0..self.n {
                 if self.live & (1 << me) != 0 {
-                    self.walk(0, me, &mut reach, &mut tot, Mode::Train);
+                    let won = self.walk(0, me, &mut reach, &mut tot, Mode::Train);
+                    if self.doubt.as_ref().is_some_and(|d| d.player == me && d.ahead.is_none()) {
+                        self.learn(me, &won, &tot);
+                    }
                 }
             }
+        }
+    }
+
+    fn all_fold(&self, mut id: usize, me: usize) -> Option<(V, f32, usize)> {
+        let tb = tables();
+        let (mut folds, mut players) = ([1f32; N], 0);
+        while self.nodes[id].kind == PKind::Decision && self.nodes[id].player as usize != me {
+            let nd = &self.nodes[id];
+            let i = (0..nd.num_actions as usize).find(|&i| self.nodes[nd.first_child as usize + i].action.kind == Kind::Fold)?;
+            let play = &self.strategy_of(&self.tables[nd.data as usize], false)[i];
+            let held = &self.ranges[nd.player as usize];
+            let gives_up: V = std::array::from_fn(|h| held[h] * play[h]);
+            let (mut all, mut some) = ([0f32; N], [0f32; N]);
+            mat_vec(&tb.deal_cols, held, &mut all);
+            mat_vec(&tb.deal_cols, &gives_up, &mut some);
+            folds.iter_mut().zip(some.iter().zip(&all)).for_each(|(x, (some, all))| *x *= some / all.max(1e-12));
+            players += 1;
+            id = nd.first_child as usize + i;
+        }
+        let leaf = (self.nodes[id].kind == PKind::Win && players > 0).then(|| &self.leaves[self.nodes[id].data as usize])?;
+        Some((folds, leaf.pot - leaf.put[me], players))
+    }
+
+    fn learn(&mut self, me: usize, won: &V, tot: &[V; MAX_PLAYERS]) {
+        let visits = self.others(me, tot, 1.0);
+        let Some((asked, start)) = self.doubt.as_ref().map(|d| (d.players_to_answer, d.ahead.map_or(0, |(i, _)| self.nodes[0].first_child as usize + i))) else { return };
+        let mut won: V = std::array::from_fn(|h| won[h] / visits[h].max(1e-12));
+        if let Some((folds, prize, here)) = self.all_fold(start, me) {
+            let more = asked as f32 / here as f32;
+            for h in 0..N {
+                let (few, all) = (folds[h].min(0.9999), folds[h].min(0.9999).powf(more));
+                won[h] = all * prize + (1.0 - all) / (1.0 - few) * (won[h] - few * prize);
+            }
+        }
+        let step = 1.0 / (self.iterations + 1) as f32;
+        let Some(d) = self.doubt.as_mut() else { return };
+        d.learn(&won, step);
+        match (d.ahead, &mut self.models[self.nodes[0].data as usize]) {
+            (None, _) => self.ranges[me] = d.holds(),
+            (Some((option, share)), Some((_, model))) => {
+                for h in 0..N {
+                    let (was, is) = (model[option][h], share * d.often[h]);
+                    model.iter_mut().for_each(|x| x[h] *= (1.0 - is) / (1.0 - was));
+                    model[option][h] = is;
+                }
+            }
+            _ => {}
         }
     }
 
@@ -900,6 +979,10 @@ impl PreflopSolver {
                     vals[i] = self.walk(first + i, me, reach, tot, mode);
                 }
                 reach[me] = keep;
+                let in_doubt = self.doubt.as_ref().and_then(|d| d.ahead).filter(|_| id == 0 && mode == Mode::Train);
+                if let Some((option, _)) = in_doubt {
+                    self.learn(me, &vals[option], tot);
+                }
                 let mut out = [0f32; N];
                 if mode == Mode::Best {
                     out = [f32::NEG_INFINITY; N];
@@ -918,6 +1001,7 @@ impl PreflopSolver {
                 match mode {
                     Mode::Train => {
                         let w = self.iterations as f32;
+                        let lasting = if self.doubt.is_some() { w / (w + 1.0) } else { 1.0 };
                         // Regrets count per visit, not weighted by how likely the
                         // visit is, so rare lines are learned as fast as others.
                         let mut per_visit = self.others(me, tot, 1.0);
@@ -926,9 +1010,13 @@ impl PreflopSolver {
                             let o = t.offset + i * N;
                             let r = &mut self.regret[o..o + N];
                             for h in 0..N {
-                                r[h] = (r[h] + (vals[i][h] - out[h]) * per_visit[h]).max(0.0);
+                                r[h] = (lasting * r[h] + (vals[i][h] - out[h]) * per_visit[h]).max(0.0);
                             }
                             let s = &mut self.strat[o..o + N];
+                            // `Doubt` averages by itself. Doing it here as well counts it twice.
+                            if in_doubt.is_some() {
+                                s.fill(0.0);
+                            }
                             for h in 0..N {
                                 // Hands that never come here count a little all
                                 // the same. Otherwise their answer would be that

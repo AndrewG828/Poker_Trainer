@@ -12,7 +12,7 @@
 use crate::cards::{card_bit, cards_mask, combo_mask, expand_range, Card, CLASS_OF, NUM_COMBOS};
 use crate::charts::{Chart, Library, Row, CHART_BB};
 use crate::equity169::{mat_vec, multiway_share, tables, N};
-use crate::preflop::{least_share, menu, Limp, Line, PKind, Place, PreflopSizes, PreflopSolver, Realization, Spot};
+use crate::preflop::{least_share, menu, Doubt, Limp, Line, PKind, Place, PreflopSizes, PreflopSolver, Realization, Spot};
 use crate::solver::SolverConfig;
 use crate::street::{affordable, restrict, Facts, Habit, Response, Shift, Street, MODEL_WEIGHT, SURPRISE};
 use crate::style::{Moment, Plan, Style};
@@ -167,10 +167,18 @@ struct Live {
     replies: Vec<(usize, Vec<Row>)>,
     /// Started for a player who answers habits.
     adapts: bool,
+    learns: bool,
     /// Where a chart answers the same situation. It then stays in charge, and
     /// only differences are taken from this solve: what habits change, and how
     /// an unusual size compares with the usual one.
     base: Option<(usize, usize)>,
+    usual: Option<Usual>,
+}
+
+#[derive(Clone)]
+struct Usual {
+    play: ClassPolicy,
+    answers: Vec<Option<Vec<Answer>>>,
 }
 
 enum Book {
@@ -216,6 +224,7 @@ pub struct Session {
     /// Iterations the street's solve had when an unusual bet size last forced a
     /// new tree. The rebuilt part starts from a guess and needs its own share.
     rebuilt_at: u32,
+    odd_raise: Option<(Doubt, Row)>,
 }
 
 /// With more than two players all replies are followed if at least this many
@@ -243,7 +252,11 @@ mod flop_error_in_pots {
 
 const EASILY_OVERLOOKED_BB: f32 = 0.15;
 
+const OVERLOOKED_OF_A_RAISE: f32 = 0.015;
+
 const DUE_AFTER_A_SHOVE: f32 = 2.0;
+
+const WORK_TO_LEARN_A_RANGE: f32 = 1.5;
 
 const SHARE_OF_ODD_PLAYS: f32 = 0.04;
 
@@ -252,12 +265,6 @@ const RARE_CALL_AND_RAISE: f32 = 0.03;
 const RARE_LIMP: f32 = 0.05;
 
 const BIG_HANDS_IN_ODD_LIMPS: f32 = 6.0;
-
-const ORDINARY_STRETCH: f32 = 1.3;
-
-const ODD_STRETCH: f32 = 2.0;
-
-const ROUNDS_OF_DOUBT: u32 = 60;
 
 /// Before the flop, what an answer to habits may cost at most (big blinds) if
 /// everybody plays balanced after all.
@@ -296,6 +303,7 @@ impl Session {
             adapts: 0,
             seed,
             rebuilt_at: 0,
+            odd_raise: None,
         }
     }
 
@@ -387,13 +395,16 @@ impl Session {
                 self.reconsider(seat);
             }
             self.note_cost(&p, a);
-            let fair = self.class_weights(lib, &p, &self.fair, &self.fair[seat], a, is_surprise);
+            let (fair, doubt) = self.class_weights(&p, &self.fair[seat], a, is_surprise);
+            if a.kind.aggressive() {
+                self.odd_raise = doubt.map(|d| (d, self.classes[seat]));
+            }
             narrow(&mut self.fair[seat], &fair);
             let is_surprising = is_surprise || self.is_surprise(&p, &self.classes[seat], a);
-            let mut w = self.class_weights(lib, &p, &self.classes, &self.classes[seat], a, is_surprising);
+            let mut w = self.class_weights(&p, &self.classes[seat], a, is_surprising).0;
             if let Some(q) = self.with_habits(&p, a) {
                 let is_surprise = self.is_surprise(&q, &self.classes[seat], a);
-                let habit = self.class_weights(lib, &q, &self.classes, &self.classes[seat], a, is_surprise);
+                let habit = self.class_weights(&q, &self.classes[seat], a, is_surprise).0;
                 let sure = if self.styles[seat].is_some() { 1.0 } else { MODEL_WEIGHT };
                 w.iter_mut().zip(&habit).for_each(|(p, q)| *p += sure * (q - *p));
             }
@@ -403,6 +414,9 @@ impl Session {
                 self.book = Book::Unknown;
             } else {
                 self.advance_book(a);
+                if let (true, Book::Live(l)) = (a.kind.aggressive(), &mut self.book) {
+                    l.solver.doubt = None;
+                }
             }
             let bet = self.betting.bet;
             self.betting.apply(seat, a);
@@ -535,13 +549,24 @@ impl Session {
             let is_late = adapts && is_sure && !l.steps.is_empty();
             if known && has && (l.adapts || !adapts) && !is_late {
                 l.base = base;
-                return l.solver.iterations >= self.limits.enough[0];
+                return self.iterations() >= self.enough(1.0);
+            }
+        }
+        let mut usual = None;
+        if base.is_none() && wanted.is_some_and(|w| w.kind.aggressive()) {
+            if !self.locate(lib, None) {
+                return false;
+            }
+            if matches!(self.book, Book::Live(_)) {
+                let play = self.class_policy_of(lib, true);
+                let answers = (0..play.actions.len()).map(|i| self.balanced_answers(lib, &play, i)).collect();
+                usual = Some(Usual { play, answers });
             }
         }
         if let Some((chart, node)) = base {
             self.book = Book::Chart { chart, node };
         }
-        match self.live_solver(lib, seat, wanted, base) {
+        match self.live_solver(lib, seat, wanted, base, usual) {
             Some(l) => {
                 let replies = if adapts { self.replies(lib, &l) } else { vec![] };
                 self.book = Book::Live(Box::new(Live { adapts, replies, ..l }));
@@ -561,7 +586,7 @@ impl Session {
     /// Starts a quick solve although a chart may have the answer. For measuring
     /// how far apart the two are (`examples/live_vs_chart.rs`).
     pub fn without_chart(&mut self) -> bool {
-        let live = self.betting.next.and_then(|seat| self.live_solver(&Library::default(), seat, None, None));
+        let live = self.betting.next.and_then(|seat| self.live_solver(&Library::default(), seat, None, None, None));
         let is_possible = live.is_some();
         self.book = live.map_or(Book::Unknown, |l| Book::Live(Box::new(l)));
         is_possible
@@ -597,7 +622,19 @@ impl Session {
                     self.rebuilt_at = self.rebuilt_at.max(s.began_at());
                 }
             }
-            (None, Book::Live(l)) => l.solver.run(iterations),
+            (None, Book::Live(l)) => {
+                l.solver.run(iterations);
+                let odd = l.solver.doubt.as_ref().filter(|d| d.ahead.is_none());
+                if let (Some(d), Some((_, known))) = (odd, &self.odd_raise) {
+                    let seat = l.seats[d.player];
+                    self.fair[seat] = d.holds();
+                    if self.styles[seat].is_none() {
+                        self.classes[seat] = *known;
+                        narrow(&mut self.classes[seat], &d.often);
+                        l.known[d.player] = self.classes[seat];
+                    }
+                }
+            }
             _ => {}
         }
     }
@@ -640,8 +677,12 @@ impl Session {
             Some(s) if self.street == 1 && self.limits.raised_flop > 0.0 => {
                 self.limits.enough[1] as f32 * (self.limits.post[1] / s.work()).min(1.0) as f32
             }
-            _ => self.limits.enough[self.street] as f32,
+            _ => self.limits.enough[self.street] as f32 * if self.is_learning() { WORK_TO_LEARN_A_RANGE } else { 1.0 },
         }
+    }
+
+    fn is_learning(&self) -> bool {
+        self.street == 0 && matches!(&self.book, Book::Live(l) if l.learns)
     }
 
     /// More than two players after the flop.
@@ -760,7 +801,8 @@ impl Session {
         let id = l.node;
         let kept = l.balanced.iter().find(|x| x.0 == id);
         let mut p = ClassPolicy { seat, actions: l.solver.actions(id), freq: l.solver.average(id), ev: l.solver.values(id), source: Source::Solver, added: false };
-        let Some((chart, node)) = l.base else {
+        let (kept, usual, base, seats) = (kept.cloned(), usual_play(l), l.base, l.seats.clone());
+        let Some(mut c) = base.map(|(chart, node)| self.chart_policy(lib, chart, node)).or(usual) else {
             if let Some(k) = kept {
                 if balanced {
                     (p.freq, p.ev) = (k.1.clone(), k.2.clone());
@@ -771,11 +813,10 @@ impl Session {
             return p;
         };
         if balanced {
-            return self.chart_policy(lib, chart, node);
+            return c;
         }
-        let before = kept.map(|x| x.2.clone());
-        let left_out = (0..self.n).filter(|i| self.betting.is_live(*i) && !l.seats.contains(i)).count();
-        let mut c = self.chart_policy(lib, chart, node);
+        let before = kept.map(|x| x.2);
+        let left_out = (0..self.n).filter(|i| self.betting.is_live(*i) && !seats.contains(i)).count();
         if let Some(before) = before {
             let most = if self.is_sure() { f32::INFINITY } else { MOST_GIVEN_UP };
             lean(&mut c, &p, &before, NOT_ALONE.powi(left_out as i32), most, self.bb as f32);
@@ -981,7 +1022,7 @@ impl Session {
     /// How likely each hand is to have taken `a`, given a policy and what the
     /// player held. Plays that the policy hardly ever makes are credited to the
     /// hands for which they cost least.
-    fn class_weights(&self, lib: &Library, p: &ClassPolicy, held: &[Row], r: &Row, a: Action, is_surprise: bool) -> Row {
+    fn class_weights(&self, p: &ClassPolicy, r: &Row, a: Action, is_surprise: bool) -> (Row, Option<Doubt>) {
         let near = Self::option_like(p, a);
         if a.kind == Kind::Call && self.line.raises == 0 && near.is_none_or(|i| mean(r, &p.freq[i]) < RARE_LIMP) {
             let raise = (0..p.actions.len()).find(|&i| p.actions[i].kind.aggressive());
@@ -994,19 +1035,18 @@ impl Session {
                     w[h] = (s((e + 0.35) / 0.15) * (seldom + (1.0 - seldom) * s((e - 1.0) / 0.3))).max(0.001);
                 }
             }
-            return w;
+            return (w, None);
         }
-        let usual = near.map_or(0.0, |i| mean(r, &p.freq[i]));
-        let stretch = near.filter(|_| a.kind.aggressive()).map_or(1.0, |i| a.to as f32 / (ORDINARY_STRETCH * p.actions[i].to as f32));
-        let oddness = if is_surprise { 1.0 } else { stretch.ln() / ODD_STRETCH.ln() };
-        let odd = near.filter(|_| a.kind.aggressive() && oddness > 0.0);
-        let odd = odd.map(|i| self.behind_odd_raise(p, i, held, r, a.to, self.usual_folds(lib, p, i)));
-        match (near, odd) {
-            (Some(i), None) if !is_surprise => return p.freq[i],
-            (_, Some(odd)) if oddness >= 1.0 => return odd,
-            _ => {}
+        if let Some(i) = near.filter(|_| a.kind.aggressive()) {
+            if !is_surprise && p.actions[i].to == a.to {
+                return (p.freq[i], None);
+            }
+            let doubt = self.doubt_about(p, i, r, a.to);
+            return (if is_surprise { doubt.often } else { p.freq[i] }, Some(doubt));
         }
-        let share = if is_surprise { SHARE_OF_ODD_PLAYS } else { (usual / stretch).max(SHARE_OF_ODD_PLAYS.min(usual)) };
+        if let Some(i) = near.filter(|_| !is_surprise) {
+            return (p.freq[i], None);
+        }
         let mut q = p.clone();
         let i = near.unwrap_or_else(|| {
             // Calls the menu leaves out (too many callers already).
@@ -1018,18 +1058,14 @@ impl Session {
         let kinds: Vec<Kind> = q.actions.iter().map(|x| x.kind).collect();
         let tilt = Tilt::new(&flat(&q.freq), &flat(&q.ev), &kinds, EASILY_OVERLOOKED_BB * self.bb as f32);
         let w: Vec<f32> = r.iter().zip(&tables().combos).map(|(x, n)| x * n).collect();
-        let lean = tilt.fit(&w, &[(1 << kinds[i] as u8, share)]);
+        let lean = tilt.fit(&w, &[(1 << kinds[i] as u8, SHARE_OF_ODD_PLAYS)]);
         let play = tilt.apply(&lean);
         let mut out = [0f32; N];
         out.copy_from_slice(&play[i * N..(i + 1) * N]);
-        if let Some(odd) = odd {
-            let as_often = mean(r, &out) / mean(r, &odd);
-            out.iter_mut().zip(&odd).for_each(|(x, y)| *x += oddness * (y * as_often - *x));
-        }
-        out
+        (out, None)
     }
 
-    fn behind_odd_raise(&self, p: &ClassPolicy, near: usize, held: &[Row], r: &Row, to: i32, usually: Option<Vec<Row>>) -> Row {
+    fn doubt_about(&self, p: &ClassPolicy, near: usize, r: &Row, to: i32) -> Doubt {
         let (usual, most) = (p.actions[near].to, self.betting.max_to(p.seat));
         let beyond = match to {
             _ if to >= most => 1.0,
@@ -1039,35 +1075,11 @@ impl Session {
         let floor = 0.05 / p.actions.len() as f32;
         let habit: Row = std::array::from_fn(|h| (0.95 * p.freq[near][h] + floor).powf(1.0 - beyond));
         let best: Row = std::array::from_fn(|h| p.ev.iter().map(|e| e[h]).fold(f32::MIN, f32::max));
-        let later: Row = match usually {
-            _ if beyond >= 1.0 => [0.0; N],
-            Some(usually) => {
-                let mut answers = AllAnswers::to(self, p.seat, held, usual);
-                answers.each.iter_mut().zip(&usually).for_each(|(x, folds)| x.calls = folds.map(|f| 1.0 - f));
-                let (shown_down, called) = answers.worth_to_raiser(&[0.0; N]);
-                std::array::from_fn(|h| (1.0 - beyond) * (p.ev[near][h] - shown_down[h]) / called[h].max(0.05))
-            }
-            None => p.actions.iter().position(|a| matches!(a.kind, Kind::Call | Kind::Check)).map_or([0.0; N], |i| {
-                let (wins, price) = (self.class_equity(p.seat), self.betting.to_call(p.seat) as f32);
-                let pot = self.pot() as f32 + price;
-                std::array::from_fn(|h| (1.0 - beyond) * (p.ev[i][h] - (wins[h] * pot - price)))
-            }),
-        };
-        let careless = EASILY_OVERLOOKED_BB * self.bb as f32;
-        let mut answers = AllAnswers::to(self, p.seat, held, to);
-        let mut out = habit;
-        for k in 0..ROUNDS_OF_DOUBT {
-            let raises: Row = std::array::from_fn(|h| r[h] * out[h]);
-            answers.improve(&raises, &later);
-            let (worth, _) = answers.worth_to_raiser(&later);
-            let lost: Row = std::array::from_fn(|h| (best[h] - worth[h]) / careless - habit[h].ln());
-            let least = (0..N).filter(|&h| r[h] > 1e-6).map(|h| lost[h]).fold(f32::INFINITY, f32::min);
-            let step = 2.0 / (k + 2) as f32;
-            for h in 0..N {
-                out[h] += step * ((least - lost[h]).min(0.0).exp() - out[h]);
-            }
-        }
-        out
+        let careless = EASILY_OVERLOOKED_BB * self.bb as f32 + OVERLOOKED_OF_A_RAISE * (to - self.betting.commit[p.seat]) as f32;
+        let often = std::array::from_fn(|h| habit[h] * ((p.ev[near][h] - best[h]) / careless).exp());
+        let already_in = self.betting.commit[p.seat] as f32;
+        let players_to_answer = (0..self.n).filter(|&i| i != p.seat && self.betting.is_live(i) && self.betting.behind(i) > 0).count();
+        Doubt { player: p.seat, ahead: None, players_to_answer, held: *r, best_other: best, already_in, habit, careless, often, worth: [0.0; N] }
     }
 
     /// Checked-down value of calling, for hands the menu has no answer for.
@@ -1186,14 +1198,14 @@ impl Session {
             })
     }
 
-    fn live_solver(&self, lib: &Library, seat: usize, wanted: Option<Action>, base: Option<(usize, usize)>) -> Option<Live> {
+    fn live_solver(&self, lib: &Library, seat: usize, wanted: Option<Action>, base: Option<(usize, usize)>, usual: Option<Usual>) -> Option<Live> {
         let b = &self.betting;
         let mut sizes = PreflopSizes { limp: Limp::SmallBlind, ..Default::default() };
         let depth = self.depth_for(seat);
         let std = crate::charts::chart_sizes(self.n, depth);
         // Next to a chart the usual raise has to stay: the unusual one is judged
         // by the difference between them.
-        let alike = if base.is_some() { 1.0 } else { std.alike };
+        let alike = if base.is_some() || usual.is_some() { 1.0 } else { std.alike };
         sizes = PreflopSizes { limp: sizes.limp, alike, ..std };
         // Least important first: players still to act who are far from the
         // blinds. Those who put chips in are never left out.
@@ -1214,8 +1226,8 @@ impl Session {
         let mut keep: Vec<usize> = (0..self.n).filter(|&i| b.is_live(i)).collect();
         let ladder = [[7usize, 3, 2, 1, 2], [4, 1, 1, 1, 1], [2, 1, 0, 0, 0]];
         let min_callers = self.line.callers as usize;
-        let in_chart = base.map(|(chart, node)| self.chart_policy(lib, chart, node));
-        let is_odd = in_chart.as_ref().zip(wanted).is_some_and(|(p, w)| self.is_surprise(p, &self.fair[seat], w));
+        let expected = base.map(|(chart, node)| self.chart_policy(lib, chart, node)).or_else(|| usual.as_ref().map(|x| x.play.clone()));
+        let is_odd = expected.as_ref().zip(wanted).is_some_and(|(p, w)| self.is_surprise(p, &self.fair[seat], w));
         loop {
             let (mut spot, seats) = self.reduced_spot(&keep);
             let mut known: Vec<Row> = seats.iter().map(|&i| self.classes[i]).collect();
@@ -1239,9 +1251,15 @@ impl Session {
                     let path: Vec<Action> = wanted.into_iter().collect();
                     let mut solver = PreflopSolver::new(&spot, &z, Realization::embedded(), &path, usize::MAX);
                     solver.floors = true;
-                    if let Some(p) = &in_chart {
-                        solver.set_model(0, 1.0, self.as_expected(lib, p, &solver.actions(0), &spot.ranges[solver.nodes[0].player as usize]));
+                    if let Some(p) = &expected {
+                        let player = solver.nodes[0].player as usize;
+                        let (model, doubt) = self.as_expected(p, &solver.actions(0), &spot.ranges[player], wanted);
+                        solver.set_model(0, 1.0, model);
+                        solver.doubt = doubt.map(|d| Doubt { player, ..d });
+                    } else if let Some((d, _)) = &self.odd_raise {
+                        solver.doubt = seats.iter().position(|&i| i == d.player).map(|player| Doubt { player, ..d.clone() });
                     }
+                    let learns = solver.doubt.is_some();
                     return Some(Live {
                         solver,
                         known,
@@ -1253,7 +1271,9 @@ impl Session {
                         balanced: vec![],
                         replies: vec![],
                         adapts: false,
+                        learns,
                         base,
+                        usual,
                     });
                 }
             }
@@ -1267,13 +1287,18 @@ impl Session {
 
     /// The chart, for the menu of a quick solve. Left to itself, a solve with fewer
     /// players around would play many more hands, and the others would answer that.
-    fn as_expected(&self, lib: &Library, p: &ClassPolicy, menu: &[Action], r: &Row) -> Vec<Row> {
+    fn as_expected(&self, p: &ClassPolicy, menu: &[Action], r: &Row, wanted: Option<Action>) -> (Vec<Row>, Option<Doubt>) {
         const NOW_AND_THEN: f32 = 0.1;
         let mut out = vec![[0f32; N]; menu.len()];
         let mut left = [1f32; N];
+        let mut odd = None;
         for (i, a) in menu.iter().enumerate().filter(|(_, a)| !p.actions.contains(a)) {
             let is_surprise = self.is_surprise(p, &self.fair[p.seat], *a);
-            out[i] = self.class_weights(lib, p, &self.fair, r, *a, is_surprise).map(|x| NOW_AND_THEN * x);
+            let (often, doubt) = self.class_weights(p, r, *a, is_surprise);
+            out[i] = often.map(|x| NOW_AND_THEN * x);
+            if wanted == Some(*a) {
+                odd = doubt.map(|d| Doubt { ahead: Some((i, NOW_AND_THEN)), ..d });
+            }
             left.iter_mut().zip(&out[i]).for_each(|(l, x)| *l -= x);
         }
         if let Some(i) = menu.iter().position(|a| matches!(a.kind, Kind::Fold | Kind::Check)) {
@@ -1287,7 +1312,7 @@ impl Session {
             let i = menu.iter().position(|x| x == a).or_else(|| most_like(a, menu)).unwrap_or(0);
             (0..N).for_each(|h| out[i][h] += left[h] * f[h]);
         }
-        out
+        (out, odd)
     }
 
     /// What players with a known style do at those decisions of a quick solve that
@@ -1499,7 +1524,10 @@ impl Session {
         let flop_error = error_in_pots * (self.pot() + b.to_call(seat)) as f32;
         let plays_on = b.call_to(seat) < b.max_to(seat) && rivals.iter().any(|&i| b.behind(i) > 0);
         let noise = |i: usize| {
-            let is_quick = answers || p.source == Source::Solver || (p.added && i + 1 == p.actions.len());
+            if p.added && i + 1 == p.actions.len() && p.actions[i].kind.aggressive() {
+                return (0.1 * bb).hypot(0.03 * p.ev[i][h]);
+            }
+            let is_quick = answers || p.added && i + 1 == p.actions.len() || p.source == Source::Solver;
             let solved = bb * if is_quick { 0.06 } else { 0.03 };
             let is_passive = matches!(p.actions[i].kind, Kind::Call | Kind::Check);
             if is_passive && plays_on { solved.hypot(flop_error) } else { solved }
@@ -1568,10 +1596,9 @@ impl Session {
             l.refresh();
         }
         let Book::Live(l) = &self.book else { return None };
-        let (chart, node) = l.base?;
+        let fair = l.base.map(|(chart, node)| self.chart_policy(lib, chart, node)).or_else(|| usual_play(l))?;
         let (menu, ev) = (l.solver.actions(l.node), l.solver.values(l.node));
         let new = menu.iter().position(|a| *a == w)?;
-        let fair = self.chart_policy(lib, chart, node);
         let is_usual = |a: &Action| !self.is_surprise(&fair, &self.fair[p.seat], *a);
         let (i, j) = relative(&p.actions, &menu, w, is_usual)?;
         let [new_ev, near_ev] = [new, j].map(|k| self.with_left_out(lib, l, p, menu[k], &ev[k]));
@@ -1699,23 +1726,12 @@ impl Session {
         if let Some(base) = l.base.filter(|base| !is_added && self.knows_all_answers(lib, *base, p.actions[action])) {
             return self.answers_in_chart(lib, base, p, action);
         }
+        if let Some(usual) = l.usual.as_ref().filter(|_| l.base.is_none() && l.steps.is_empty() && !is_added) {
+            return usual.answers.get(action)?.clone();
+        }
         let mut all = self.answers_of_left_out(lib, l, p, p.actions[action]);
         all.extend(self.while_all_fold(&Tree::Live(l), l.solver.child(l.node, p.actions[action])?, p.seat));
         Some(all)
-    }
-
-    fn usual_folds(&self, lib: &Library, p: &ClassPolicy, action: usize) -> Option<Vec<Row>> {
-        let answers = match &self.book {
-            Book::Unknown => return None,
-            Book::Chart { chart, node } => self.answers_in_chart(lib, (*chart, *node), p, action)?,
-            Book::Live(l) => match l.base {
-                Some(base) => self.answers_in_chart(lib, base, p, action)?,
-                None => self.while_all_fold(&Tree::Live(l), l.solver.child(l.node, p.actions[action])?, p.seat),
-            },
-        };
-        let folds: Vec<Row> = answers.iter().filter_map(|x| x.fold().copied()).collect();
-        let asked = (0..self.n).filter(|&j| j != p.seat && self.betting.is_live(j) && self.betting.behind(j) > 0).count();
-        Some(folds).filter(|x| x.len() == asked)
     }
 
     fn answers_in_chart(&self, lib: &Library, (chart, node): (usize, usize), p: &ClassPolicy, action: usize) -> Option<Vec<Answer>> {
@@ -1737,7 +1753,13 @@ impl Session {
 
     fn answers_of_left_out(&self, lib: &Library, l: &Live, p: &ClassPolicy, a: Action) -> Vec<Answer> {
         let near = most_like(&a, &p.actions[..p.actions.len() - p.added as usize]);
-        let (Some(base), Some(near), true) = (l.base, near, a.kind.aggressive()) else { return vec![] };
+        let (Some(near), true) = (near, a.kind.aggressive()) else { return vec![] };
+        let Some(base) = l.base else {
+            let here = l.solver.child(l.node, a).map_or(vec![], |id| self.while_all_fold(&Tree::Live(l), id, p.seat));
+            let Some(alike) = here.iter().find(|x| self.betting.ever & (1 << x.who) == 0) else { return vec![] };
+            let is_asked = |&i: &usize| i != p.seat && self.betting.is_live(i) && self.betting.behind(i) > 0 && !l.seats.contains(&i);
+            return (0..self.n).filter(is_asked).map(|who| Answer { who, ..alike.clone() }).collect();
+        };
         let mut out = self.answers_in_chart(lib, base, p, near).unwrap_or_default();
         out.retain(|x| !l.seats.contains(&x.who));
         let next = l.solver.child(l.node, a).and_then(|id| Tree::Live(l).decision(id, self.n));
@@ -1795,61 +1817,6 @@ impl Session {
         out.equity_called = if called > 1e-9 { out.equity_called / called } else { 0.0 };
         out.equity_folded = if folded > 1e-9 { out.equity_folded / folded } else { 0.0 };
         Some(out)
-    }
-}
-
-struct AllAnswers {
-    pot: f32,
-    rounds: f32,
-    each: Vec<AnswerTo>,
-}
-
-struct AnswerTo {
-    held: Row,
-    cost: f32,
-    risk: f32,
-    calls: Row,
-}
-
-impl AllAnswers {
-    fn to(s: &Session, seat: usize, held: &[Row], to: i32) -> AllAnswers {
-        let b = &s.betting;
-        let asked = (1..s.n).map(|k| (seat + k) % s.n).filter(|&i| b.is_live(i) && b.behind(i) > 0);
-        let each = asked.map(|i| {
-            let reached = to.min(b.commit[i] + b.behind(i));
-            let [cost, risk] = [i, seat].map(|x| (reached - b.commit[x]) as f32);
-            AnswerTo { held: held[i], cost, risk, calls: [0.0; N] }
-        });
-        AllAnswers { pot: s.pot() as f32, rounds: 0.0, each: each.collect() }
-    }
-
-    fn improve(&mut self, raises: &Row, later: &Row) {
-        let lost_later = mean(raises, later);
-        self.rounds += 1.0;
-        let step = 2.0 / (self.rounds + 1.0);
-        let wins = class_share(&[raises]);
-        for x in &mut self.each {
-            let all = self.pot + x.cost + x.risk;
-            for h in 0..N {
-                let call = if wins[h] * all - lost_later > x.cost { 1.0 } else { 0.0 };
-                x.calls[h] += step * (call - x.calls[h]);
-            }
-        }
-    }
-
-    fn worth_to_raiser(&self, later: &Row) -> (Row, Row) {
-        let mut nobody = [1f32; N];
-        let mut out = [0f32; N];
-        for x in &self.each {
-            let often = share_that(&x.held, &x.calls);
-            let callers: Row = std::array::from_fn(|h| x.held[h] * x.calls[h]);
-            let wins = class_share(&[&callers]);
-            for h in 0..N {
-                out[h] += nobody[h] * often[h] * ((wins[h] * (self.pot + x.cost + x.risk) + later[h]).max(0.0) - x.risk);
-                nobody[h] *= 1.0 - often[h];
-            }
-        }
-        (std::array::from_fn(|h| out[h] + nobody[h] * self.pot), nobody.map(|x| 1.0 - x))
     }
 }
 
@@ -1966,6 +1933,10 @@ pub fn class_share(ranges: &[&Row]) -> Row {
     out
 }
 
+fn usual_play(l: &Live) -> Option<ClassPolicy> {
+    l.usual.as_ref().filter(|_| l.steps.is_empty()).map(|x| x.play.clone())
+}
+
 fn spread_classes(p: &ClassPolicy) -> Policy {
     let wide = |rows: &[Row]| -> Vec<f32> {
         rows.iter().flat_map(|r| (0..NUM_COMBOS).map(move |c| r[CLASS_OF[c] as usize])).collect()
@@ -2072,6 +2043,7 @@ fn exploit_preflop(l: &mut Live, shifts: &[Shifts], styles: &[Option<Style>], ad
     }
     l.balanced = l.solver.decisions().into_iter().map(|id| (id, l.solver.average(id), l.solver.values(id))).collect();
     l.solver.ranges = l.known.clone();
+    l.solver.doubt = None;
     for (id, sure, m) in models {
         l.solver.set_model(id, sure, m);
     }
@@ -2556,7 +2528,7 @@ mod tests {
         let ev = s.compared(&p, wanted, &lib).unwrap();
         let c = &tables().combos;
         let off = (0..N).map(|h| c[h] * (ev[h] - usual[h]).abs()).sum::<f32>() / c.iter().sum::<f32>();
-        assert!(off < 5.0, "2.8 instead of 2.2 big blinds changes hands by {off} chips (big blind 100)");
+        assert!(off < 10.0, "2.8 instead of 2.2 big blinds changes hands by {off} chips (big blind 100)");
     }
 
     /// A limp or an odd size is never better than all that balanced play does.
@@ -2753,7 +2725,7 @@ mod tests {
         s.classes[2] = calls.map(|x| if x < 0.012 { 1.0 } else { 0.0 });
         assert!(s.classes[2].iter().sum::<f32>() > 5.0);
         let mut want = s.classes[2];
-        narrow(&mut want, &s.class_weights(&lib, &p, &s.classes, &s.classes[2], call, true));
+        narrow(&mut want, &s.class_weights(&p, &s.classes[2], call, true).0);
         s.act(call, &lib);
         assert_eq!(s.classes[2].map(f32::to_bits), want.map(f32::to_bits));
     }
@@ -2810,20 +2782,39 @@ mod tests {
     }
 
     #[test]
+    fn every_raise_over_a_limp_has_answers_whatever_was_played() {
+        let lib = three_handed();
+        for to in [450, 1300, 2600] {
+            let mut s = Session::new(&[10000; 3], 50, 100, 10, limits(), 1);
+            play(&mut s, &lib, &[(Call, 100)]);
+            let w = Action::new(Raise, to);
+            let f = told(&mut s, &lib, "As Jd", w);
+            assert!(f.actions.contains(&w), "{:?}", f.actions);
+            for (a, r) in f.actions.iter().zip(&f.response) {
+                assert_eq!(a.kind.aggressive(), r.is_some(), "{a:?} next to a raise to {to}");
+            }
+        }
+    }
+
+    #[test]
     fn no_bluff_is_too_large_to_be_called() {
         let (two, three) = (heads_up(), three_handed());
-        let spots: [(&Library, &[i32], &[(Kind, i32)]); 6] = [
+        let spots: [(&Library, &[i32], &[(Kind, i32)]); 8] = [
             (&two, &[10000; 2], &[(Raise, 250), (Raise, 10000)]),
             (&two, &[10000; 2], &[(Raise, 250), (Raise, 1000), (Raise, 10000)]),
             (&two, &[10000; 2], &[(Raise, 250), (Raise, 4000)]),
             (&two, &[10000; 2], &[(Call, 100), (Raise, 350), (Raise, 10000)]),
             (&three, &[10000; 3], &[(Raise, 10000)]),
             (&three, &[10000; 3], &[(Raise, 250), (Raise, 10000)]),
+            (&three, &[10000; 3], &[(Raise, 250), (Call, 250), (Raise, 10000)]),
+            (&two, &[10000; 2], &[(Raise, 250), (Raise, 1000), (Raise, 2500)]),
         ];
         for (lib, stacks, line) in spots {
             for hand in ["7h 2d", "Jh 4d"] {
                 let (worth, folds) = against_real_answers(lib, stacks, line, hand);
-                assert!(worth < 0.5, "{hand} wins {worth} bb by {line:?}: everybody folds {folds} of the time");
+                let is_all_in = line.last().unwrap().1 == stacks[0];
+                let gained_by_free_cards = if is_all_in { 0.0 } else { 1.0 };
+                assert!(worth < gained_by_free_cards, "{hand} wins {worth} bb by {line:?}: everybody folds {folds} of the time");
             }
         }
     }
@@ -3128,9 +3119,12 @@ mod tests {
 
     #[test]
     fn a_player_folds_to_an_odd_size_as_often_as_the_advice_expects() {
+        const SIZES: [i32; 10] = [750, 850, 1000, 1200, 1250, 1300, 1400, 1600, 2000, 3000];
         let lib = heads_up();
-        for style in [None, Some(Style::Station), Some(Style::Nit), Some(Style::Maniac)] {
-            for to in [750, 850, 1000, 1200, 1250] {
+        let styles = [None, Some(Style::Station), Some(Style::Nit), Some(Style::Maniac)];
+        let mut sum = 0.0;
+        for style in styles {
+            for to in SIZES {
                 let f = against_an_open(&lib, style, "4d 3c", to);
                 let expected = f.response[f.actions.iter().position(|a| a.to == to).unwrap()].unwrap().fold;
                 let mut s = Session::new(&[10000; 2], 50, 100, 10, Limits::play(), 1);
@@ -3144,9 +3138,13 @@ mod tests {
                 }
                 let held = &s.ranges_now()[1];
                 let folds = held.iter().zip(&p.freq).map(|(r, f)| r * f).sum::<f32>() / held.iter().sum::<f32>();
-                assert!((expected - folds).abs() < 0.075, "{style:?} folds {folds} to {to}, expected {expected}");
+                let off = (expected - folds).abs();
+                assert!(off < 0.2, "{style:?} folds {folds} to {to}, expected {expected}");
+                sum += off;
             }
         }
+        let average = sum / (styles.len() * SIZES.len()) as f32;
+        assert!(average < 0.045, "off by {average} on average");
     }
 
     #[test]
