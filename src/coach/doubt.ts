@@ -22,7 +22,7 @@ const TOLD_AS_SPAN = 0.03;
 const SPAN_IN_ERRORS = 1.28;
 
 const CHART_ERROR_BB = 0.03;
-const UNSEEN_FLOP_ERROR = { one: 0.016, several: 0.04 } as const;
+const UNSEEN_FLOP_ERROR = { one: 0.016, several: 0.04, reraisedHeadsUp: 0.035, reraised: 0.055 } as const;
 
 const STRONG: ReadonlySet<MadeHand> = new Set<MadeHand>(['two-pair', 'trips', 'set', 'straight', 'flush', 'full-house', 'quads', 'straight-flush']);
 
@@ -113,12 +113,19 @@ export function gapError(facts: DecisionFacts, a: OptionFacts, b: OptionFacts): 
 
 export interface ChartSpot {
   readonly potBbOnceCalled: number;
+  readonly players: number;
   readonly rivals: number;
+  readonly raises: number;
   readonly canBetLater: boolean;
 }
 
+function unseenFlopError({ players, rivals, raises }: ChartSpot): number {
+  if (raises > 1) return players === 2 ? UNSEEN_FLOP_ERROR.reraisedHeadsUp : UNSEEN_FLOP_ERROR.reraised;
+  return rivals > 1 ? UNSEEN_FLOP_ERROR.several : UNSEEN_FLOP_ERROR.one;
+}
+
 /** The engine has the same rule for the decisions of real hands (`facts` in engine/src/session.rs). A test compares the two. */
-export function chartNoise(kind: ActionKind, { potBbOnceCalled, rivals, canBetLater }: ChartSpot): number {
-  if (!canBetLater || !(kind === 'call' || kind === 'check')) return CHART_ERROR_BB;
-  return Math.hypot(CHART_ERROR_BB, UNSEEN_FLOP_ERROR[rivals > 1 ? 'several' : 'one'] * potBbOnceCalled);
+export function chartNoise(kind: ActionKind, spot: ChartSpot): number {
+  if (!spot.canBetLater || !(kind === 'call' || kind === 'check')) return CHART_ERROR_BB;
+  return Math.hypot(CHART_ERROR_BB, unseenFlopError(spot) * spot.potBbOnceCalled);
 }

@@ -93,7 +93,9 @@ export function spotAfter(trail: Trail): ChartSpot {
   const price = Math.max(...Object.values(bets));
   return {
     potBbOnceCalled: potAfter(trail) + price - ((position && bets[position]) ?? 0),
+    players,
     rivals: rivals.length,
+    raises: stepsOf(trail).filter(({ kind }) => kind === 'raise').length,
     canBetLater: price < depth && rivals.some((seat) => (bets[seat] ?? 0) < depth),
   };
 }

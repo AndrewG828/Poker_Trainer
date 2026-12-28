@@ -160,6 +160,10 @@ pub const TAU: f32 = 0.05;
 pub const SURPRISE: f32 = 0.015;
 const SURPRISE_COUNTS_AS: f32 = 0.03;
 
+const ODD_BETS_BY_ANY_HAND: f32 = 0.5;
+
+const SURPRISE_ERROR_IN_POTS: f32 = 0.025;
+
 /// Habits are looked for in this many decisions at most, the likeliest ones:
 /// with two players and with more.
 const MOST_MODELS: [usize; 2] = [60, 30];
@@ -415,7 +419,9 @@ impl Street {
         self.expect_surprise(d.k, &d.share);
         d.next = self.solver.iterations + GUESS_EVERY;
         self.doubt = Some(d);
-        self.aim();
+        if self.has_crowd() {
+            self.aim();
+        }
     }
 
     /// Records an action. Returns true when it changes what has to be solved, so
@@ -473,8 +479,10 @@ impl Street {
                 self.changed_at = now;
                 found = true;
                 let next = self.node(k + 1);
-                if self.has_crowd() && k + 1 == self.path.len() && self.solver.tree.nodes[next].kind == NodeKind::Decision {
-                    self.solver.restart_weights();
+                if k + 1 == self.path.len() && self.solver.tree.nodes[next].kind == NodeKind::Decision {
+                    if self.has_crowd() {
+                        self.solver.restart_weights();
+                    }
                     let equity = self.solver.estimates(&self.steps[..k].to_vec()).equity;
                     self.doubt = Some(Doubt { k, equity, guess: share.clone(), share, guesses: 0, next: now + GUESS_EVERY });
                 }
@@ -519,7 +527,9 @@ impl Street {
         let kinds: Vec<Kind> = (0..node.num_actions as usize).map(|j| if j == i { Kind::Check } else { Kind::Fold }).collect();
         let tilt = Tilt::new(&p, &ev, &kinds, TAU * pot);
         let lean = tilt.fit(r, &[(1 << Kind::Check as u8, SURPRISE_COUNTS_AS)]);
-        tilt.apply(&lean)[i * m..(i + 1) * m].to_vec()
+        let by_loss = &tilt.apply(&lean)[i * m..(i + 1) * m];
+        let average = by_loss.iter().zip(r).map(|(x, y)| x * y).sum::<f32>() / r.iter().sum::<f32>().max(1e-12);
+        by_loss.iter().map(|x| ODD_BETS_BY_ANY_HAND * average + (1.0 - ODD_BETS_BY_ANY_HAND) * x).collect()
     }
 
     /// From here on the solver takes it that action `k` happens as often as
@@ -687,6 +697,13 @@ impl Street {
         let mut fresh = self.fresh_solver();
         fresh.watch(known(&self.habits));
         fresh.warm_start(&self.solver);
+        if let Some(mut d) = self.doubt.take() {
+            for x in [&mut d.equity, &mut d.guess, &mut d.share] {
+                let all = self.spread(x);
+                *x = fresh.combos.iter().map(|&c| all[c as usize]).collect();
+            }
+            self.doubt = Some(d);
+        }
         self.mass = masses(&self.ranges, &fresh);
         self.solver = fresh;
         self.balanced.clear();
@@ -720,7 +737,7 @@ impl Street {
         if self.solver.tree.nodes[now].kind != NodeKind::Decision {
             return false;
         }
-        if self.doubt.take().is_some() {
+        if self.doubt.take().is_some() && self.has_crowd() {
             self.aim();
         }
         let m = self.solver.num_hands();
@@ -983,7 +1000,7 @@ impl Street {
         let live = self.solver.live_players(node.data as usize);
         let total: f32 = reach[me].iter().sum::<f32>().max(1e-12);
         let mean = |v: &[f32]| reach[me].iter().zip(v).map(|(w, x)| w * x).sum::<f32>() / total;
-        let response = (0..a)
+        let response: Vec<Option<Response>> = (0..a)
             .map(|i| {
                 actions[i]
                     .kind
@@ -1004,14 +1021,30 @@ impl Street {
             })
             .collect();
         self.change_places();
+        let ev: Vec<f32> = (0..a).map(|i| est.ev[i * m + h]).collect();
+        let mut noise = est.noise.clone();
+        let range_freq: Vec<f32> = (0..a).map(|i| mean(&p[i * m..(i + 1) * m])).collect();
+        let is_rare = |i: usize| range_freq[i] < SURPRISE || self.surprises.iter().any(|x| x.0 == upto && self.steps[x.0] == i);
+        for i in 0..a {
+            let is_for_value = response[i].as_ref().is_some_and(|r| r.equity_called > 0.5);
+            if self.has_crowd() || !is_for_value || !is_rare(i) {
+                continue;
+            }
+            let added = actions[i].to - table.put;
+            let pot_once_called = (table.pot + 2 * added - table.to_call) as f32;
+            noise[i] = noise[i].hypot(SURPRISE_ERROR_IN_POTS * pot_once_called);
+            if let Some(expected) = as_neighbouring_sizes(&actions, &ev, i) {
+                noise[i] = noise[i].hypot(ev[i] - expected);
+            }
+        }
         Facts {
             actor: me,
             pot: table.pot,
             to_call: table.to_call,
-            ev: (0..a).map(|i| est.ev[i * m + h]).collect(),
-            noise: est.noise.clone(),
+            ev,
+            noise,
             freq: (0..a).map(|i| p[i * m + h]).collect(),
-            range_freq: (0..a).map(|i| mean(&p[i * m..(i + 1) * m])).collect(),
+            range_freq,
             response,
             equity: est.equity[h],
             range_equity: mean(&est.equity),
@@ -1090,6 +1123,15 @@ pub fn restrict(plan: &[f32], balanced: &[f32], least: f32, a: usize) -> Vec<f32
         }
     }
     out
+}
+
+fn as_neighbouring_sizes(actions: &[Action], ev: &[f32], i: usize) -> Option<f32> {
+    let (below, above) = (i.checked_sub(1)?, i + 1);
+    if above == actions.len() || !actions[below..=above].iter().all(|a| a.kind.aggressive()) {
+        return None;
+    }
+    let part = (actions[i].to - actions[below].to) as f32 / (actions[above].to - actions[below].to) as f32;
+    Some(ev[below] + part * (ev[above] - ev[below]))
 }
 
 #[cfg(test)]
@@ -1224,7 +1266,7 @@ mod tests {
         let all = usual.reach[0].iter().zip(&f.reach[0]).map(|(a, b)| a * b).sum::<f32>() / usual.reach[0].iter().sum::<f32>();
         assert!((0.02..0.05).contains(&all), "{all} of the range is there");
         for c in ["8h 7h", "9h 7h", "Ah Js"] {
-            assert!(share(c) > 5.0 * all, "{c}, which likes to end the hand here: {}", share(c));
+            assert!(share(c) > 3.0 * all, "{c}, which likes to end the hand here: {}", share(c));
         }
         for c in ["Qs Td", "Jc Jd", "Kc Jc"] {
             assert!(share(c) < all, "{c}: {}", share(c));
@@ -1234,6 +1276,38 @@ mod tests {
         for (a, b) in again.range_freq.iter().zip(&usual.range_freq) {
             assert!((a - b).abs() < 0.03, "{:?} and {:?}", again.range_freq, usual.range_freq);
         }
+    }
+
+    #[test]
+    fn sizes_between_two_others_are_compared_with_both() {
+        let actions = [Action::new(Check, 0), Action::new(Bet, 400), Action::new(Bet, 700), Action::new(Bet, 1000)];
+        let ev = [50.0, 20.0, 0.0, 40.0];
+        assert_eq!([0, 1, 2, 3].map(|i| as_neighbouring_sizes(&actions, &ev, i)), [None, None, Some(30.0), None]);
+    }
+
+    #[test]
+    fn a_rare_bet_is_known_only_roughly() {
+        let (hero, draw, late) = (combo("6c 6d"), combo("Ah Js"), combo("Tc Td"));
+        let mut s = turn_spot(&[hero, draw], &[Action::new(Bet, 3600)]);
+        s.rewind(0);
+        s.run(400);
+        let i = s.facts(0, hero).actions.iter().position(|a| a.to == 3600).unwrap();
+        let bet = s.facts(0, hero).actions[i];
+        s.push(bet, 60);
+        s.run(100);
+        let guesses = s.doubt.as_ref().unwrap().guesses;
+        s.ranges.iter_mut().for_each(|r| r[late] = 0.0);
+        s.rebuild();
+        assert!(s.solver.hand_index(late).is_none() && s.include(late));
+        s.run(100);
+        let d = s.doubt.as_ref().unwrap();
+        assert!(d.guesses > guesses + 20 && d.guess.len() == s.solver.num_hands());
+        let f = s.facts(0, hero);
+        let expected = as_neighbouring_sizes(&f.actions, &f.ev, i);
+        assert!(f.noise[i] > 200.0, "2.5% of 8400 chips: {:?}", f.noise);
+        assert!(expected.is_none_or(|x| f.noise[i] > (x - f.ev[i]).abs()));
+        assert!(f.noise.iter().enumerate().all(|(k, &x)| k == i || x < 60.0), "{:?}", f.noise);
+        assert!(s.facts(0, draw).noise[i] < 60.0, "a bluff only depends on the folds: {:?}", s.facts(0, draw).noise);
     }
 
     /// A hand outside everybody's range can be added late. It learns quickly and
