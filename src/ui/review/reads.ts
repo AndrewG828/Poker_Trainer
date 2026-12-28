@@ -1,5 +1,6 @@
 /** What changes against the players who are really there, read off the facts for the screens. */
-import { usualPlay } from '@/coach/goodRead';
+import { realGain, type Comparison } from '@/coach/differences';
+import { comparedWithUsual, earnsMore } from '@/coach/goodRead';
 import { isClearlyBetter } from '@/coach/grade';
 import { asTheyPlay } from '@/coach/reads';
 import { readSpot } from '@/coach/spot';
@@ -33,12 +34,18 @@ export function compareReal(plays: readonly RealPlay[]): readonly Side[] {
   ];
 }
 
-/** What a good read has earned more than the usual play, the one the words compare it with. 0 where it is only just as good. */
-function earned({ facts, verdict }: ReviewedDecision): Cents {
-  const real = asTheyPlay(facts);
-  if (!real) return 0;
-  const [mine, usual] = [facts.chosen, usualPlay(readSpot(facts, verdict, 'standard'))].map((i) => real.options[i]);
-  return isClearlyBetter(real, mine, usual) ? mine.ev - usual.ev : 0;
+type Judged = Pick<ReviewedDecision, 'facts' | 'verdict'>;
+
+/** Next to the usual play, the one the words compare it with. */
+const compared = ({ facts, verdict }: Judged): Comparison => comparedWithUsual(readSpot(facts, verdict, 'standard'));
+
+/** What balanced play calls an error, and what earns more against these players. */
+export const isGoodRead = (decision: Judged): boolean => decision.verdict.read === true && earnsMore(compared(decision));
+
+/** What a good read has earned more than the usual play. 0 where it is only just as good. */
+function earned(decision: ReviewedDecision): Cents {
+  const c = compared(decision);
+  return isClearlyBetter(c.real, c.real.options[c.play], c.real.options[c.other]) ? realGain(c) : 0;
 }
 
 /**

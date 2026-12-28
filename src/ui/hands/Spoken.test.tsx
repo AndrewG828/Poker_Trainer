@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ReviewedDecision } from '@/coach/types';
 import { sampleReview } from '@/store/testing';
 import { GRADE_WORDS } from '@/ui/kit';
+import { goodRead } from '@/ui/review/testing';
 import { Spoken } from './Spoken';
 
 let root: Root;
@@ -47,6 +48,5 @@ it('says the verdict however the decision was reached', () => {
 });
 
 it('calls an error that is right against these players a good read', () => {
-  const read: ReviewedDecision = { ...JUDGED, verdict: { ...JUDGED.verdict, grade: 'good', read: true } };
-  expect(hear(3, read)).toContain(`Good read. ${read.text.headline}.`);
+  expect(hear(3, goodRead())).toContain(`Good read. ${goodRead().text.headline}.`);
 });

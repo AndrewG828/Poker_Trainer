@@ -93,7 +93,7 @@ export function Replayer({ record, start, children }: ReplayerProps) {
             <>
               <span className="hr-grade">
                 <GradeGlyph grade={judged.verdict.grade} size={18} />
-                {gradeWord(judged.verdict)}
+                {gradeWord(judged)}
               </span>{' '}
               <span className="hr-headline">{judged.text.headline}</span>
             </>

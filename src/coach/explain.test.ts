@@ -280,13 +280,13 @@ describe('a great find', () => {
 });
 
 describe('next to players with a style of their own', () => {
-  it('praises what only they make right as a good read, with the word for it', () => {
+  it('praises what only they make right as a good read, with the word for it, if it is worth more than the usual play', () => {
     for (const { facts, praise } of READ_CASES) {
       for (const level of LEVELS) {
         const { id, headline, body, terms } = explained(facts, level);
         expect(id === 'GOOD_READ').toBe(praise !== undefined);
         if (!praise) continue;
-        expect(headline).toMatch(/^Good read: /);
+        expect(headline).toMatch(praise[0].startsWith('Good read') ? /^Good read: / : /^About as good as /);
         expect(body).toMatch(/^Balanced play \w+/);
         expect(terms).toEqual(expect.arrayContaining(['exploit', 'gto']));
         expect(terms.filter((term) => !GLOSSARY[term])).toEqual([]);

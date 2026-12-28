@@ -7,10 +7,11 @@ import { GradeGlyph } from '@/ui/kit';
 import { gradeWord, STREET_NAMES } from './words';
 
 /** "River: Blunder, costs about 4 bb" */
-export function describe({ facts, verdict }: ReviewedDecision, units: AmountUnits): string {
+export function describe(decision: ReviewedDecision, units: AmountUnits): string {
+  const { facts, verdict } = decision;
   const cost = costOf(verdict.lossBb, units.bb);
   const costs = cost > 0 ? `, costs ${verdict.unsure ? 'at least' : 'about'} ${formatAmountWithUnit(cost, units)}` : '';
-  return `${STREET_NAMES[facts.street]}: ${gradeWord(verdict)}${costs}`;
+  return `${STREET_NAMES[facts.street]}: ${gradeWord(decision)}${costs}`;
 }
 
 interface DotProps {

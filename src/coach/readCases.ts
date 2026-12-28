@@ -481,6 +481,16 @@ const ERRORS: readonly ReadCase[] = [
     note: ['Re-raise: they fold too often', 'Against Stella, raising to 11 bb beats folding by about 0.7 bb. Against balanced play it costs about 0.5 bb, so keep it for players like Stella.'],
   },
   {
+    situation: 'Before the flop, a re-raise that is only about as good as folding against a nit',
+    facts: against(
+      'nit',
+      facing({ street: 0, spot: 'vs-open', position: 'BTN', hole: hole('7d6c'), pot: 700, toCall: 400, front: 100, had: 0.32, likes: 0.24, did: 'bet', inPosition: true, bet: { to: 1500, fold: 0.39, called: 0.33, ev: -60 } }),
+      { had: 0.27, quiet: 0.2, noise: 10, answers: [{ fold: 0.41, called: 0.33, ev: -14 }] },
+    ),
+    praise: ['About as good as folding', 'Balanced play folds here, but raising to 15 bb loses about 0.1 bb against Gus, not 0.6 bb.'],
+    note: ['About as good as folding', 'Against Gus, raising to 15 bb is about as good as folding. Against balanced play raising to 15 bb costs about 0.6 bb, so keep it for players like Gus.'],
+  },
+  {
     situation: 'River, a small bet with a strong hand that a nit still pays',
     facts: against(
       'nit',

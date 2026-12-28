@@ -3,7 +3,7 @@ import type { OptionFacts } from '@/brain/types';
 import { bet, isLimp, type Comparison, type Difference } from './differences';
 import { optionClass } from './facts';
 import { EAGER } from './people';
-import { betWord } from './phrases';
+import { betWord, playing } from './phrases';
 import { capital } from './words';
 
 const winsWhenCalled = (o: OptionFacts): boolean => (o.response?.equityWhenCalled ?? 0) >= 0.5;
@@ -42,6 +42,12 @@ export function headlineOf({ s, real, players, play, other }: Comparison, why: D
     }
   }
 }
+
+/** "About as good as folding": right against these players, but not better than the other play. */
+export const evenHeadline = ({ s, real, play, other }: Comparison): string => {
+  const [mine, than] = [real.options[play], real.options[other]].map(optionClass);
+  return mine === than ? 'This size works here too' : `About as good as ${playing(s, than)}`;
+};
 
 /** "Still a call", "Still the bigger bet": the advice of balanced play holds. */
 export function sameAdvice({ s, real, play, other }: Comparison): string {

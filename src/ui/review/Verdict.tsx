@@ -4,6 +4,7 @@ import { costOf } from '@/coach/words';
 import { formatAmountWithUnit } from '@/poker/format';
 import type { AmountUnits } from '@/poker/format';
 import { EyeIcon, GradeBadge } from '@/ui/kit';
+import { isGoodRead } from './reads';
 import { STREET_NAMES } from './words';
 
 interface HeadProps {
@@ -37,7 +38,7 @@ export function VerdictHead({ decision, units }: VerdictProps) {
       eyebrow={
         <>
           <GradeBadge grade={verdict.grade} />
-          {verdict.read && (
+          {isGoodRead(decision) && (
             <span className="rv-read-mark">
               <EyeIcon size={18} />
               <span className="sr-only"> read</span>

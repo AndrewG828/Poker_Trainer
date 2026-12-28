@@ -2,11 +2,11 @@
 import type { DecisionFacts, OptionFacts } from '@/brain/types';
 import { betAt, comesTo, difference, realGain, results, usualGain, type Comparison, type Difference } from './differences';
 import { chosenOption, foldsAreKnown, highestEv, optionClass } from './facts';
-import { usualPlay } from './goodRead';
+import { comparedWithUsual, earnsMore } from './goodRead';
 import { betterAgainstThem, gapTolerance, IN_MIX, isClearlyBetter } from './grade';
 import { named, playersOf, say } from './people';
 import { average, doing } from './phrases';
-import { headlineOf, sameAdvice } from './readHeadline';
+import { evenHeadline, headlineOf, sameAdvice } from './readHeadline';
 import { asTheyPlay } from './reads';
 import { readSpot } from './spot';
 import type { Level, ReadNote, Verdict } from './types';
@@ -174,7 +174,7 @@ function excused(c: Comparison): Words {
   const gain = realGain(c);
   const result = isBetter ? `${mine} beats ${than} by about ${average(s, gain)}` : `${mine} is ${gain > 0 ? 'at least' : 'about'} as good as ${than}`;
   const cost = `against balanced play ${isBetter ? 'it' : mine} costs about ${average(s, s.behindBest)}, so keep it for players like ${players.length > 2 ? 'these' : who}`;
-  return { headline: headlineOf(c, difference(c)), body: sentences(`against ${who}, ${result}`, cost) };
+  return { headline: earnsMore(c) ? headlineOf(c, difference(c)) : evenHeadline(c), body: sentences(`against ${who}, ${result}`, cost) };
 }
 
 /* ------------------------------------------------------------------ */
@@ -213,7 +213,7 @@ export function readNote(facts: DecisionFacts, verdict: Verdict, level: Level, u
     return note(against.play, realGain(against), advice(against));
   }
   if (verdict.trivial || !verdict.free) return null;
-  if (verdict.read) return note(mine, 0, excused({ s, real, players, play: mine, other: usualPlay(s) }));
+  if (verdict.read) return note(mine, 0, excused(comparedWithUsual(s)));
   const other = alternativeTo(real, mine);
   return other < 0 ? null : note(mine, 0, same({ s, real, players, play: mine, other }));
 }

@@ -2,11 +2,12 @@
 import type { DecisionFacts, RangeClass, SpotKind } from '@/brain/types';
 import { inFront, trust } from '@/coach/facts';
 import { at, count, toTenths } from '@/coach/words';
-import type { ReadNote, ReviewedDecision, Verdict } from '@/coach/types';
+import type { ReadNote, ReviewedDecision } from '@/coach/types';
 import { columnStyle, formatAmount, formatAmountWithUnit } from '@/poker/format';
 import type { AmountUnits, NumberStyle } from '@/poker/format';
 import type { Cents, Street } from '@/poker/types';
 import { GRADE_WORDS } from '@/ui/kit';
+import { isGoodRead } from './reads';
 
 export const STREET_NAMES: Readonly<Record<Street, string>> = { 0: 'Preflop', 1: 'Flop', 2: 'Turn', 3: 'River' };
 
@@ -81,8 +82,8 @@ export function solutionNote(facts: DecisionFacts): string {
   return `A good approximation: with ${count(facts.opponents + 1)} players there is no exact solution.`;
 }
 
-/** The word for a grade. What balanced play calls an error, but was right against these players, is praised for it. */
-export const gradeWord = ({ grade, read }: Pick<Verdict, 'grade' | 'read'>): string => (read ? 'Good read' : GRADE_WORDS[grade]);
+/** The word for a grade. What balanced play calls an error, but was better against these players, is praised for it. */
+export const gradeWord = (decision: Pick<ReviewedDecision, 'facts' | 'verdict'>): string => (isGoodRead(decision) ? 'Good read' : GRADE_WORDS[decision.verdict.grade]);
 
 /** A headline for the middle of a sentence. Hands like "AK" keep their capitals. */
 export const inSentence = (headline: string): string => (/^[A-Z][a-z]/.test(headline) ? headline.charAt(0).toLowerCase() + headline.slice(1) : headline).replace(': ', ', ');

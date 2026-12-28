@@ -21,7 +21,7 @@ export function Spoken({ frame, text, judged }: SpokenProps) {
   return (
     <p className="sr-only" role="status">
       {!isTold && `${text}. `}
-      {judged && `${gradeWord(judged.verdict)}. ${judged.text.headline}.`}
+      {judged && `${gradeWord(judged)}. ${judged.text.headline}.`}
     </p>
   );
 }

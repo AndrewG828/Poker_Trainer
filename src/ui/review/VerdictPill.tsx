@@ -12,7 +12,7 @@ export function VerdictPill({ decision, bb, onClick }: VerdictPillProps) {
   return (
     <Pill className="rv-pill" icon={<GradeGlyph grade={verdict.grade} size={20} />} onClick={onClick}>
       <span className="sr-only">{STREET_NAMES[facts.street]}: </span>
-      {gradeWord(verdict)}
+      {gradeWord(decision)}
       <Cost decision={decision} units={units} />
     </Pill>
   );

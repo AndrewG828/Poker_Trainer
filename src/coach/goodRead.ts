@@ -5,6 +5,7 @@ import { highestEv, isInRange, ofClass, optionClass, played } from './facts';
 import { named, playersOf } from './people';
 import { average, betWord, chips, doing, isVisible } from './phrases';
 import { firstPoints } from './points';
+import { evenHeadline } from './readHeadline';
 import { asTheyPlay } from './reads';
 import type { Spot } from './spot';
 import type { ActionClass, Explanation, TermKey } from './types';
@@ -48,21 +49,29 @@ function name(s: Spot, usual: OptionFacts): string {
   return `${betWord(s)} ${action.to > usual.action.to ? 'bigger' : 'smaller'}`;
 }
 
+/** What the hero did next to what balanced play mostly does. */
+export const comparedWithUsual = (s: Spot): Comparison => ({
+  s,
+  real: asTheyPlay(s.facts) ?? s.facts,
+  players: playersOf(s.facts),
+  play: s.facts.options.indexOf(s.me),
+  other: usualPlay(s),
+});
+
+/** Against these players the hero's play is worth more than the other one, by an amount that can be seen. */
+export const earnsMore = (c: Comparison): boolean => isVisible(c.s, realGain(c));
+
 /** The play as the coach sees it: right here, for this reason, and what balanced play does instead. */
 export function goodRead(s: Spot): Explanation {
-  const { facts } = s;
-  const real = asTheyPlay(facts) ?? facts;
-  const players = playersOf(facts);
-  const c: Comparison = { s, real, players, play: facts.options.indexOf(s.me), other: usualPlay(s) };
-  const usual = facts.options[c.other];
+  const c = comparedWithUsual(s);
+  const usual = s.facts.options[c.other];
   const why = difference(c);
-  const gain = realGain(c);
   // Where the size of the usual bet is named already, "that" is enough.
   const reason = optionClass(usual) === s.did ? why?.text.replace(betAt(c, c.other), 'that') : why?.text;
-  const plain = `against ${named(players)} ${doing(s, s.me)} is ${isVisible(s, gain) ? `worth about ${average(s, gain)} more` : 'about as good'}`;
+  const plain = `against ${named(c.players)} ${doing(s, s.me)} is ${earnsMore(c) ? `worth about ${average(s, realGain(c))} more` : 'about as good'}`;
   return {
     id: 'GOOD_READ',
-    headline: `Good read: ${name(s, usual)}`,
+    headline: earnsMore(c) ? `Good read: ${name(s, usual)}` : evenHeadline(c),
     body: `Balanced play ${does(s, usual)} here, but ${reason ?? plain}.`,
     // All other observations are about balanced opponents.
     points: firstPoints(s, ['price', 'folds', 'options', 'range', 'makeup', 'blockers', 'next', 'rank']),

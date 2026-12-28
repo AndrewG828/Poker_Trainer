@@ -43,7 +43,7 @@ function Mark({ mark: { street, decision }, units, isReviewing, guard, onDecisio
       guard={guard}
       disabled={!decision || isReviewing}
       data-pending={(!decision && isReviewing) || undefined}
-      aria-label={verdict && `${STREETS[street]}: ${gradeWord(verdict)}${cost > 0 ? `, ${spoken(units)(-cost)}` : ''}`}
+      aria-label={decision ? `${STREETS[street]}: ${gradeWord(decision)}${cost > 0 ? `, ${spoken(units)(-cost)}` : ''}` : undefined}
       icon={verdict ? <GradeGlyph grade={verdict.grade} size={18} /> : <span className="dock-pending" />}
       detail={cost > 0 ? shortAmount(-cost, units) : words ?? (isReviewing ? 'Grading' : 'No verdict')}
       onPress={() => decision && onDecision(decision)}

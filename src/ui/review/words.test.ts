@@ -7,7 +7,7 @@ import { reviewDecision } from '@/coach/review';
 import { decision, option, villain } from '@/coach/testing';
 import type { Level } from '@/coach/types';
 import type { AmountUnits } from '@/poker/format';
-import { goodRead, missed } from './testing';
+import { againstOtis, goodRead, missed } from './testing';
 import { advice, briefAdvice, className, formatAverage, formatAverageWithUnit, gradeWord, habitNote, situation, solutionNote, spokenAdvice } from './words';
 
 const BB: AmountUnits = { units: 'bb', bb: 100 };
@@ -75,9 +75,12 @@ describe('habitNote', () => {
 });
 
 describe('gradeWord', () => {
-  it('praises what is only right against these players for the read', () => {
-    expect(gradeWord(goodRead().verdict)).toBe('Good read');
-    expect(gradeWord({ grade: 'good' })).toBe('Good');
+  it('praises what is only right against these players for the read, unless it is worth no more than balanced play', () => {
+    expect(gradeWord(goodRead())).toBe('Good read');
+    const facts = againstOtis(2);
+    const reads = facts.reads && { ...facts.reads, options: facts.reads.options.map((o, i) => (i === 1 ? { ...o, ev: 978 } : o)) };
+    expect(gradeWord({ ...goodRead(), facts: { ...facts, reads } })).toBe('Good');
+    expect(gradeWord({ ...goodRead(), verdict: { ...goodRead().verdict, read: undefined } })).toBe('Good');
   });
 });
 
