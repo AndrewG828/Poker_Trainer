@@ -9,7 +9,7 @@ import { handShares, highestEv, isInRange, LIVE, ofClass, optionClass, played, w
 import { quietEv } from './price';
 import { asTheyPlay } from './reads';
 import type { ActionClass, Grade, Level, Verdict } from './types';
-import { lossIn } from './words';
+import { lossIn, toTenths } from './words';
 
 /** From here on an action is a regular part of the mix. It costs nothing, unless the gap is too large to be solver error. */
 export const IN_MIX = 0.1;
@@ -22,6 +22,7 @@ const POT_FLOOR = 12;
 const NOISE_FACTOR = 2.33;
 const MOST_NOISE = 0.08;
 export const CLEARLY_AHEAD_BB = 0.05;
+const CLOSE_BB = 0.2;
 /** Share of an option that counts as "always". */
 const PURE = 0.97;
 /** In big blinds: the smallest amount a text can print. Advice has to be worth that much. */
@@ -55,6 +56,18 @@ export function gapTolerance(facts: DecisionFacts, a: OptionFacts, b: OptionFact
 export function balancedTolerance(facts: DecisionFacts, a: OptionFacts, b: OptionFacts): number {
   const usual = gapTolerance(facts, a, b);
   return facts.street === 0 ? usual : Math.max(usual, gapError(facts, a, b) / facts.bb + LEAST_LOSS_BB);
+}
+
+function mayBeEqual(facts: DecisionFacts, o: OptionFacts, best: OptionFacts): boolean {
+  const gap = (best.ev - o.ev) / facts.bb;
+  return Math.abs(gap) <= balancedTolerance(facts, o, best) && (o.freq >= IN_MIX || gap <= CLOSE_BB);
+}
+
+/** Nobody can tell the option from the best one, and no option that shows the same average or a better one is surely worse. */
+export function isAsGood(facts: DecisionFacts, o: OptionFacts, best: OptionFacts): boolean {
+  const shown = ({ ev }: OptionFacts): number => toTenths(ev, facts.bb);
+  const isSurelyWorse = (other: OptionFacts): boolean => other.ev < best.ev && !mayBeEqual(facts, other, best);
+  return o === best || (mayBeEqual(facts, o, best) && !facts.options.some((other) => isSurelyWorse(other) && shown(other) >= shown(o)));
 }
 
 export function certainGap(facts: DecisionFacts, a: OptionFacts, b: OptionFacts): number {

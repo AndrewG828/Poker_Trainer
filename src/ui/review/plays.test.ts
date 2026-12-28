@@ -52,6 +52,24 @@ describe('playsOf', () => {
     expect(plays(close, 1).map((p) => p.behind)).toEqual(['same', 'same']);
   });
 
+  const blind = (raise: number, call: number, freq = 0) =>
+    decision({
+      street: 0,
+      spot: 'vs-open',
+      pot: 350,
+      toCall: 150,
+      options: [option('fold', { to: 100, freq: 1 - freq }), option('call', { to: 250, ev: call, freq, noise: 10 }), option('raise', { to: 1000, ev: raise, noise: 3 })],
+    });
+  const behind = (facts: DecisionFacts): readonly unknown[] => plays(facts, 0).map((p) => p.behind);
+
+  it('never calls equal what shows the same average as a play that is surely worse, or a lower one', () => {
+    expect(behind(blind(-16.5, -17.5))).toEqual([16.5, 17.5, 'same']);
+    expect(behind(blind(-14.4, -13.6))).toEqual([14.4, 13.6, 'same']);
+    expect(behind(blind(-16.5, -17.5, 0.2))).toEqual([16.5, 17.5, 'same']);
+    expect(behind(blind(-25, -17.5))).toEqual([25, 'same', 'same']);
+    expect(behind(blind(60, -17.5))).toEqual([-60, 'same', 'same']);
+  });
+
   it('knows the folds only of bets', () => {
     expect(plays(river(0), 2).map((p) => p.folds)).toEqual([0.4, 0.4, 0.4, null]);
   });

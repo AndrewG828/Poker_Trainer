@@ -1,7 +1,7 @@
 /** The options of a decision as the review shows them: name, colour, how often, what they are worth. */
 import type { DecisionFacts, OptionFacts } from '@/brain/types';
 import { addedBy, byAggression, inFront, optionClass, withSoundCalls } from '@/coach/facts';
-import { balancedTolerance, IN_MIX } from '@/coach/grade';
+import { isAsGood } from '@/coach/grade';
 import type { Verdict } from '@/coach/types';
 import { formatAmount } from '@/poker/format';
 import type { AmountUnits } from '@/poker/format';
@@ -72,8 +72,6 @@ function colorsOf(facts: DecisionFacts): readonly string[] {
   });
 }
 
-const CLOSE_BB = 0.2;
-
 interface Judged {
   readonly facts: DecisionFacts;
   readonly verdict: Pick<Verdict, 'best'>;
@@ -86,12 +84,7 @@ export function playsOf({ facts: raw, verdict }: Judged, units: AmountUnits): re
   const colors = colorsOf(facts);
   const seen = new Set<string>();
 
-  const behindBest = (o: OptionFacts): Cents | 'same' => {
-    if (!best || o === best) return 'same';
-    const gap = best.ev - o.ev;
-    const isLevel = Math.abs(gap) <= balancedTolerance(facts, o, best) * facts.bb;
-    return isLevel && (o.freq >= IN_MIX || gap <= CLOSE_BB * facts.bb) ? 'same' : gap;
-  };
+  const behindBest = (o: OptionFacts): Cents | 'same' => (!best || isAsGood(facts, o, best) ? 'same' : best.ev - o.ev);
   const uniqueLabel = (o: OptionFacts): string => {
     let label = labelOf(facts, o, units);
     // Two sizes can round to the same number. The invisible space keeps them two lines for React.
