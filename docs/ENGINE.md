@@ -27,9 +27,13 @@ The app ships twelve charts: stacks of 12, 20, 35, 60, 100 and 200 big blinds, e
 
 Whatever the charts do not contain (limps, odd raise sizes, uneven stacks) is solved on the spot, starting from the ranges at that moment. The same goes for answers to plays that balanced play makes less than 1.5% of the time, or 3% for a raise by somebody who had only called before: a chart has no good answer to something that hardly ever happens in it. After such a play, hands that gave up next to nothing earlier in the hand count again, so nobody forgets that aces may have limped. A call that ends the betting needs no solve: its value is plain arithmetic with the chances of winning.
 
-Which hands raise like that, balanced play cannot say. The engine takes it that they are the ones that lose least by this very raise, when everybody answers it as well as they can. What a hand loses depends on the answers, and the best answers depend on the hands, so both are worked out together, in 60 rounds. That leaves no room for a raise that is simply too large to be called: if everybody gave up against it, bad hands would gain most by it, so they would be among those that make it, and it would have to be called more often. The same view takes over step by step for raises that are 1.3 to 2.6 times as large as usual. Up to there they are taken for the usual ones, only made less often and with better hands. A limp where balanced play never limps could be anything that is worth playing. Aces, kings and other big hands count six times as much there as the rest. With less, limping with aces and raising later would beat raising at once.
+Which hands raise to an odd size, balanced play cannot say. The engine takes it that every hand does so the more readily, the less it loses by this very raise compared with its best alternative. What a hand loses depends on the answers, and the best answers depend on the hands, so both are worked out together: after every round of the solve, each hand's share in the raise is set again by how it has done so far against the answers so far. That holds for every raise to a size that neither the chart nor the solve before it contains, and takes half as much work again. A raise of the usual size is taken for what it is.
 
-A solve on the spot has only a few players and a small list of sizes. Left to itself it would play many more hands than a full table allows, and with an odd size hardly any. So where the chart fits, it says what the player to act does, and the solve works out how the others answer that. Players it has no room for answer as the chart says, or like the next player in the solve where the size is far from the one in the chart. A raise that the chart does not have is worth as much as the closest one it has, plus the difference the solve finds between the two, and never more than balanced play gets. `engine/examples/answers.rs` compares the answers the coach expects with what the bots do ([below](#how-good-is-it)).
+This leaves no room for a raise that is simply too large to be called. If everybody gave up against it, bad hands would gain most by it, so they would be among those that make it, and it would have to be called more often. In 308 situations with raises to odd sizes, up to all-in, a weak hand gains 0.001 big blinds by one on average. When the range of such a raise was guessed in advance, it was 0.57.
+
+A limp where balanced play never limps could be anything that is worth playing. Aces, kings and other big hands count six times as much there as the rest. With less, limping with aces and raising later would beat raising at once.
+
+A solve on the spot has only a few players and a small list of sizes. Left to itself it would play many more hands than a full table allows, and with an odd size hardly any. So where the chart fits, it says what the player to act does, and the solve works out how the others answer that. Where no chart fits, a first solve without the odd size takes its place. Players it has no room for answer as the chart says, or like the next player in the solve where the size is far from the one in the chart. A raise that the chart does not have is worth as much as the closest one it has, plus the difference the solve finds between the two, and never more than balanced play gets. `engine/examples/answers.rs` compares the answers the coach expects with what the bots do ([below](#how-good-is-it)).
 
 ## After the flop
 
@@ -89,7 +93,7 @@ The grade depends on what the decision cost compared with the best option, measu
 
 A difference within this error costs nothing. If it is larger, but at most two and a half times as large as the error, only what the error leaves of it counts as given up, the review says "at least", and the word is one step milder than for a loss that is certain: a mistake where that would be a blunder, and an inaccuracy where it would be a mistake. Everything beyond that counts in full, so folding the best hand or calling with nothing stays a mistake or a blunder. What a play gives up is measured against the option that is ahead of it by most after its own error is taken off, so one option with rough numbers cannot hide a loss against another.
 
-Before the flop a call that leads to more betting is known to 1.6% of the pot against one opponent and to 4% against several. The call of a reraise is known less well: to 3.5% of the pot with two players and to 5.5% at a larger table, where single hands were off by 3 to 9% when they were checked against solved flops. There the coach allows for more: a difference costs nothing up to about 2.3 times this error, or twice against several, where the allowance ends at 8% of the pot. The milder word holds up to about 3.8 times the error, or 3.5 times against several.
+Before the flop a call that leads to more betting is known to 1.6% of the pot against one opponent and to 4% against several. The call of a reraise is known less well: to 3.5% of the pot with two players and to 5.5% at a larger table, where single hands were off by 3 to 9% when they were checked against solved flops. There the coach allows for more: a difference costs nothing up to about 2.3 times this error, or twice against several, where the allowance ends at 8% of the pot. The milder word holds up to about 3.8 times the error, or 3.5 times against several. What a raise to an odd size is worth is known to 0.1 big blinds plus 3% of what the hand wins, and only the wrong size is no blunder there unless it gives up five big blinds or more.
 
 The values and the choices of balanced play come from the same calculation, but with several opponents they do not always agree. A play that balanced play often makes, although another one is worth clearly more by the same numbers, is never called the best. The review then says that the numbers are too rough to tell the two apart.
 
@@ -140,12 +144,12 @@ Everything here can be measured again with the [tools](#tools). The first group 
 
 | | Everybody folds | Wins when called |
 |---|---|---|
-| Two players | 2.3 | 0.3 |
-| First to enter the pot | 2.5 | 0.9 |
-| Against one opponent who is in | 0.4 | 0.2 |
-| Against more of them | 6.6 | 1.3 |
+| Two players | 3.8 | 0.6 |
+| First to enter the pot | 5.6 | 2.0 |
+| Against one opponent who is in | 4.6 | 1.5 |
+| Against more of them | 6.5 | 0.9 |
 
-The largest gaps are all unusual raises with somebody else in. Over a raise and two calls the coach expects that all fold 37% of the time, and they do 10% of the time; over a reraise that somebody has called, 45% against 16%. It is the other way round after a limp and a reraise with two players, 22% against 50%, and for a large raise over two limpers, above all with loose bots.
+The coach works out the answers before the raise and the bots after it, with other players left out of the solve, so the two never agree exactly. The largest gaps are reraises over callers. Over a raise and two calls the coach expects that all fold 47% of the time, and they do 18% of the time; over a reraise that somebody has called, 28% against 7%. For a first raise to four times the usual size at a full table it is 67% against 50%.
 
 **After the flop**, the price of grouping hands on later streets was measured by playing the strategy against an opponent who knows it and has unlimited time: 0.3 to 0.8% of the pot on the flop, 0.02 to 0.4% on the turn. On the river nothing is grouped.
 
@@ -245,7 +249,7 @@ A player who always follows the second opinion wins this much, in big blinds per
 ## What it cannot do
 
 - Before the flop, the value of later streets is a measured average, not solved hand by hand.
-- After a reraise over several callers the others fold less often than the coach says, so a bluff there looks better than it is. After a reraise by somebody who has limped, and after a large raise over limpers, they fold more often than it says.
+- After a reraise over several callers the others fold less often than the coach says, so a bluff there looks better than it is. After other raises to odd sizes, how often they fold can be off by 10 to 20 points either way.
 - A close decision after the flop has no certain grade. The coach says so, and still about one play in 40 on the river can be fine in one review and a mistake in the next.
 - Next to raising again, calling a raise on the flop with two pair or better looks about 0.5 bb worse than it is, and with a set about 1 bb. Just calling a small bet with a set looks 1 to 2 bb worse than it is on a dry flop, in a pot of 7 bb. The grade allows for that, so it is also mild where raising would really have been better.
 - With several opponents, just calling a bet with a set before the river is mostly called fine or gets a mild word, also where raising would really have been better.
