@@ -29,6 +29,10 @@ export const average = (s: Spot, cents: number): string => averageAmount(cents, 
 /** For "in the top 8%". The best hand of all is in the top 1%, not in the top 0%. */
 export const topShare = (rank: number): string => percent(Math.max(0.01, rank));
 
+/** Why nobody can say which play is better, although one looks better by `gap` cents. */
+export const hardToTell = (s: Spot, gap: number, compared = 'the two'): string =>
+  gap > 0.1 * s.facts.pot ? `the numbers are too rough to tell ${compared} apart` : `${compared} are too close to tell apart`;
+
 /** False for amounts that would print as "0 bb". */
 export const isVisible = (s: Spot, cents: number): boolean => cents >= 0.05 * s.facts.bb;
 

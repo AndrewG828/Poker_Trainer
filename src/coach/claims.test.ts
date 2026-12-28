@@ -390,15 +390,16 @@ describe('a mix', () => {
   });
 
   it('says so where the bets of balanced play have another size', () => {
-    const turn = (chosen: number, freqs: readonly [number, number, number]): string => {
+    const turn = (chosen: number, [check, small, large, middle = 0]: readonly number[]): string => {
       const facts = decision({
         street: 2,
         pot: 3800,
         equity: 0.85,
         options: [
-          option('check', { freq: freqs[0], ev: 4699 }),
-          option('bet', { to: 1250, freq: freqs[1], ev: 4695, response: { fold: 0.3, equityWhenCalled: 0.8 } }),
-          option('bet', { to: 5320, freq: freqs[2], ev: 4670, response: { fold: 0.6, equityWhenCalled: 0.7 } }),
+          option('check', { freq: check, ev: 4699 }),
+          option('bet', { to: 1250, freq: small, ev: 4695, response: { fold: 0.3, equityWhenCalled: 0.8 } }),
+          option('bet', { to: 5320, freq: large, ev: 4670, response: { fold: 0.6, equityWhenCalled: 0.7 } }),
+          option('bet', { to: 2500, freq: middle, ev: 4680, response: { fold: 0.45, equityWhenCalled: 0.75 } }),
         ],
         chosen,
       });
@@ -410,6 +411,8 @@ describe('a mix', () => {
     expect(never).toMatch(/a bet is usually smaller\./);
     expect(never).not.toMatch(/does (?:it|this) 31%/);
     expect(turn(1, [0.69, 0, 0.31])).toMatch(/bets 31% of the time, but larger\./);
+    expect(turn(3, [0.7, 0.18, 0.12])).toMatch(/bets 30% of the time, but smaller or larger\./);
+    expect(turn(3, [0.7, 0.29, 0.01])).toMatch(/but smaller\./);
     expect(turn(1, [0.69, 0.31, 0])).not.toMatch(/smaller|larger/);
     expect(turn(2, [0.69, 0.2, 0.11])).not.toMatch(/smaller|larger/);
   });
@@ -503,6 +506,16 @@ describe('a close call', () => {
     const rare = withEv(caseOf('RARE_BUT_FINE'), 1, -60, 30);
     expect(idOf(rare)).toBe('RARE_BUT_FINE');
     expect(bodies(rare).join(' ')).not.toMatch(TINY);
+  });
+
+  it('is not called close where one play looks far better and only the numbers are rough', () => {
+    const set = facing({ ...board('Kd9s4d'), hole: hole('4h4c'), pot: 1600, toCall: 400, had: 0.8, did: 'quiet', mix: 0, opponents: 2, tier: 'multiway', villains: [villain({ seat: 1 }), villain({ seat: 2 })], bet: { to: 1600, fold: 0.3, called: 0.7, ev: 4260 } });
+    const justCalls = change(set, { options: set.options.map((o) => (o.action.kind === 'call' ? { ...o, ev: 3260 } : o)) });
+    expect(verdict(justCalls, 'standard')).toMatchObject({ grade: 'good', loss: 0 });
+    for (const text of bodies(justCalls)) {
+      expect(text).toMatch(/the numbers are too rough to tell the two apart/i);
+      expect(text).not.toMatch(CLOSE);
+    }
   });
 
   it('between sizes is measured against the usual size, not against a check', () => {

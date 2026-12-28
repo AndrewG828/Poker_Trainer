@@ -1,7 +1,7 @@
 /** When no reason of the situation can be proved: what the pot, the price and the result say, and nothing else. */
 import { isBlurred, isPreflop, isRiver, isWorthThePot, playsOn, sparePoints, worth } from '../conditions';
 import { highestEv, trust } from '../facts';
-import { average, chance, chips, cost, doing, isVisible, lead, made, opponent, priceSentence, rivalName, stakes } from '../phrases';
+import { average, chance, chips, cost, doing, hardToTell, isVisible, lead, made, opponent, priceSentence, rivalName, stakes } from '../phrases';
 import { isPlausible } from '../price';
 import type { Spot } from '../spot';
 import { capital, counted, percent } from '../words';
@@ -148,7 +148,7 @@ export const PLAIN: readonly Template[] = [
       if (s.me !== s.best) {
         const both = `${doing(s, s.best)} and ${doing(s, s.me)}`;
         if (isBlurred(s)) {
-          return [`Nothing wrong with that: ${doing(s, s.best)} looks a little better with ${made(s)}, but the two are too close to tell apart.`];
+          return [`Nothing wrong with that: ${doing(s, s.best)} looks better with ${made(s)}, but ${hardToTell(s, s.behindBest)}.`];
         }
         return [
           `${capital(both)} are worth about the same here, so nothing is lost.`,

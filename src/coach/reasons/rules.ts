@@ -3,7 +3,7 @@ import type { OptionFacts } from '@/brain/types';
 import { CLEAR, equityWhenCalled, getsEnoughFolds, getsSomeFolds, isBlurred, isPreflop, isRiver, playsOn, priceIsGood, worth } from '../conditions';
 import { findKind, highestEv, LIVE, ofClass, optionClass, played } from '../facts';
 import { balancedTolerance, clearlyAhead, IN_MIX } from '../grade';
-import { against, average, betWord, byLevel, chance, cost, doing, folds, foldsGot, hand, here, isVisible, opponent, playing, sizeOf, winsWhenCalled } from '../phrases';
+import { against, average, betWord, byLevel, chance, cost, doing, folds, foldsGot, hand, hardToTell, here, isVisible, opponent, playing, sizeOf, winsWhenCalled } from '../phrases';
 import { isPlausible } from '../price';
 import type { Spot } from '../spot';
 import type { ActionClass } from '../types';
@@ -79,9 +79,13 @@ const usualSize = (s: Spot): OptionFacts | null =>
   mostFrequent(ofClass(s.facts.options, s.did).filter((o) => o !== s.me));
 
 function sizeOfItsBets(s: Spot): string | null {
-  const usual = usualSize(s);
-  if (s.did !== 'aggressive' || s.me.freq >= LIVE || !usual) return null;
-  return usual.action.to < s.me.action.to ? 'smaller' : 'larger';
+  if (s.did !== 'aggressive' || s.me.freq >= LIVE) return null;
+  const share = (isOther: (o: OptionFacts) => boolean): number =>
+    ofClass(s.facts.options, s.did).reduce((sum, o) => sum + (isOther(o) ? o.freq : 0), 0);
+  const smaller = share((o) => o.action.to < s.me.action.to);
+  const larger = share((o) => o.action.to > s.me.action.to);
+  if (Math.min(smaller, larger) >= 0.25 * s.hand[s.did]) return 'smaller or larger';
+  return smaller > larger ? 'smaller' : 'larger';
 }
 
 /** Balanced play almost never does this, although it is worth the same. */
@@ -93,7 +97,7 @@ const isAboutPlaying = (s: Spot): boolean => (s.did === 'fold') !== (optionClass
 
 /** Why another play or size than the usual one is fine, for the end of a sentence. */
 const whyFine = (s: Spot, gap: number, compared = 'the two'): string =>
-  isBlurred(s, gap) ? `${compared} are too close to tell apart` : 'the difference is too small to matter';
+  isBlurred(s, gap) ? hardToTell(s, gap, compared) : 'the difference is too small to matter';
 
 /** The same after a sentence with the choice of balanced play in it. */
 const whyUnusualIsFine = (s: Spot): string => whyFine(s, s.behindBest, hasTwoChoices(s) ? 'all three' : 'the two');
@@ -196,8 +200,8 @@ export const RULES: readonly Template[] = [
       const line = `Right on the line: you needed ${percent(s.need)} and this hand ${playsOn(s) ? 'plays like' : 'has'} ${percent(worth(s))}.`;
       if (isBlurred(s, mix.gap)) {
         return byLevel(s, {
-          beginner: [`${capital(both)} are both fine with this hand. The two are too close to tell apart.`],
-          standard: [`Balanced play mixes here, ${mix.shares}. The two are too close to tell apart.`],
+          beginner: [`${capital(both)} are both fine with this hand. ${capital(hardToTell(s, mix.gap))}.`],
+          standard: [`Balanced play mixes here, ${mix.shares}. ${capital(hardToTell(s, mix.gap))}.`],
         });
       }
       return byLevel(s, {
@@ -327,7 +331,7 @@ export const RULES: readonly Template[] = [
       const [size, gap] = [sizeOf(s, usual), Math.max(0, usual.ev - s.me.ev)];
       return [
         `The more common size is ${size}, but ${whyFine(s, gap)}.`,
-        `The usual size here is ${size}. ${isBlurred(s, gap) ? 'Yours looks a little weaker, but the two are too close to tell apart' : 'Yours is worth about the same'}.`,
+        `The usual size here is ${size}. ${isBlurred(s, gap) ? `Yours looks weaker, but ${hardToTell(s, gap)}` : 'Yours is worth about the same'}.`,
       ];
     },
     terms: ['ev'],
