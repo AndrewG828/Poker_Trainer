@@ -8,7 +8,7 @@ import type { Cents } from '@/poker/types';
 import { facesAllIn, hasMoreStreets, isDraw, isPreflop } from './conditions';
 import { addedBy, foldsAreKnown, optionClass } from './facts';
 import { EAGER, LOOSE, named, PASSIVE, say, TIGHT, type Player } from './people';
-import { average, betWord, doing, isVisible, move, theBet } from './phrases';
+import { average, betWord, doing, isVisible, move, theBet, toBeatCalling } from './phrases';
 import { foldMaths, isPlausible, playsLike } from './price';
 import type { Spot } from './spot';
 import type { ActionClass } from './types';
@@ -125,7 +125,9 @@ function afterFolds(c: Comparison, { usual, now }: Pair, by: number): string {
   const maths = isAboutSize(c) ? null : foldMaths(c.real, now);
   if (!maths?.foldsHelp || maths.needed === 0) return '';
   const spare = points(fold, maths.needed);
-  return (isGood ? spare > 0 : spare < 0) ? `, and it needs ${percent(maths.needed)}` : '';
+  if (isGood ? spare <= 0 : spare >= 0) return '';
+  const aim = toBeatCalling(c.s, c.real);
+  return `, and ${aim && 'against them '}it needs ${percent(maths.needed)}${aim}`;
 }
 
 /** What a bet is worth on average once somebody stays in. Raises and later streets are part of it. */

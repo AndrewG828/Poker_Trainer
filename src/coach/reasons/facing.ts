@@ -43,6 +43,7 @@ import {
   priceSentence,
   stakes,
   theBet,
+  toBeatCalling,
   topShare,
   winsWhenCalled,
 } from '../phrases';
@@ -165,8 +166,8 @@ export const FACING: readonly Template[] = [
     when: (s) => s.facing && !isPreflop(s) && s.should !== 'aggressive' && equityWhenCalled(s) < 0.5 && lacksFolds(s),
     headline: () => 'Too few folds to raise',
     body: (s) => [
-      `This raise has to work ${foldsNeeded(s)} of the time. ${capital(folds(s))} only ${foldsGot(s)}.${stakes(s)}`,
-      `${capital(folds(s))} ${foldsGot(s)} of the time and you needed ${foldsNeeded(s)}. When you are called, you win ${winsWhenCalled(s)}.`,
+      `This raise has to work ${foldsNeeded(s)} of the time${toBeatCalling(s)}. ${capital(folds(s))} only ${foldsGot(s)}.${stakes(s)}`,
+      `${capital(folds(s))} ${foldsGot(s)} of the time and you needed ${foldsNeeded(s)}${toBeatCalling(s)}. When you are called, you win ${winsWhenCalled(s)}.`,
     ],
     terms: ['bluff', 'fold-equity'],
     topics: ['folds'],
@@ -250,8 +251,8 @@ export const FACING: readonly Template[] = [
             lead(s, 'Good raise', `there are two ways to win, because ${folding} and ${wins}.${stakes(s)}`),
           ]
         : [
-            lead(s, 'Good raise', `${theBet(s, s.bet)} needs ${foldsNeeded(s)} folds, and ${folding}.${stakes(s)}`),
-            lead(s, 'Good raise', `${folding} when ${foldsNeeded(s)} is enough, ${equityWhenCalled(s) < 0.03 ? 'so the raise pays although this hand hardly ever wins when called' : `and ${wins}`}.`),
+            lead(s, 'Good raise', `${theBet(s, s.bet)} needs ${foldsNeeded(s)} folds${toBeatCalling(s)}, and ${folding}.${stakes(s)}`),
+            lead(s, 'Good raise', `${folding} when ${foldsNeeded(s)} is enough${toBeatCalling(s)}, ${equityWhenCalled(s) < 0.03 ? 'so the raise pays although this hand hardly ever wins when called' : `and ${wins}`}.`),
           ];
     },
     terms: ['semi-bluff', 'fold-equity'],

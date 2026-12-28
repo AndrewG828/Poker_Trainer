@@ -7,6 +7,7 @@ import { BAD_BEAT, FIXTURES, MISSED_VALUE } from './fixtures';
 import { verdict } from './grade';
 import { chanceText, priceBar } from './price';
 import { reviewDecision } from './review';
+import { firstPoints } from './points';
 import { readSpot, stackOffPrice } from './spot';
 import { TEMPLATES } from './templates';
 import { board, CASES, change, facing, firstIn, made, next, open, range, three } from './testCases';
@@ -104,6 +105,16 @@ describe('the price', () => {
 });
 
 describe('folds', () => {
+  it('that a raise needs are measured against a call, where a call is better than giving up', () => {
+    const raise = (likes: number, called = 0.56): DecisionFacts =>
+      facing({ street: 0, spot: 'vs-open', position: 'BB', hole: hole('TsTd'), pot: 400, toCall: 150, front: 100, had: 0.55, likes, did: 'quiet', inPosition: false, bet: { to: 1100, fold: 0.6, called, ev: 171 } });
+    const foldPoint = (facts: DecisionFacts) => firstPoints(readSpot(facts, verdict(facts, 'standard'), 'standard'), ['price', 'makeup', 'position']).join(' ');
+    // The raise loses 1.7 bb when somebody stays in. A call is worth 1.25 bb.
+    expect(foldPoint(raise(0.5))).toMatch(/A raise to 11\u00a0bb needs 52% folds to beat calling and gets 60%; this hand wins 56% when called\./);
+    expect(foldPoint(raise(0.27))).toMatch(/A raise to 11\u00a0bb needs 30% folds and gets 60%;/);
+    for (const body of bodies(raise(0.5, 0.4))) expect(body).toMatch(/52% (?:is enough|of the time) to beat calling/);
+  });
+
   it('are no goal for a hand that is worth more than the pot', () => {
     const strong = (had: number): DecisionFacts =>
       open({ street: 2, pot: 1000, had, quiet: 1.3, did: 'quiet', next: next(0, 0.05, 0.3, 46), bet: { to: 500, fold: 0.3, called: 0.8, ev: 1150 } });

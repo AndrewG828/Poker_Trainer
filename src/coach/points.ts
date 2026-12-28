@@ -3,7 +3,7 @@ import type { RangeClass } from '@/brain/types';
 import { airShare, hasMoreStreets, isWorthThePot } from './conditions';
 import { foldsAreKnown, trust } from './facts';
 import { certainGap, IN_MIX } from './grade';
-import { average, chance, doing, isVisible, made, opponent, rivalName, theBet, topShare } from './phrases';
+import { average, chance, doing, isVisible, made, opponent, rivalName, theBet, toBeatCalling, topShare } from './phrases';
 import { isPlausible } from './price';
 import type { Spot } from './spot';
 import type { Topic } from './templates';
@@ -67,7 +67,7 @@ function folds(s: Spot): string | null {
   const wins = `this hand wins ${percent(s.folds.equityWhenCalled)} when called`;
   return s.folds.needed === 0
     ? `${bet} needs no folds at all: ${wins}.`
-    : `${bet} needs ${percent(s.folds.needed)} folds and gets ${percent(s.folds.folds)}; ${wins}.`;
+    : `${bet} needs ${percent(s.folds.needed)} folds${toBeatCalling(s)} and gets ${percent(s.folds.folds)}; ${wins}.`;
 }
 
 /** What the closest alternatives are worth. */

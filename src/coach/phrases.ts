@@ -3,7 +3,7 @@ import type { OptionFacts, SpotKind } from '@/brain/types';
 import { mixPercents } from '@/poker/percents';
 import type { Position } from '@/poker/types';
 import { byAggression, ofClass } from './facts';
-import { chanceText, isPlausible } from './price';
+import { chanceText, isPlausible, quietEv } from './price';
 import { callPrice, potShare, type Spot } from './spot';
 import type { ActionClass, Level } from './types';
 import {
@@ -195,6 +195,8 @@ export const cost = (s: Spot): string => givenUp(s.verdict, s.facts.bb, s.units)
 export const winsWhenCalled = (s: Spot): string => percent(s.folds?.equityWhenCalled ?? 0);
 export const foldsGot = (s: Spot): string => percent(s.folds?.folds ?? 0);
 export const foldsNeeded = (s: Spot): string => percent(s.folds?.needed ?? 0);
+/** For the folds that a raise needs, where they have to make it better than a call and not only better than giving up. */
+export const toBeatCalling = (s: Spot, facts = s.facts): string => (s.facing && isVisible(s, quietEv(facts)) ? ' to beat calling' : '');
 export const staysInShare = (s: Spot): string => percent(1 - (s.folds?.folds ?? 0));
 
 /**

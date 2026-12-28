@@ -363,7 +363,7 @@ const OTHERS: readonly ReadCase[] = [
       facing({ street: 0, spot: 'vs-open', position: 'BB', hole: hole('As5s'), pot: 400, toCall: 150, front: 100, had: 0.47, likes: 0.42, did: 'quiet', inPosition: false, bet: { to: 1100, fold: 0.52, called: 0.38, ev: 76 } }),
       { had: 0.52, quiet: 0.45, noise: 6, answers: [{ fold: 0.68, called: 0.4, ev: 168 }] },
     ),
-    note: ['Re-raise: they fold too often', 'Stella raises with far too many weak hands: they fold to a re-raise 68% of the time, not 52%, and it needs 58%. Raising to 11 bb is worth about 0.7 bb more than calling.'],
+    note: ['Re-raise: they fold too often', 'Stella raises with far too many weak hands: they fold to a re-raise 68% of the time, not 52%, and against them it needs 58% to beat calling. Raising to 11 bb is worth about 0.7 bb more than calling.'],
   },
   {
     situation: 'Turn, a loose player keeps betting and middle pair folds',

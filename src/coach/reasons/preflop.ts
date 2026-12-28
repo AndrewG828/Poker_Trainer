@@ -38,6 +38,7 @@ import {
   stakes,
   staysInShare,
   theBet,
+  toBeatCalling,
   topShare,
   verb,
   winsWhenCalled,
@@ -349,8 +350,8 @@ export const PREFLOP: readonly Template[] = [
     when: (s) => s.facts.spot === 'vs-limp' && s.should !== 'aggressive' && lacksFolds(s) && equityWhenCalled(s) < 0.5,
     headline: () => 'Too weak to raise',
     body: (s) => [
-      `${capital(theBet(s, s.me))} to win ${chips(s, s.facts.pot)} has to work ${foldsNeeded(s)} of the time. ${capital(folds(s))} only ${foldsGot(s)}, and you win ${winsWhenCalled(s)} when called.`,
-      `This raise gets ${foldsGot(s)} folds and needed ${foldsNeeded(s)}. When it is called, ${hand(s)} ${verb(s, 'wins', 'win')} only ${winsWhenCalled(s)}.`,
+      `${capital(theBet(s, s.me))} to win ${chips(s, s.facts.pot)} has to work ${foldsNeeded(s)} of the time${toBeatCalling(s)}. ${capital(folds(s))} only ${foldsGot(s)}, and you win ${winsWhenCalled(s)} when called.`,
+      `This raise gets ${foldsGot(s)} folds and needed ${foldsNeeded(s)}${toBeatCalling(s)}. When it is called, ${hand(s)} ${verb(s, 'wins', 'win')} only ${winsWhenCalled(s)}.`,
     ],
     terms: ['fold-equity'],
     topics: ['folds'],
@@ -529,8 +530,8 @@ export const PREFLOP: readonly Template[] = [
       const players = counted(s.facts.opponents, 'player');
       const all = s.facts.opponents === 2 ? 'Both' : 'All of them';
       return [
-        `A raise here has to get through ${players}. ${all} fold only ${foldsGot(s)} of the time, and you needed ${foldsNeeded(s)}.`,
-        `With ${players} in the way, everyone folds just ${foldsGot(s)} of the time. You needed ${foldsNeeded(s)}, because ${hand(s)} ${verb(s, 'wins', 'win')} only ${winsWhenCalled(s)} when called.`,
+        `A raise here has to get through ${players}. ${all} fold only ${foldsGot(s)} of the time, and you needed ${foldsNeeded(s)}${toBeatCalling(s)}.`,
+        `With ${players} in the way, everyone folds just ${foldsGot(s)} of the time. You needed ${foldsNeeded(s)}${toBeatCalling(s)}, because ${hand(s)} ${verb(s, 'wins', 'win')} only ${winsWhenCalled(s)} when called.`,
       ];
     },
     terms: ['squeeze', 'fold-equity'],
@@ -547,8 +548,8 @@ export const PREFLOP: readonly Template[] = [
     body: (s) => {
       const praise = s.level === 'beginner' ? 'Good raise' : 'Good squeeze';
       return [
-        lead(s, praise, `there is already ${chips(s, s.facts.pot)} in the middle. ${capital(theBet(s, s.bet))} needs ${folding(s)} ${foldsNeeded(s)} of the time, and here it is ${foldsGot(s)}.`),
-        lead(s, praise, `${folds(s)} ${foldsGot(s)} of the time and ${foldsNeeded(s)} is enough, because ${chips(s, s.facts.pot)} is waiting in the middle.`),
+        lead(s, praise, `there is already ${chips(s, s.facts.pot)} in the middle. ${capital(theBet(s, s.bet))} needs ${folding(s)} ${foldsNeeded(s)} of the time${toBeatCalling(s)}, and here it is ${foldsGot(s)}.`),
+        lead(s, praise, `${folds(s)} ${foldsGot(s)} of the time and ${foldsNeeded(s)} is enough${toBeatCalling(s)}, because ${chips(s, s.facts.pot)} is waiting in the middle.`),
       ];
     },
     terms: ['squeeze', 'fold-equity'],
@@ -604,8 +605,8 @@ export const PREFLOP: readonly Template[] = [
       }
       if ((s.folds?.needed ?? 0) >= 0.01) {
         return [
-          lead(s, praise, `${share} when ${foldsNeeded(s)} is enough, and ${wins}.${stakes(s)}`),
-          lead(s, praise, `${theBet(s, s.bet)} only has to work ${foldsNeeded(s)} of the time, and ${share}.${stakes(s)}`),
+          lead(s, praise, `${share} when ${foldsNeeded(s)} is enough${toBeatCalling(s)}, and ${wins}.${stakes(s)}`),
+          lead(s, praise, `${theBet(s, s.bet)} only has to work ${foldsNeeded(s)} of the time${toBeatCalling(s)}, and ${share}.${stakes(s)}`),
         ];
       }
       return [
@@ -626,12 +627,12 @@ export const PREFLOP: readonly Template[] = [
     body: (s) =>
       s.should === 'passive'
         ? [
-            `${capital(theBet(s, s.me))} has to work ${foldsNeeded(s)} of the time, and ${folds(s)} only ${foldsGot(s)}.${stakes(s)}`,
-            `This re-raise gets ${foldsGot(s)} folds and needed ${foldsNeeded(s)}, because you win only ${winsWhenCalled(s)} when called.${stakes(s)}`,
+            `${capital(theBet(s, s.me))} has to work ${foldsNeeded(s)} of the time${toBeatCalling(s)}, and ${folds(s)} only ${foldsGot(s)}.${stakes(s)}`,
+            `This re-raise gets ${foldsGot(s)} folds and needed ${foldsNeeded(s)}${toBeatCalling(s)}, because you win only ${winsWhenCalled(s)} when called.${stakes(s)}`,
           ]
         : [
-            `${capital(theBet(s, s.me))} to win ${chips(s, s.facts.pot)} has to work ${foldsNeeded(s)} of the time. ${capital(folds(s))} only ${foldsGot(s)}, and you win ${winsWhenCalled(s)} when called.`,
-            `This re-raise gets ${foldsGot(s)} folds and needed ${foldsNeeded(s)}. When it is called, ${hand(s)} ${verb(s, 'wins', 'win')} only ${winsWhenCalled(s)}.`,
+            `${capital(theBet(s, s.me))} to win ${chips(s, s.facts.pot)} has to work ${foldsNeeded(s)} of the time${toBeatCalling(s)}. ${capital(folds(s))} only ${foldsGot(s)}, and you win ${winsWhenCalled(s)} when called.`,
+            `This re-raise gets ${foldsGot(s)} folds and needed ${foldsNeeded(s)}${toBeatCalling(s)}. When it is called, ${hand(s)} ${verb(s, 'wins', 'win')} only ${winsWhenCalled(s)}.`,
           ],
     terms: ['three-bet', 'fold-equity'],
     topics: ['folds'],
