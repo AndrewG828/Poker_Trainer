@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import type { HandSummary } from '@/coach/types';
+import { columnStyle } from '@/poker/format';
 import type { AmountUnits } from '@/poker/format';
 import type { Block, Day } from './days';
 import { HandRow } from './HandRow';
@@ -32,7 +33,7 @@ export function HandList({ days, units, hrefOf, totalOf }: HandListProps) {
           </header>
           <div className="hh-card k-surface">
             {day.blocks.map((block, j) => (
-              <BlockRows key={block.key} block={block} isFirst={i + j < 2} watch={watch} units={units} hrefOf={hrefOf} />
+              <BlockRows key={block.key} block={block} isFirst={i + j < 2} watch={watch} units={units} fixed={hasCents(day.hands, units)} hrefOf={hrefOf} />
             ))}
           </div>
         </section>
@@ -41,21 +42,25 @@ export function HandList({ days, units, hrefOf, totalOf }: HandListProps) {
   );
 }
 
+const hasCents = (hands: readonly HandSummary[], units: AmountUnits['units']): boolean =>
+  columnStyle(hands.map(({ net }) => net), units).fixed;
+
 interface BlockRowsProps extends Pick<HandListProps, 'units' | 'hrefOf'> {
   readonly block: Block;
   /** Drawn at once, before anybody has looked where it is. */
   readonly isFirst: boolean;
+  readonly fixed: boolean;
   readonly watch: Watch;
 }
 
-const BlockRows = memo(function BlockRows({ block, isFirst, watch, units, hrefOf }: BlockRowsProps) {
+const BlockRows = memo(function BlockRows({ block, isFirst, watch, units, fixed, hrefOf }: BlockRowsProps) {
   const box = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(isFirst);
   useEffect(() => (box.current ? watch(box.current, setNear) : undefined), [watch]);
   const counts = { '--rows': block.hands.length - block.quiet, '--quiet-rows': block.quiet } as CSSProperties;
   return (
     <div ref={box} className="hh-block" style={counts}>
-      {near && block.hands.map((hand) => <HandRow key={hand.id} hand={hand} href={hrefOf(hand)} units={units} />)}
+      {near && block.hands.map((hand) => <HandRow key={hand.id} hand={hand} href={hrefOf(hand)} units={units} fixed={fixed} />)}
     </div>
   );
 });

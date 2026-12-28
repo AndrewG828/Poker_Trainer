@@ -1,4 +1,5 @@
 import type { ReviewedDecision } from '@/coach/types';
+import { costOf } from '@/coach/words';
 import type { AmountUnits } from '@/poker/format';
 import { GradeGlyph, GRADE_WORDS } from '@/ui/kit';
 import { gradeWord } from '@/ui/review/words';
@@ -35,16 +36,16 @@ const STREETS = ['Preflop', 'Flop', 'Turn', 'River'] as const;
 function Mark({ mark: { street, decision }, units, isReviewing, guard, onDecision }: Omit<MarksProps, 'marks'> & { readonly mark: DecisionMark }) {
   const verdict = decision?.verdict;
   const words = verdict && GRADE_WORDS[verdict.grade];
-  const cost = verdict && !verdict.free ? shortAmount(-verdict.loss, units) : words;
+  const cost = verdict ? costOf(verdict.lossBb, units.bb) : 0;
   return (
     <DockButton
       className="dock-mark"
       guard={guard}
       disabled={!decision || isReviewing}
       data-pending={(!decision && isReviewing) || undefined}
-      aria-label={verdict && `${STREETS[street]}: ${gradeWord(verdict)}${verdict.free ? '' : `, ${spoken(units)(-verdict.loss)}`}`}
+      aria-label={verdict && `${STREETS[street]}: ${gradeWord(verdict)}${cost > 0 ? `, ${spoken(units)(-cost)}` : ''}`}
       icon={verdict ? <GradeGlyph grade={verdict.grade} size={18} /> : <span className="dock-pending" />}
-      detail={cost ?? (isReviewing ? 'Grading' : 'No verdict')}
+      detail={cost > 0 ? shortAmount(-cost, units) : words ?? (isReviewing ? 'Grading' : 'No verdict')}
       onPress={() => decision && onDecision(decision)}
     >
       {street === 0 ? <>Pre<span className="dock-mark-end">flop</span></> : STREETS[street]}

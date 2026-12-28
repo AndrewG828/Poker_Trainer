@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatAmount, formatAmountWithUnit, formatBb, formatMoney, formatPercent } from './format';
+import { columnStyle, formatAmount, formatAmountWithUnit, formatBb, formatMoney, formatPercent } from './format';
 
 describe('formatBb', () => {
   it.each([
@@ -51,6 +51,20 @@ describe('formatMoney', () => {
     expect(formatMoney(1240, { sign: true })).toBe('+$12.40');
     expect(formatMoney(0, { sign: true })).toBe('$0');
     expect(formatMoney(2500, { fixed: true })).toBe('$25.00');
+  });
+});
+
+describe('columnStyle', () => {
+  const column = (amounts: readonly number[], units: 'bb' | 'money') => amounts.map((amount) => formatAmount(amount, { units, bb: 200 }, { sign: true, ...columnStyle(amounts, units) }));
+
+  it('gives every amount of a column its cents as soon as one has them', () => {
+    expect(column([0, -180, -200], 'money')).toEqual(['$0.00', '−$1.80', '−$2.00']);
+    expect(column([0, -400, -200], 'money')).toEqual(['$0', '−$4', '−$2']);
+    expect(column([99.7, 200], 'money')).toEqual(['+$1', '+$2']);
+  });
+
+  it('leaves big blinds as they are', () => {
+    expect(column([0, -180, -200], 'bb')).toEqual(['0', '−0.9', '−1']);
   });
 });
 

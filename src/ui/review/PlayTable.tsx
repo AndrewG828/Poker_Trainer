@@ -5,7 +5,7 @@ import { Badge } from '@/ui/kit';
 import { Swatch } from './PlayBars';
 import { byWorth } from './plays';
 import type { Play } from './plays';
-import { formatAverage } from './words';
+import { averageStyle, formatAverage } from './words';
 
 interface PlayTableProps {
   readonly plays: readonly Play[];
@@ -15,7 +15,12 @@ interface PlayTableProps {
 /** Every option with what it is worth, the best one first. */
 export function PlayTable({ plays, units }: PlayTableProps) {
   // The column says which unit it is in, so its numbers can do without.
-  const worth = (amount: Cents) => formatAverage(amount, units, { sign: true }).replace('$', '');
+  const writer = (column: readonly Cents[]) => {
+    const style = { sign: true, ...averageStyle(column, units) };
+    return (amount: Cents) => formatAverage(amount, units, style).replace('$', '');
+  };
+  const worth = writer(plays.map(({ ev }) => ev));
+  const gap = writer(plays.flatMap(({ behind }) => (behind === 'same' ? [] : [behind])));
   return (
     <table className="rv-table num">
       <thead>
@@ -43,7 +48,7 @@ export function PlayTable({ plays, units }: PlayTableProps) {
             </th>
             <td>{formatPercent(play.share)}</td>
             <td>{worth(play.ev)}</td>
-            <td>{play.best ? <b className="rv-best">best</b> : play.behind === 'same' ? 'same' : worth(-play.behind)}</td>
+            <td>{play.best ? <b className="rv-best">best</b> : play.behind === 'same' ? 'same' : gap(-play.behind)}</td>
           </tr>
         ))}
       </tbody>

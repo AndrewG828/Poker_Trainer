@@ -1,6 +1,6 @@
 import type { DecisionSummary, HandSummary } from '@/coach/types';
-import { listed } from '@/coach/words';
-import { formatAmount, formatAmountWithUnit } from '@/poker/format';
+import { costOf, listed } from '@/coach/words';
+import { columnStyle, formatAmount, formatAmountWithUnit } from '@/poker/format';
 import { SEAT_NAMES } from '@/poker/seatNames';
 import { useStore } from '@/store/createStore';
 import { FULL_HANDS } from '@/store/history';
@@ -8,7 +8,7 @@ import { settings } from '@/store/settings';
 import { CardRow } from '@/ui/cards';
 import { formatMix, mixPercents } from '@/ui/charts';
 import { GRADE_WORDS, GradeGlyph, Row, Section, StatTile } from '@/ui/kit';
-import { ending, hasCost, highFirst, STREET_NAMES } from './reading';
+import { ending, highFirst, STREET_NAMES } from './reading';
 
 interface RememberedProps {
   readonly hand: HandSummary;
@@ -21,6 +21,9 @@ export function Remembered({ hand, isOld }: RememberedProps) {
   const units = useStore(settings, (s) => s.units);
   const money = { units, bb: hand.bb };
   const unit = units === 'bb' ? 'bb' : undefined;
+  const givenUp = costOf(hand.lossBb, hand.bb);
+  const costs = hand.decisions.map(({ lossBb }) => costOf(lossBb, hand.bb));
+  const style = columnStyle(costs, units);
   return (
     <div className="hr-remembered">
       <div className="hr-cards">
@@ -38,7 +41,7 @@ export function Remembered({ hand, isOld }: RememberedProps) {
       <div className="hr-tiles">
         <StatTile label="Result" value={formatAmount(hand.net, money, { sign: true })} unit={unit} />
         {hand.reviewed ? (
-          <StatTile label="Given up" value={formatAmount(hand.lossBb * hand.bb, money)} unit={unit} detail={hasCost(hand.lossBb) ? undefined : 'Nothing to improve'} />
+          <StatTile label="Given up" value={formatAmount(givenUp, money)} unit={unit} detail={givenUp > 0 ? undefined : 'Nothing to improve'} />
         ) : (
           <StatTile label="Given up" value="–" detail="Never reviewed" />
         )}
@@ -51,7 +54,7 @@ export function Remembered({ hand, isOld }: RememberedProps) {
               leading={<GradeGlyph grade={d.grade} size={28} />}
               title={`${STREET_NAMES[d.street]}: ${played(d)}`}
               subtitle={`${GRADE_WORDS[d.grade]}. ${balanced(d)}`}
-              value={hasCost(d.lossBb) ? formatAmountWithUnit(-d.lossBb * hand.bb, money) : undefined}
+              value={costs[i] > 0 ? formatAmountWithUnit(-costs[i], money, style) : undefined}
             />
           ))}
         </Section>

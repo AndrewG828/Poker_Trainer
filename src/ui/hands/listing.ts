@@ -2,6 +2,7 @@
 import { findLeaks } from '@/coach/leaks';
 import { isMeasured } from '@/coach/progress';
 import type { HandSummary } from '@/coach/types';
+import { costOf } from '@/coach/words';
 import type { AmountUnits } from '@/poker/format';
 import { BIG_HAND_BB, selectHands } from '@/store/history';
 import type { HandFilter } from '@/store/history';
@@ -74,6 +75,6 @@ export const leakTitle = (summaries: readonly HandSummary[], leak: string, last:
 /** At the end of the line above a day. */
 export function dayTotal({ leak, filter }: Pick<Listing, 'leak' | 'filter'>, hands: readonly HandSummary[], units: AmountUnits['units']): string {
   if (filter === 'practice') return counted(hands.length);
-  if (leak || filter === 'mistakes') return `${written(addUp(hands, units, (hand) => hand.lossBb * hand.bb), units, false)} given up`;
+  if (leak || filter === 'mistakes') return `${written(addUp(hands, units, (hand) => costOf(hand.lossBb, hand.bb)), units, false)} given up`;
   return `${counted(hands.length)} · ${written(addUp(hands, units, (hand) => hand.net), units)}`;
 }

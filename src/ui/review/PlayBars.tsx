@@ -1,7 +1,7 @@
 import type { AmountUnits } from '@/poker/format';
 import { ACTION_COLORS, StrategyBar } from '@/ui/charts';
 import type { Play, Side } from './plays';
-import { formatAverageWithUnit } from './words';
+import { averageStyle, formatAverageWithUnit } from './words';
 
 /** The colour of a play, for lists. */
 export function Swatch({ color }: { readonly color: string }) {
@@ -15,6 +15,7 @@ export function Mix({ plays }: { readonly plays: readonly Play[] }) {
 
 /** The two plays that matter, side by side. */
 export function Versus({ sides, units }: { readonly sides: readonly Side[]; readonly units: AmountUnits }) {
+  const style = { sign: true, ...averageStyle(sides.map(({ ev }) => ev), units) };
   return (
     <dl className="rv-versus" data-stacked={sides.some(({ word }) => word.length > 5) || undefined}>
       {sides.map(({ word, play, ev }) => (
@@ -23,7 +24,7 @@ export function Versus({ sides, units }: { readonly sides: readonly Side[]; read
           <dd>
             <Swatch color={play.color} />
             <b>{play.short}</b>
-            <span className="num">{formatAverageWithUnit(ev, units, { sign: true })}</span>
+            <span className="num">{formatAverageWithUnit(ev, units, style)}</span>
           </dd>
         </div>
       ))}

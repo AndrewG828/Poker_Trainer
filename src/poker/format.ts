@@ -55,6 +55,10 @@ export function formatMoney(amount: Cents, { sign = false, fixed = false }: Numb
 export const formatAmount = (amount: Cents, { units, bb }: AmountUnits, style?: NumberStyle): string =>
   units === 'bb' ? formatBb(amount, bb, style) : formatMoney(amount, style);
 
+export const columnStyle = (amounts: readonly Cents[], units: AmountUnits['units']): { readonly fixed: boolean } => ({
+  fixed: units === 'money' && amounts.some((amount) => Math.round(Math.abs(amount)) % 100 > 0),
+});
+
 /** The same for running text, where big blinds need their unit: "12.5 bb" or "$25". */
 export const formatAmountWithUnit = (amount: Cents, units: AmountUnits, style?: NumberStyle): string =>
   formatAmount(amount, units, style) + (units.units === 'bb' ? ' bb' : '');

@@ -9,6 +9,7 @@ import { handShares, highestEv, isInRange, LIVE, ofClass, optionClass, played, w
 import { quietEv } from './price';
 import { asTheyPlay } from './reads';
 import type { ActionClass, Grade, Level, Verdict } from './types';
+import { lossIn } from './words';
 
 /** From here on an action is a regular part of the mix. It costs nothing, unless the gap is too large to be solver error. */
 export const IN_MIX = 0.1;
@@ -250,7 +251,7 @@ function balancedVerdict(raw: DecisionFacts, level: Level): Verdict {
 
   return {
     grade,
-    loss: Math.round(lossBb * bb),
+    loss: lossIn(lossBb, bb),
     lossBb,
     free,
     edge: grade === 'good' && me.freq < LIVE,

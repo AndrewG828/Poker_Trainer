@@ -1,13 +1,16 @@
 import type { KeyboardEvent } from 'react';
 import type { ReviewedDecision } from '@/coach/types';
+import { costOf } from '@/coach/words';
+import { formatAmountWithUnit } from '@/poker/format';
 import type { AmountUnits } from '@/poker/format';
 import { GradeGlyph } from '@/ui/kit';
-import { formatAverageWithUnit, gradeWord, isVisible, STREET_NAMES } from './words';
+import { gradeWord, STREET_NAMES } from './words';
 
 /** "River: Blunder, costs about 4 bb" */
 export function describe({ facts, verdict }: ReviewedDecision, units: AmountUnits): string {
-  const cost = isVisible(verdict.loss, units) ? `, costs ${verdict.unsure ? 'at least' : 'about'} ${formatAverageWithUnit(verdict.loss, units)}` : '';
-  return `${STREET_NAMES[facts.street]}: ${gradeWord(verdict)}${cost}`;
+  const cost = costOf(verdict.lossBb, units.bb);
+  const costs = cost > 0 ? `, costs ${verdict.unsure ? 'at least' : 'about'} ${formatAmountWithUnit(cost, units)}` : '';
+  return `${STREET_NAMES[facts.street]}: ${gradeWord(verdict)}${costs}`;
 }
 
 interface DotProps {

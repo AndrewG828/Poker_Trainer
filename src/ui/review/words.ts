@@ -3,7 +3,7 @@ import type { DecisionFacts, RangeClass, SpotKind } from '@/brain/types';
 import { inFront, trust } from '@/coach/facts';
 import { at, count, toTenths } from '@/coach/words';
 import type { ReadNote, ReviewedDecision, Verdict } from '@/coach/types';
-import { formatAmount, formatAmountWithUnit } from '@/poker/format';
+import { columnStyle, formatAmount, formatAmountWithUnit } from '@/poker/format';
 import type { AmountUnits, NumberStyle } from '@/poker/format';
 import type { Cents, Street } from '@/poker/types';
 import { GRADE_WORDS } from '@/ui/kit';
@@ -18,8 +18,8 @@ export const formatAverage = (amount: Cents, units: AmountUnits, style?: NumberS
 export const formatAverageWithUnit = (amount: Cents, units: AmountUnits, style?: NumberStyle): string =>
   formatAverage(amount, units, style) + (units.units === 'bb' ? ' bb' : '');
 
-/** Enough for a number: less would be printed as 0. */
-export const isVisible = (amount: Cents, units: AmountUnits): boolean => toTenths(amount, units.bb) > 0;
+export const averageStyle = (amounts: readonly Cents[], units: AmountUnits): NumberStyle =>
+  columnStyle(amounts.map((amount) => toTenths(amount, units.bb)), units.units);
 
 const CLASS_NAMES: Readonly<Record<RangeClass, string>> = {
   'straight-flush': 'Straight flush',

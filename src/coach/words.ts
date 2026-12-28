@@ -41,6 +41,14 @@ export function amount(cents: Cents, bb: Cents, units: Units = 'bb'): string {
 export const toTenths = (cents: Cents, bb: Cents): Cents =>
   (Math.sign(cents) * Math.round((Math.round(Math.abs(cents)) * 10) / bb) * bb) / 10;
 
+/** Enough for statistics, and much shorter in storage. */
+export const short = (bb: number): number => Math.round(bb * 1000) / 1000;
+
+/** Shortened first, as in storage. Otherwise a hand in the list and its review could be a cent apart. */
+export const lossIn = (lossBb: number, bb: Cents): Cents => Math.round(short(lossBb) * bb);
+
+export const costOf = (lossBb: number, bb: Cents): Cents => toTenths(lossIn(lossBb, bb), bb);
+
 /** An average result, for a sentence with "about" in front of it: "3.7 bb", "$7.40". */
 export function average(cents: Cents, bb: Cents, units: Units = 'bb'): string {
   const rounded = toTenths(cents, bb);

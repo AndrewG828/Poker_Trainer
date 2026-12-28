@@ -5,9 +5,7 @@ import { chosenOption, handShares, isInRange, optionClass, played, type Shares }
 import { betterAgainstThem } from './grade';
 import { flagsOf } from './line';
 import type { ActionClass, DecisionSummary, HandReview, HandSummary, ReviewedDecision } from './types';
-
-/** Enough for statistics, and much shorter in storage. */
-const short = (x: number): number => Math.round(x * 1000) / 1000;
+import { short } from './words';
 
 const only = (kind: ActionClass): Shares => ({ fold: 0, passive: 0, aggressive: 0, [kind]: 1 });
 

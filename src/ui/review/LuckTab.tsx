@@ -1,9 +1,9 @@
 import type { HandReview } from '@/coach/types';
-import { formatAmountWithUnit } from '@/poker/format';
+import { costOf } from '@/coach/words';
+import { columnStyle, formatAmountWithUnit } from '@/poker/format';
 import type { AmountUnits } from '@/poker/format';
 import { Row, Section } from '@/ui/kit';
 import { WinChart } from '@/ui/charts';
-import { formatAverageWithUnit } from './words';
 
 interface LuckTabProps {
   readonly review: HandReview;
@@ -12,7 +12,8 @@ interface LuckTabProps {
 
 /** What the cards did. Hindsight, and said so. */
 export function LuckTab({ review: { decisions, outcome, luck, net, allInLuck, lossBb }, units }: LuckTabProps) {
-  const cost = Math.round(lossBb * units.bb);
+  const cost = costOf(lossBb, units.bb);
+  const style = { sign: true, ...columnStyle([net, allInLuck ?? 0, cost], units.units) };
   return (
     <div className="rv-tab rv-columns">
       <div className="rv-column">
@@ -28,16 +29,16 @@ export function LuckTab({ review: { decisions, outcome, luck, net, allInLuck, lo
       </div>
       <div className="rv-column">
         <Section title="The money">
-          <Row title="Result" value={formatAmountWithUnit(net, units, { sign: true })} />
+          <Row title="Result" value={formatAmountWithUnit(net, units, style)} />
           {allInLuck !== null && (
             <Row
               title="Luck of the all-in"
               subtitle={allInLuck === 0 ? 'Exactly the average' : `${allInLuck > 0 ? 'Above' : 'Below'} what it brings on average`}
-              value={formatAmountWithUnit(allInLuck, units, { sign: true })}
+              value={formatAmountWithUnit(allInLuck, units, style)}
             />
           )}
           {decisions.length > 0 && (
-            <Row title="Your decisions" subtitle={cost > 0 ? 'What they cost on average' : 'They gave nothing away'} value={formatAverageWithUnit(-cost, units)} />
+            <Row title="Your decisions" subtitle={cost > 0 ? 'What they cost on average' : 'They gave nothing away'} value={formatAmountWithUnit(-cost, units, style)} />
           )}
         </Section>
       </div>

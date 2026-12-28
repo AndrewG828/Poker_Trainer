@@ -14,9 +14,6 @@ const isObvious = (d: DecisionSummary): boolean => d.trivial && (d.grade === 'be
 /** Nothing to learn from: no decision at all, or only obvious ones played well. About a third of all hands. */
 export const isQuiet = ({ decisions, reviewed }: HandSummary): boolean => reviewed && decisions.every(isObvious);
 
-/** Costs below this are rounding. */
-export const hasCost = (lossBb: number): boolean => lossBb >= 0.05;
-
 /** The higher card first, as players say it. */
 export const highFirst = (hole: HandSummary['hole']): readonly Card[] => [...hole].sort((a, b) => b - a);
 

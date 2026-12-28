@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react';
 import type { ReviewedDecision } from '@/coach/types';
+import { costOf } from '@/coach/words';
+import { formatAmountWithUnit } from '@/poker/format';
 import type { AmountUnits } from '@/poker/format';
 import { EyeIcon, GradeBadge } from '@/ui/kit';
-import { formatAverageWithUnit, isVisible, STREET_NAMES } from './words';
+import { STREET_NAMES } from './words';
 
 interface HeadProps {
   /** Small line on top: the verdict, or what kind of card this is. */
@@ -52,14 +54,15 @@ export function VerdictHead({ decision, units }: VerdictProps) {
 
 /** What the decision cost on average. Nothing where that is too little to matter. */
 export function Cost({ decision: { verdict }, units }: VerdictProps) {
-  if (!isVisible(verdict.loss, units)) return null;
+  const cost = costOf(verdict.lossBb, units.bb);
+  if (cost === 0) return null;
   return (
     <span className="rv-cost num">
       <span className="sr-only">costs {verdict.unsure && 'at least '}about </span>
       <span aria-hidden="true">
         {verdict.unsure && <small>at least </small>}−
       </span>
-      {formatAverageWithUnit(verdict.loss, units)}
+      {formatAmountWithUnit(cost, units)}
     </span>
   );
 }

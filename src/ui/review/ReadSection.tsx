@@ -10,7 +10,7 @@ import { Swatch } from './PlayBars';
 import type { Play } from './plays';
 import { gainOf, realPlays, scaleOf } from './reads';
 import type { RealPlay } from './reads';
-import { formatAverage, formatAverageWithUnit } from './words';
+import { averageStyle, formatAverage, formatAverageWithUnit } from './words';
 
 interface ReadSectionProps {
   readonly decision: ReviewedDecision;
@@ -87,6 +87,7 @@ const amountOf = ({ short }: Play): string => (short === 'All-in' ? 'the all-in'
 /** What every play earns against them, on one scale. */
 function Worth({ plays, units }: { readonly plays: readonly RealPlay[]; readonly units: AmountUnits }) {
   const { from, to } = scaleOf(plays);
+  const style = { sign: true, ...averageStyle(plays.flatMap(({ play, ev }) => (play.quiet ? [ev] : [play.ev, ev])), units) };
   const place = (value: number): number => (value - from) / Math.max(1, to - from);
   return (
     <ul>
@@ -101,8 +102,8 @@ function Worth({ plays, units }: { readonly plays: readonly RealPlay[]; readonly
               {play.mine && <Badge tone="strong">You</Badge>}
             </>
           }
-          was={play.quiet ? null : formatAverage(play.ev, units, { sign: true })}
-          is={formatAverage(ev, units, { sign: true })}
+          was={play.quiet ? null : formatAverage(play.ev, units, style)}
+          is={formatAverage(ev, units, style)}
         >
           <Bar zero={place(0)} at={place(ev)} mark={play.quiet ? null : place(play.ev)} color={play.color} />
         </Shift>

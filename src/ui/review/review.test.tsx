@@ -403,6 +403,15 @@ describe('ReviewBody', () => {
     expect(find('.rv-table [data-mine]').textContent).toMatch(/^CheckYou/);
   });
 
+  it('writes dollars with cents in the whole column or nowhere in it', () => {
+    changeSettings({ units: 'money' });
+    show(body(handOf(missed(0)), 0));
+    const column = (n: number) => all(`.rv-table tbody td:nth-child(${n})`).map((cell) => cell.textContent);
+    expect(column(3)).toEqual(['+5.60', '+5.00', '+3.00', '\u22122.00']);
+    expect(column(4)).toEqual(['best', '\u22120.60', '\u22122.60', '\u22127.60']);
+    expect(all('.rv-shifts .rv-shift-is').slice(2).map((el) => el.textContent)).toEqual(['\u2212$52.00', '+$9.80', '+$7.90', '+$6.20']);
+  });
+
   it('shows the hands of every opponent, but none before anybody has acted', () => {
     const villains = ['Kit', 'Mara', 'Theo', 'Ada', 'Valentina'].map((name, i) => villain({ name, seat: i + 1, beaten: i / 10, classes: [{ key: 'set', share: 0.004, beaten: 0 }, { key: 'nothing', share: 0.996, beaten: 0.9 }] }));
     const options = [option('check', { freq: 1 })];

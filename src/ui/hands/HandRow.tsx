@@ -1,27 +1,28 @@
 import { memo } from 'react';
 import type { Grade, HandSummary } from '@/coach/types';
-import { capital } from '@/coach/words';
+import { capital, costOf } from '@/coach/words';
 import { formatAmount, formatAmountWithUnit } from '@/poker/format';
 import type { AmountUnits } from '@/poker/format';
 import { SEAT_NAMES } from '@/poker/seatNames';
 import { CardRow, spokenCard } from '@/ui/cards';
 import { GRADE_WORDS, GradeGlyph } from '@/ui/kit';
-import { ending, hasCost, highFirst, isQuiet, nameWithoutGrade, worstGrade } from './reading';
+import { ending, highFirst, isQuiet, nameWithoutGrade, worstGrade } from './reading';
 import { timeOfDay } from './when';
 
 interface HandRowProps {
   readonly hand: HandSummary;
   readonly href: string;
   readonly units: AmountUnits['units'];
+  readonly fixed?: boolean;
 }
 
 /** One hand of the list. Hands without anything to learn are lower and quieter, so the others stand out. */
-export const HandRow = memo(function HandRow({ hand, href, units }: HandRowProps) {
+export const HandRow = memo(function HandRow({ hand, href, units, fixed }: HandRowProps) {
   const quiet = isQuiet(hand);
   const grade = quiet ? null : worstGrade(hand);
   const money = { units, bb: hand.bb };
-  const net = formatAmount(hand.net, money, { sign: true });
-  const cost = hasCost(hand.lossBb) ? formatAmountWithUnit(-hand.lossBb * hand.bb, money) : null;
+  const net = formatAmount(hand.net, money, { sign: true, fixed });
+  const cost = costOf(hand.lossBb, hand.bb);
   return (
     <a className="hh-row" href={href} data-quiet={quiet || undefined} aria-label={spoken(hand, grade, units)}>
       <span className="hh-mark">{grade && <GradeGlyph grade={grade} size={24} />}</span>
@@ -32,7 +33,7 @@ export const HandRow = memo(function HandRow({ hand, href, units }: HandRowProps
       <span className="hh-words">
         <span className="hh-verdict">
           <b>{grade ? GRADE_WORDS[grade] : nameWithoutGrade(hand)}</b>
-          {cost && <span className="num"> {cost}</span>}
+          {cost > 0 && <span className="num"> {formatAmountWithUnit(-cost, money)}</span>}
         </span>
         <span className="hh-seat">
           {SEAT_NAMES[hand.position].short}
@@ -53,7 +54,8 @@ function spoken(hand: HandSummary, grade: Grade | null, units: AmountUnits['unit
   const money = { units, bb: hand.bb };
   const amount = (cents: number) => formatAmountWithUnit(Math.abs(cents), money).replace(' bb', ' big blinds');
   const cards = (list: readonly number[]) => list.map(spokenCard).join(', ');
-  const verdict = grade ? `${GRADE_WORDS[grade]}${hasCost(hand.lossBb) ? `, about ${amount(hand.lossBb * hand.bb)} given up` : ''}` : nameWithoutGrade(hand);
+  const cost = costOf(hand.lossBb, hand.bb);
+  const verdict = grade ? `${GRADE_WORDS[grade]}${cost > 0 ? `, about ${amount(cost)} given up` : ''}` : nameWithoutGrade(hand);
   const result = hand.net === 0 ? 'Broke even' : `${hand.net > 0 ? 'Won' : 'Lost'} ${amount(hand.net)}`;
   return [
     cards(highFirst(hand.hole)),
