@@ -12,6 +12,7 @@
 
 /* ---- bankroll ---- */
 .l-worth { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-inline: 4px; border-radius: var(--r-inner); transition: opacity var(--dur-state); }
+@media (max-width: 759px), (max-height: 500px) { body:has(.l-worth) { --toast-top: calc(var(--header-space) + 92px); } }
 .l-worth:active { opacity: .6; transition-duration: 0s; }
 .l-worth-text { display: grid; flex: none; }
 .l-worth-label { display: inline-flex; align-items: center; gap: 2px; font: var(--type-sub); color: var(--text-2); }

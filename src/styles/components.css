@@ -132,6 +132,8 @@ button.k-pill:is([aria-pressed="true"], [data-selected])[data-surface="fill"]:ac
   position: absolute; top: 2px; left: calc(var(--thumb) / 2 + var(--travel) * var(--v)); width: 60px; height: 40px; margin-left: -30px; border-radius: var(--r-capsule);
   scale: .63 .6; background: #FFF; box-shadow: 0 2px 8px rgb(0 0 0 / .35); transition: scale var(--lg-bouncy), background-color .25s;
 }
+.k-slider:focus-visible { outline: none; }
+.k-slider:focus-visible .k-slider-thumb { outline: 4px solid var(--focus); outline-offset: 4px; }
 .k-slider[data-held] .k-slider-thumb {
   scale: 1; background: rgb(255 255 255 / .16);
   box-shadow: inset 0 1px .6px rgb(255 255 255 / .75), inset 0 -1px .6px rgb(255 255 255 / .6), inset 0 0 10px rgb(255 255 255 / .16), .75px 0 .5px rgb(0 0 0 / .3), -.75px 0 .5px rgb(0 0 0 / .3), 0 4px 14px rgb(0 0 0 / .35);
@@ -355,10 +357,10 @@ label.k-row:not([data-disabled]) { cursor: pointer; }
 
 /* ---- toast ---- */
 /* Below the header, so that it never covers a title or lies on another piece of glass. */
-.k-toasts { position: fixed; z-index: var(--z-toast); inset: var(--header-space) 0 auto; display: grid; justify-items: center; padding-inline: var(--edge-l) var(--edge-r); pointer-events: none; }
+.k-toasts { position: fixed; z-index: var(--z-toast); inset: var(--toast-top) 0 auto; display: grid; justify-items: center; padding-inline: var(--edge-l) var(--edge-r); pointer-events: none; }
 .k-toast { --lg-r: 22px; max-width: 420px; min-height: 44px; padding: 0 18px; display: grid; align-items: center; pointer-events: auto; translate: 0 0; transition: translate var(--lg-snappy), opacity var(--dur-fade); }
-.k-toast[data-closed] { translate: 0 calc((-100% - var(--header-space) - 40px) * var(--slide)); opacity: var(--slide); transition: translate calc(.3s * var(--slide)) var(--ease-exit), opacity var(--dur-fade); }
-@starting-style { .k-toast { translate: 0 calc((-100% - var(--header-space) - 40px) * var(--slide)); opacity: var(--slide); } }
+.k-toast[data-closed] { translate: 0 calc((-100% - var(--toast-top) - 40px) * var(--slide)); opacity: var(--slide); transition: translate calc(.3s * var(--slide)) var(--ease-exit), opacity var(--dur-fade); }
+@starting-style { .k-toast { translate: 0 calc((-100% - var(--toast-top) - 40px) * var(--slide)); opacity: var(--slide); } }
 .k-toast-body { display: flex; align-items: center; gap: 8px; padding-block: 11px; font: var(--type-sub-strong); }
 .k-toast-body > svg { flex: none; width: 20px; height: 20px; margin-inline-start: -4px; }
 .k-toast-text { text-wrap: balance; }

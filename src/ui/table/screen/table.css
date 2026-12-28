@@ -176,6 +176,8 @@
   .dock-row[data-main] > * { flex: 0 1 54px; min-height: 40px; height: auto; }
   .dock-note, .dock-status > p { flex-basis: 100%; white-space: normal; text-wrap: balance; }
   .dock-status { place-content: center; }
+  .dock-status > .rv-pill[data-surface] { height: auto; padding-block: 5px; line-height: 18px; text-align: center; }
+  .dock-status > .rv-pill .rv-cost { display: block; margin: 0; }
   .dock-panel:has(> .dock-status:first-child, > .dock-marks) { grid-template-rows: minmax(0, 1fr) auto; }
 
   .dock-size { flex: 1 1 30%; height: clamp(36px, 10dvh - 1px, 38px); padding: 0; }

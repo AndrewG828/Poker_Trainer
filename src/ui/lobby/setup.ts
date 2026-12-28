@@ -34,6 +34,9 @@ export const MIXES: readonly Mix[] = [
   { value: 'friendly', label: 'Friendly', text: 'Most repeat the same mistakes.', goal: 'Best for learning how to win more from them.' },
 ];
 
+export const mixesFor = (exploit: number): readonly Mix[] =>
+  MIXES.map((mix) => (mix.value === 'adaptive' && exploit === 0 ? { ...mix, text: 'Close to perfect play. Your habits are ignored.', goal: 'You can change that in the settings.' } : mix));
+
 /** "$1/$2" */
 export const stakesName = (bb: Cents): string => `${formatMoney(bb / 2)}/${formatMoney(bb)}`;
 

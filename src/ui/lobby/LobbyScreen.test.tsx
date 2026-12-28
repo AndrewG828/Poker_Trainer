@@ -121,6 +121,16 @@ describe('the first visit', () => {
     expect(text()).toContain('Bankroll');
   });
 
+  it('hands the focus to the setup, whose first button is then one Tab away', async () => {
+    await visit();
+    expect(document.activeElement).toBe(document.body);
+    button(/^Choose the table$/).focus();
+    await press(/^Choose the table$/);
+    expect(document.activeElement).toBe(document.querySelector('.l [data-scroller]'));
+    await visit();
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it('is over once somebody has sat down', async () => {
     await visit();
     await press(/^Sit down/);
@@ -143,6 +153,17 @@ it('shows the rules to somebody who is new to poker, with the way to the first h
 });
 
 describe('a new table', () => {
+  it('says that adaptive bots use the habits of the player only while they may', async () => {
+    wants();
+    await visit();
+    const { changeSettings } = await import('@/store/settings');
+    expect(button(/^Opponents/).textContent).toContain('leans on your habits');
+    act(() => changeSettings({ exploit: 0 }));
+    expect(button(/^Opponents/).textContent).toContain('Your habits are ignored');
+    act(() => changeSettings({ exploit: 0.1 }));
+    expect(button(/^Opponents/).textContent).toContain('leans on your habits');
+  });
+
   it('remembers what was chosen', async () => {
     wants();
     await visit();

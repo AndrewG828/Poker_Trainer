@@ -94,7 +94,8 @@
   .pg-leaks { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
   .pg-card { padding: 20px 20px 22px; }
   .pg-more { margin-inline: -20px; padding-inline: 20px; }
-  .pg-whole { grid-column: 1 / -1; }
+  .pg-whole, .pg-cards > :only-child { grid-column: 1 / -1; }
+  .pg-empty { align-self: start; }
   /* Two columns inside one card stand below those of two cards: 20 + 16 + 20. */
   .pg-rate { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; gap: 12px 56px; }
   .pg-rate .pg-foot { grid-column: 1 / -1; }

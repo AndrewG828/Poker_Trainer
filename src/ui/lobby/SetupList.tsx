@@ -1,10 +1,12 @@
 import { buyInOf } from '@/game/table';
 import { formatMoney } from '@/poker/format';
 import type { Cents } from '@/poker/types';
+import { useStore } from '@/store/createStore';
+import { settings } from '@/store/settings';
 import type { TableSetup } from '@/store/types';
 import { ControlRow, Menu, Row, Section, Segmented, ToggleRow } from '@/ui/kit';
 import type { MenuItem } from '@/ui/kit';
-import { bestFit, buyInsIn, comfort, DEPTHS, ENOUGH, MIXES, STAKES, stakesName } from './setup';
+import { bestFit, buyInsIn, comfort, DEPTHS, ENOUGH, mixesFor, STAKES, stakesName } from './setup';
 
 const DEPTH_OPTIONS = DEPTHS.map((depth) => ({ value: depth, label: `${depth} bb`, ariaLabel: `${depth} big blinds` }));
 
@@ -35,11 +37,12 @@ interface SetupListProps {
 /** Everything about a new table but the number of players. */
 export function SetupList({ setup, money, onChange }: SetupListProps) {
   const { bb, depth, opponents, freshStacks } = setup;
-  const mix = MIXES.find(({ value }) => value === opponents) ?? MIXES[0];
+  const offered = mixesFor(useStore(settings, ({ exploit }) => exploit));
+  const mix = offered.find(({ value }) => value === opponents) ?? offered[0];
   const cost = buyInOf(setup);
   const best = bestFit(money, depth);
 
-  const mixes = MIXES.map(({ value, label, text, goal }): MenuItem => ({
+  const mixes = offered.map(({ value, label, text, goal }): MenuItem => ({
     label,
     detail: `${text} ${goal}`,
     checked: value === opponents,

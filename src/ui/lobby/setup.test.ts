@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { buyInOf } from '@/game/table';
 import { sampleScript, sampleSession } from '@/store/testing';
 import type { OpponentMix, TableSetup } from '@/store/types';
-import { bestFit, buyInsIn, chipsInPot, comfort, DEPTHS, ENOUGH, FIRST_TABLE, MIXES, moneyFor, parseSetup, payable, PLAYERS, resultAt, STAKES, stakesName } from './setup';
+import { bestFit, buyInsIn, chipsInPot, comfort, DEPTHS, ENOUGH, FIRST_TABLE, MIXES, mixesFor, moneyFor, parseSetup, payable, PLAYERS, resultAt, STAKES, stakesName } from './setup';
 
 const setups: fc.Arbitrary<TableSetup> = fc.record({
   players: fc.constantFrom(...PLAYERS),
@@ -79,6 +79,15 @@ describe('what the money allows', () => {
     // Whoever takes winnings off the table has still won them.
     const totals = { net: 45_000, seen: {} };
     expect(resultAt(sampleSession({ stacks: [20_000, 20_000, 20_000], boughtIn: 0, totals }))).toBe(45_000);
+  });
+});
+
+describe('mixesFor', () => {
+  it('changes nothing but what is said about adaptive bots, and only when they use no habits', () => {
+    expect(mixesFor(0.05)).toEqual(MIXES);
+    const [adaptive, ...others] = mixesFor(0);
+    expect(others).toEqual(MIXES.slice(1));
+    expect(adaptive).toMatchObject({ value: 'adaptive', label: 'Adaptive', text: 'Close to perfect play. Your habits are ignored.' });
   });
 });
 

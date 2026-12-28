@@ -56,6 +56,10 @@ export default function LobbyScreen() {
   const isLow = useMediaQuery(LOW);
   const [start, isWaiting] = useSitDown();
   useEffect(warmUp, []);
+  const hasChosen = useRef(false);
+  useEffect(() => {
+    if (hasChosen.current) document.querySelector<HTMLElement>('.l [data-scroller]')?.focus({ preventScroll: true });
+  }, [isNew]);
 
   const openHelp = () => whenLoaded(loadHelp, () => setHelp('open'));
   const learn = () => {
@@ -64,6 +68,7 @@ export default function LobbyScreen() {
   };
   const choose = () => {
     lastSetup.write(FIRST_TABLE); // whoever has seen the setup once has arrived
+    hasChosen.current = true;
     setNew(false);
   };
 

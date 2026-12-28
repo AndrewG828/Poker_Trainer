@@ -128,6 +128,7 @@
   --edge-r: max(var(--gutter), var(--safe-r));
   /* What the header covers of a scroller, and the tab bar with some air. */
   --header-space: calc(var(--safe-t) + 60px);
+  --toast-top: var(--header-space);
   --tabbar-h: 62px;
   --tabbar-bottom: max(16px, calc(var(--safe-b) - 13px));
   --tabbar-space: calc(var(--tabbar-h) + var(--tabbar-bottom) + 24px);

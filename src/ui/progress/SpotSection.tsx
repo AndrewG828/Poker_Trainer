@@ -34,7 +34,7 @@ export function SpotSection({ study: { report } }: { readonly study: Study }) {
             </p>
           </div>
         ) : (
-          <div className="pg-card k-surface">
+          <div className="pg-card pg-empty k-surface">
             <h3 className="pg-say">Too few hands in each seat</h3>
             <p className="pg-text">From {ENOUGH_HANDS} hands in a seat on, you will see here what you give up there.</p>
           </div>
