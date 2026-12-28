@@ -265,6 +265,7 @@ describe('ReviewCard', () => {
     expect(card).toContain(`You had ${chanceText(facts)}`);
     expect(chanceText(facts)).toMatch(/^\d+ to \d+%$/);
     expect(card).toMatch(/at least −\d/);
+    expect(find('.rv-card .rv-cost .sr-only').textContent).toBe('costs at least ');
     expect(readOut(reviewDecision(facts, 'standard'), { units: 'bb', bb: facts.bb })).toMatch(/^River: Inaccuracy, costs at least \d/);
   });
 

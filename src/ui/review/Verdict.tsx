@@ -58,7 +58,7 @@ export function Cost({ decision: { verdict }, units }: VerdictProps) {
   if (cost === 0) return null;
   return (
     <span className="rv-cost num">
-      <span className="sr-only">costs {verdict.unsure && 'at least '}about </span>
+      <span className="sr-only">costs {verdict.unsure ? 'at least' : 'about'} </span>
       <span aria-hidden="true">
         {verdict.unsure && <small>at least </small>}−
       </span>
