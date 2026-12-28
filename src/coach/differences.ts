@@ -132,7 +132,7 @@ function afterFolds(c: Comparison, { usual, now }: Pair, by: number): string {
   const spare = points(fold, maths.needed);
   if (isGood ? spare <= 0 : spare >= 0) return '';
   const aim = toBeatCalling(c.s, c.real);
-  return `, and ${aim && 'against them '}it needs ${percent(maths.needed)}${aim}`;
+  return `, and ${aim && 'here '}it needs ${percent(maths.needed)}${aim}`;
 }
 
 /** What a bet is worth on average once somebody stays in. Raises and later streets are part of it. */

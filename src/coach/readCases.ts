@@ -363,7 +363,7 @@ const OTHERS: readonly ReadCase[] = [
       facing({ street: 0, spot: 'vs-open', position: 'BB', hole: hole('As5s'), pot: 400, toCall: 150, front: 100, had: 0.47, likes: 0.42, did: 'quiet', inPosition: false, bet: { to: 1100, fold: 0.52, called: 0.38, ev: 76 } }),
       { had: 0.52, quiet: 0.45, noise: 6, answers: [{ fold: 0.68, called: 0.4, ev: 168 }] },
     ),
-    note: ['Re-raise: they fold too often', 'Stella raises with far too many weak hands: they fold to a re-raise 68% of the time, not 52%, and against them it needs 58% to beat calling. Raising to 11 bb is worth about 0.7 bb more than calling.'],
+    note: ['Re-raise: they fold too often', 'Stella raises with far too many weak hands: they fold to a re-raise 68% of the time, not 52%, and here it needs 58% to beat calling. Raising to 11 bb is worth about 0.7 bb more than calling.'],
   },
   {
     situation: 'Turn, a loose player keeps betting and middle pair folds',
@@ -570,6 +570,15 @@ const CROWDS: readonly ReadCase[] = [
       { answers: [{ fold: 0.71, called: 0.29, ev: 41 }] },
     ),
     note: ['Steal the blinds', 'These players fold far too often: everyone folds to a raise 71% of the time, not 44%, and it needs 60%. Raising to 2.5 bb is worth about 0.4 bb more than folding.'],
+  },
+  {
+    situation: 'Before the flop, a call that a nit makes about as good as a re-raise',
+    facts: against(
+      ['station', 'nit'],
+      three(facing({ street: 0, spot: 'vs-open', position: 'HJ', hole: hole('3d2c'), pot: 1600, toCall: 700, front: 200, bb: 200, had: 0.25, likes: 0.345, did: 'quiet', mix: 0.95, inPosition: false, bet: { to: 3960, fold: 0.52, called: 0.32, ev: 10 } })),
+      { had: 0.25, quiet: 0.351, noise: 60, answers: [{ fold: 0.58, called: 0.31, ev: 166 }] },
+    ),
+    note: ['Same play, but closer', 'Gus gives up a little too easily: everyone folds to a re-raise 58% of the time, not 52%, and here it needs 56% to beat calling. The numbers are too rough to put raising to 19.8 bb ahead of calling.'],
   },
   {
     situation: 'River, a nit bets with a calling station still in',
