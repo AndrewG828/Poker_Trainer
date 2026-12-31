@@ -97,7 +97,9 @@ async function assemble(assets: Assets, spawn: NonNullable<BrainOptions['spawn']
 }
 
 export function createBrain({ load = loadAssets, spawn = spawnWorker }: BrainOptions = {}): Brain {
+  /** Who is at the table, as the coach and the bots were told last. */
   let seats: readonly SeatProfile[] = [];
+  let rivals: readonly SeatProfile[] = [];
   let counts = true;
   let assets: Assets | null = null;
   /** Gets the charts that were left out so that the first hand can start sooner. Null once they are here. */
@@ -175,6 +177,16 @@ export function createBrain({ load = loadAssets, spawn = spawnWorker }: BrainOpt
     return ask(question);
   }
 
+  const syncBots: Brain['syncBots'] = (state, profiles, isReal = true) => {
+    [rivals, counts] = [profiles, isReal];
+    team?.bots.call('see', [publicPart(state, rivals, counts)]).catch(ignore);
+  };
+
+  const syncCoach: Brain['syncCoach'] = (state, profiles) => {
+    seats = profiles;
+    team?.coach.call('see', [state, seats]).catch(ignore);
+  };
+
   return {
     async init(onStatus, table) {
       if (onStatus) listeners.add(onStatus);
@@ -186,18 +198,18 @@ export function createBrain({ load = loadAssets, spawn = spawnWorker }: BrainOpt
       }
     },
 
-    sync(state, profiles, isReal = true) {
-      [seats, counts] = [profiles, isReal];
-      if (!team) return;
-      team.bots.call('see', [publicPart(state, seats, counts)]).catch(ignore);
-      team.coach.call('see', [state, seats]).catch(ignore);
+    syncBots,
+    syncCoach,
+    sync(state, profiles, isReal) {
+      syncBots(state, profiles, isReal);
+      syncCoach(state, profiles);
     },
 
     async decide(state) {
       const started = performance.now();
       try {
         const { hole } = state.config.seats[state.toAct];
-        return await inTime(ask(({ bots }) => bots.call('decide', [publicPart(state, seats, counts), hole])));
+        return await inTime(ask(({ bots }) => bots.call('decide', [publicPart(state, rivals, counts), hole])));
       } catch (error) {
         // Somebody who has left the table does not wait for the answer.
         const isOvertaken = error instanceof Error && error.message === OVERTAKEN;

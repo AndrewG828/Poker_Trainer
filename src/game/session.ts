@@ -40,7 +40,7 @@ interface Played {
   readonly practice: SessionState['practice'];
 }
 
-const CLOSED: Omit<SessionState, 'pace'> = {
+export const CLOSED: Omit<SessionState, 'pace'> = {
   phase: 'closed',
   loading: null,
   setup: null,
@@ -57,12 +57,25 @@ const CLOSED: Omit<SessionState, 'pace'> = {
   reviewing: null,
   practice: null,
   isOutOfChips: false,
+  company: null,
   skipping: false,
   hands: 0,
   net: 0,
 };
 
 const nothing = (): void => {};
+
+/** The times for the player's settings: the same object for as long as they are the same. */
+export function createPaces(): (isSkipping: boolean) => Pace {
+  const paces = new Map<boolean, Pace>();
+  return (isSkipping) => {
+    const before = paces.get(isSkipping);
+    const now = pace(settings.get(), isSkipping);
+    if (before && shallowEqual(before, now)) return before;
+    paces.set(isSkipping, now);
+    return now;
+  };
+}
 
 export function createSession({ brain, clock = systemClock, rng = secureRng() }: SessionOptions): Session {
   /** Always exactly what is saved. */
@@ -75,20 +88,11 @@ export function createSession({ brain, clock = systemClock, rng = secureRng() }:
   let known: Pick<SessionState, 'hands' | 'net' | 'seen'> = CLOSED;
 
   const current = (): Played | null => practice ?? game;
+  const paceFor = createPaces();
 
   /* ---------------------------------------------------------------- */
   /* What the interface sees                                           */
   /* ---------------------------------------------------------------- */
-
-  const paces = new Map<boolean, Pace>();
-  /** The same object for as long as the times are the same. */
-  function paceFor(isSkipping: boolean): Pace {
-    const before = paces.get(isSkipping);
-    const now = pace(settings.get(), isSkipping);
-    if (before && shallowEqual(before, now)) return before;
-    paces.set(isSkipping, now);
-    return now;
-  }
 
   const isBroke = (of: Table): boolean => nextStacks(of, bankroll.get().balance)[HERO] === 0;
 
@@ -124,6 +128,7 @@ export function createSession({ brain, clock = systemClock, rng = secureRng() }:
       reviewing: coaching?.reviewing ?? null,
       practice: played?.practice ?? null,
       isOutOfChips: isOver && isBroke(table),
+      company: null,
       skipping: live?.isSkipping ?? false,
       hands: known.hands,
       net: known.net,
@@ -268,7 +273,7 @@ export function createSession({ brain, clock = systemClock, rng = secureRng() }:
     table = next.table;
     game = played;
     onAction(played, hand, false);
-    played.live.askBot();
+    played.live.askNext();
   }
 
   /* ---------------------------------------------------------------- */
@@ -334,7 +339,7 @@ export function createSession({ brain, clock = systemClock, rng = secureRng() }:
       const { hand } = game.live;
       // Of a finished hand the bots only have to hear who is sitting here. They have learned from it before.
       brain.sync(hand.over ? createHand(hand.config) : hand, profilesOf(table.bots), !hand.over);
-      game.live.askBot();
+      game.live.askNext();
       void game.coaching.examine();
     } else {
       dealNext();
@@ -423,6 +428,7 @@ export function createSession({ brain, clock = systemClock, rng = secureRng() }:
     },
 
     leave,
+    park: close,
     remember: () => brain.init().then(remind),
 
     act: (action) => touch((live) => live.act(action)),

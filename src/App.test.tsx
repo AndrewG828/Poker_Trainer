@@ -3,11 +3,14 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Friends, FriendsState } from '@/online/friends';
+import { createStore } from '@/store/createStore';
 import { saveSession } from '@/store/session';
 import { createTextArea } from '@/store/storage';
 import { sampleSession } from '@/store/testing';
 import { createWallet } from '@/store/wallet';
 import { navigate, Screen } from '@/ui/kit';
+import { follow, friendsTable } from '@/ui/friends/table';
 import { App } from './App';
 
 // The shell is tested without the real screens, and without the engine.
@@ -28,6 +31,7 @@ vi.mock('@/ui/table/TableScreen', () => ({
     return <Screen title="Table">{null}</Screen>;
   },
 }));
+vi.mock('@/ui/friends/FriendsScreen', () => page('Friends'));
 vi.mock('@/ui/hands/HandsScreen', () => page('Hands', '#hands/7'));
 vi.mock('@/ui/hands/HandScreen', () => page('Hand', '#hands'));
 vi.mock('@/ui/ranges/RangesScreen', () => page('Ranges'));
@@ -121,6 +125,45 @@ it('goes home from a table that was closed in another tab, and says why', async 
   await settled();
   expect(title()).toBe('Play');
   expect(document.querySelector('.k-toast')?.textContent).toContain('this table is closed');
+});
+
+describe('a table with friends', () => {
+  const tabs = () => document.querySelector('.k-tabbar');
+  const tell = (now: Partial<FriendsState>) => act(() => friends.set({ ...friends.get(), ...now }));
+  const friends = createStore<FriendsState>({ canConnect: true, stage: 'none', code: null, isHost: false, invitation: null, trouble: null, session: null, left: null });
+  beforeEach(() => follow(friends as unknown as Friends));
+  afterEach(() => tell({ stage: 'none', trouble: null, left: null }));
+
+  it('has the whole screen once it is open, and the tabs again when the player looks at something else', async () => {
+    act(() => navigate('friends'));
+    await settled();
+    expect(title()).toBe('Friends');
+    expect(document.title).toBe('Friends – Poker Trainer');
+    expect(tabs()?.hasAttribute('data-hidden')).toBe(false);
+    tell({ stage: 'open', code: 'KXY42' });
+    await settled();
+    expect(tabs()?.hasAttribute('data-hidden')).toBe(true);
+    act(() => navigate('hands'));
+    await settled();
+    expect(tabs()?.hasAttribute('data-hidden')).toBe(false);
+    expect(friendsTable.get().stage).toBe('open');
+  });
+
+  it('stays the same screen when the address gets its code', async () => {
+    act(() => navigate('friends'));
+    await settled();
+    const before = scroller();
+    act(() => navigate({ screen: 'friends', id: 'KXY42' }, { replace: true }));
+    await settled();
+    expect(scroller()).toBe(before);
+  });
+
+  it('says on another screen that it is over', async () => {
+    tell({ stage: 'open', code: 'KXY42' });
+    tell({ stage: 'none', trouble: 'closed' });
+    await settled();
+    expect(document.querySelector('.k-toast')?.textContent).toContain('The table is closed');
+  });
 });
 
 describe('a screen that cannot open without a connection', () => {

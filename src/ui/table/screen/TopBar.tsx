@@ -1,12 +1,13 @@
 import { buyInOf } from '@/game/table';
-import type { SessionState } from '@/game/types';
+import type { Company, SessionState } from '@/game/types';
 import { formatBb, formatMoney } from '@/poker/format';
 import { HERO } from '@/poker/rules';
 import type { Cents } from '@/poker/types';
 import { useStore } from '@/store/createStore';
 import { savedSession, stake } from '@/store/session';
 import { settings } from '@/store/settings';
-import { CardsIcon, CloseIcon, GearIcon, Glass, HintIcon, IconButton, LeaveIcon, Menu, navigate, Pill, PlusIcon, useShell, type MenuItem } from '@/ui/kit';
+import { meIn } from '@/ui/friends/words';
+import { CardsIcon, CloseIcon, GearIcon, Glass, HintIcon, IconButton, LeaveIcon, Menu, navigate, PeopleIcon, Pill, PlusIcon, Spinner, useShell, type MenuItem } from '@/ui/kit';
 
 interface TopBarProps {
   readonly state: SessionState;
@@ -16,12 +17,15 @@ interface TopBarProps {
   readonly onTopUp: () => void;
   readonly onLeave: () => void;
   readonly onEndPractice: () => void;
+  /** Shows who is at a table with friends. */
+  readonly onPeople: () => void;
 }
 
 /** The way out, what is being played, and the two things a player may want at any time. */
-export function TopBar({ state, isHintOpen, onHint, onTopUp, onLeave, onEndPractice }: TopBarProps) {
+export function TopBar({ state, isHintOpen, onHint, onTopUp, onLeave, onEndPractice, onPeople }: TopBarProps) {
   const { openSettings } = useShell();
   const hasKeys = useStore(settings, ({ keyboard }) => keyboard);
+  const { company } = state;
   return (
     <header className="ts-top">
       <LeaveMenu state={state} onTopUp={onTopUp} onLeave={onLeave} />
@@ -29,20 +33,34 @@ export function TopBar({ state, isHintOpen, onHint, onTopUp, onLeave, onEndPract
         <Pill surface="glass" className="ts-pill ts-practice" icon={<CloseIcon />} aria-label="Practice. Back to the hand" onClick={onEndPractice}>
           Practice
         </Pill>
+      ) : company ? (
+        <CompanyPill company={company} onPeople={onPeople} />
       ) : (
         <Pill surface="glass" className="ts-pill ts-name">
           <TableName state={state} />
         </Pill>
       )}
       <Glass capsule className="ts-tools">
-        <IconButton surface="plain" label="Hint" title={hasKeys ? 'Hint (H)' : 'Hint'} aria-pressed={isHintOpen} disabled={state.phase !== 'your-turn'} onClick={onHint}>
-          <HintIcon />
-        </IconButton>
+        {(!company || company.setup.hints) && (
+          <IconButton surface="plain" label="Hint" title={hasKeys ? 'Hint (H)' : 'Hint'} aria-pressed={isHintOpen} disabled={state.phase !== 'your-turn'} onClick={onHint}>
+            <HintIcon />
+          </IconButton>
+        )}
         <IconButton surface="plain" label="Settings" onClick={openSettings}>
           <GearIcon />
         </IconButton>
       </Glass>
     </header>
+  );
+}
+
+/** The code, for whoever still wants to come, and who is here. When the line is cut it says so, at a place that is always in sight. */
+function CompanyPill({ company, onPeople }: { readonly company: Company; readonly onPeople: () => void }) {
+  const cut = !company.isConnected ? 'Connecting…' : !company.isHostHere ? 'The table waits' : null;
+  return (
+    <Pill surface="glass" className="ts-pill ts-name ts-company" icon={cut ? <Spinner size={16} label="" /> : <PeopleIcon size={18} />} aria-label={`${cut ?? `Table ${company.code}`}. Who is here`} onClick={onPeople}>
+      {cut ?? <span className="num">{company.code}</span>}
+    </Pill>
   );
 }
 
@@ -59,13 +77,14 @@ function TableName({ state: { setup, hand } }: Pick<TopBarProps, 'state'>) {
 }
 
 function LeaveMenu({ state, onTopUp, onLeave }: Pick<TopBarProps, 'state' | 'onTopUp' | 'onLeave'>) {
-  const chips = chipsOf(state);
-  const missing = missingChips(state, chips);
+  const { company } = state;
+  const chips = company ? 0 : chipsOf(state);
+  const missing = company ? 0 : missingChips(state, chips);
   const items: MenuItem[] = [
-    { label: 'Back to the lobby', detail: 'Your seat stays yours', icon: <CardsIcon />, onSelect: () => navigate('play') },
+    { label: 'Back to the lobby', detail: company ? 'The table goes on without you' : 'Your seat stays yours', icon: <CardsIcon />, onSelect: () => navigate('play') },
     ...(missing > 0 ? [{ label: `Top up to ${formatBb(chips + missing, state.setup!.bb)} bb`, detail: `${formatMoney(missing)} from your bankroll`, icon: <PlusIcon />, onSelect: onTopUp }] : []),
     'divider',
-    { label: 'Leave the table', detail: chips > 0 ? `and cash out ${formatMoney(chips)}` : undefined, icon: <LeaveIcon />, onSelect: onLeave },
+    { label: 'Leave the table', detail: company && meIn(company)?.isHost ? 'and end it for everybody' : chips > 0 ? `and cash out ${formatMoney(chips)}` : undefined, icon: <LeaveIcon />, onSelect: onLeave },
   ];
   return (
     <Menu

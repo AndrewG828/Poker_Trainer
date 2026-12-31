@@ -27,8 +27,12 @@ export const inBb = (bb: number): string => `${bbs(bb)}\u00a0bb`;
 /** The same in a column, where the points should stand below each other: "5.0 bb". */
 export const inBbColumn = (bb: number): string => `${bbs(bb, { fixed: true })}\u00a0bb`;
 
-export const missingWords = (missing: number): string =>
-  missing === 0 ? '' : `. ${missing.toLocaleString('en-US')} not reviewed yet, so only ${missing === 1 ? 'its' : 'their'} money counts.`;
+/** `isOwn`: they were all played for the bankroll. */
+export function missingWords(missing: number, isOwn = true): string {
+  if (missing === 0) return '';
+  const its = missing === 1 ? 'its' : 'their';
+  return `. ${missing.toLocaleString('en-US')} not reviewed yet, so ${isOwn ? `only ${its} money counts` : `${its} decisions do not count yet`}.`;
+}
 
 export const luckWords = (missing: number): string =>
   `Once somebody is all in, your share of the pot is your win chance at that moment. The second line counts that share, not who won.${

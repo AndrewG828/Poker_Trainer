@@ -7,13 +7,15 @@ import { savedSession } from '@/store/session';
 import { changeSettings } from '@/store/settings';
 import type { TableSetup } from '@/store/types';
 import { IconButton, QuestionIcon, Screen, SettingsButton, toast, useMediaQuery } from '@/ui/kit';
+import { friendsTable } from '@/ui/friends/table';
 import { whenLoaded } from '@/whenLoaded';
 import { CoachCard } from './CoachCard';
+import { FriendsCard } from './FriendsCard';
 import { SavedTable } from './SavedTable';
 import { SeatPicker } from './SeatPicker';
 import { DEPTHS, FIRST_TABLE, lastSetup, moneyFor, payable, STAKES } from './setup';
 import { SetupList } from './SetupList';
-import { SitDown } from './SitDown';
+import { SitDown, WithFriends } from './SitDown';
 import { goOn, isLeaving, sitDown, warmUp } from './start';
 import { FirstHand, isFirstVisit, Welcome } from './Welcome';
 import { TopUp, topUp, Worth } from './Worth';
@@ -52,6 +54,7 @@ function useSitDown(): [start: (setup: TableSetup) => void, isWaiting: boolean] 
 
 export default function LobbyScreen() {
   const [isNew, setNew] = useState(isFirstVisit);
+  const hasFriends = useStore(friendsTable, ({ stage, left }) => stage !== 'none' || left !== null);
   const [help, setHelp] = useState<'unused' | 'open' | 'closed'>('unused');
   const isLow = useMediaQuery(LOW);
   const [start, isWaiting] = useSitDown();
@@ -82,7 +85,7 @@ export default function LobbyScreen() {
   );
   return (
     <>
-      {isNew ? (
+      {isNew && !hasFriends ? (
         <Welcome tools={tools} waiting={isWaiting} onStart={() => start(FIRST_TABLE)} onLearn={learn} onChoose={choose} />
       ) : (
         <Setup tools={tools} compact={isLow} waiting={isWaiting} onStart={start} />
@@ -108,13 +111,17 @@ function Setup({ tools, compact, waiting, onStart }: SetupProps) {
   const isTight = useMediaQuery(TIGHT);
   const worth = useStore(totalWorth);
   const open = useStore(savedSession);
+  const { stage, left } = useStore(friendsTable);
+  /** One brain plays all the bots, so there is one table at a time. The one that was left here can wait. */
+  const isElsewhere = stage !== 'none';
+  const hasFriends = isElsewhere || left !== null;
   const money = useMemo(() => moneyFor(worth, open), [worth, open]);
   // The wish is kept even when the money is short for a while: after a top-up it counts again.
   const [wish, setWish] = useState(() => lastSetup.read() ?? FIRST_TABLE);
   const possible = useMemo(() => payable(wish, money), [wish, money]);
   const setup = possible ?? { ...wish, bb: STAKES[0], depth: DEPTHS[0] };
   // The way back to an open table matters more than a new one, so there the button waits below the seats.
-  const isFloating = !hasColumns && !(isTight && open);
+  const isFloating = !hasColumns && !(isTight && (open || hasFriends));
 
   const change = (changes: Partial<TableSetup>) => {
     const next = { ...wish, ...changes };
@@ -129,19 +136,24 @@ function Setup({ tools, compact, waiting, onStart }: SetupProps) {
     </section>
   );
   const button = (
-    <SitDown
-      price={possible && buyInOf(possible)}
-      open={open}
-      floating={isFloating}
-      waiting={waiting}
-      onPress={() => (possible ? onStart(possible) : topUp())}
-    />
+    <div className="l-ways">
+      <SitDown
+        price={possible && buyInOf(possible)}
+        open={open}
+        isSecond={open !== null || hasFriends}
+        floating={isFloating}
+        waiting={waiting}
+        onPress={() => (possible ? onStart(possible) : topUp())}
+      />
+      {!hasFriends && <WithFriends floating={isFloating} />}
+    </div>
   );
   const standing = (
     <>
       <Worth />
       {possible && canReload() && <TopUp />}
-      {open && <SavedTable table={open} onContinue={goOn} />}
+      {hasFriends && <FriendsCard />}
+      {open && <SavedTable table={open} isSecond={hasFriends} onContinue={goOn} />}
     </>
   );
   const list = (
@@ -156,6 +168,16 @@ function Setup({ tools, compact, waiting, onStart }: SetupProps) {
       <div className="l-dock">{button}</div>
     </>
   );
+  if (isElsewhere) {
+    return (
+      <Screen title="Play" className="l" compact={compact} trailing={tools}>
+        <Worth />
+        <FriendsCard />
+        {open && <p className="l-later">Your own table waits until you have left your friends.</p>}
+        <CoachCard />
+      </Screen>
+    );
+  }
   return (
     <Screen title="Play" className="l" compact={compact} trailing={tools} overlay={isFloating ? dock : undefined}>
       {hasColumns ? (

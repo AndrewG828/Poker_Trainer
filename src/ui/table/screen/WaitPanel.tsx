@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
-import { session } from '@/game/app';
 import { formatAmount, type AmountUnits } from '@/poker/format';
 import { CheckIcon } from '@/ui/kit';
+import { useSession } from '../session';
 import { isQueued, queueOptions, type WaitDock, type WatchDock } from './dockModel';
 import { DockButton } from './DockButton';
 import { useGuard } from './guard';
@@ -18,6 +18,7 @@ interface WaitPanelProps {
 
 /** Others are acting: three decisions that can be made ahead. */
 export function WaitPanel({ dock: { price, queued }, units, status, verdict }: WaitPanelProps) {
+  const session = useSession();
   const guard = useGuard();
   return (
     <>

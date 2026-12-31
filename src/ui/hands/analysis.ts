@@ -57,7 +57,7 @@ async function firstOwnDecision({ summary, script }: HandRecord): Promise<number
 
 export async function analyse(record: HandRecord): Promise<void> {
   const { summary, script, bots, leftEarly } = record;
-  const { id, time, practice } = summary;
+  const { id, time, practice, friends } = summary;
   const now = running.get().get(id);
   if (now && now.step !== 'failed') return;
   try {
@@ -74,7 +74,7 @@ export async function analyse(record: HandRecord): Promise<void> {
     const { level, units } = settings.get();
     const review = reviewHand(hand, { ...facts, handId: id, decisions }, level, units);
     // A practice hand is stored under an id of its own, next to the hand it started from.
-    await updateReview(id, review, { ...summarize(hand, review, { time, practice }), id });
+    await updateReview(id, review, { ...summarize(hand, review, { time, practice, friends }), id });
     put(id, null);
   } catch {
     put(id, { step: 'failed' });
@@ -82,12 +82,12 @@ export async function analyse(record: HandRecord): Promise<void> {
 }
 
 export async function broughtUpToDate(record: HandRecord): Promise<HandRecord> {
-  const { summary: { id, time, practice }, script, review: stored } = record;
+  const { summary: { id, time, practice, friends }, script, review: stored } = record;
   if (!stored || isJudgedAsToday(stored)) return record;
   const { level, units } = settings.get();
   const hand = replay(script);
   const review = rejudged(hand, stored, level, units);
-  const summary = { ...summarize(hand, review, { time, practice }), id };
+  const summary = { ...summarize(hand, review, { time, practice, friends }), id };
   await updateReview(id, review, summary);
   return { ...record, review, summary };
 }

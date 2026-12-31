@@ -1,5 +1,4 @@
 import { useEffect, useReducer, useState } from 'react';
-import { session } from '@/game/app';
 import { useHapticTap } from '@/game/haptics';
 import { sound } from '@/game/sound';
 import type { AmountUnits } from '@/poker/format';
@@ -7,6 +6,7 @@ import type { Cents } from '@/poker/types';
 import { useStore } from '@/store/createStore';
 import { settings } from '@/store/settings';
 import { BackIcon, IconButton, SlidersIcon } from '@/ui/kit';
+import { useSession } from '../session';
 import { BetSizer } from './BetSizer';
 import { askMs, changed, respond, startingChoice, type Asking, type Change } from './decide';
 import type { ActDock } from './dockModel';
@@ -27,6 +27,7 @@ interface ActPanelProps {
 /** The player's turn: a size, and three buttons that never change their place. */
 export function ActPanel({ dock, units }: ActPanelProps) {
   const { state, legal, price, sizes } = dock;
+  const session = useSession();
   const confirmBig = useStore(settings, (s) => s.confirmBig);
   const level = useStore(settings, (s) => s.level);
   const [choice, dispatch] = useReducer(changed, dock, startingChoice);

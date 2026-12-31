@@ -30,7 +30,7 @@ export function Remembered({ hand, isOld }: RememberedProps) {
         <CardRow cards={highFirst(hand.hole)} width={64} gap={6} label="Your cards" />
         {hand.board.length > 0 && <CardRow cards={hand.board} width={44} gap={5} label="Board" />}
         <p>
-          {SEAT_NAMES[hand.position].title}, {hand.players} players. {ending(hand)}.
+          {SEAT_NAMES[hand.position].title}, {hand.players} players{hand.friends && ', with friends'}. {ending(hand)}.
         </p>
         <p className="hr-facts">
           {isOld

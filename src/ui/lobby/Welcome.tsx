@@ -10,6 +10,7 @@ import { settings } from '@/store/settings';
 import { CardRow, PlayingCard, TILE_BELOW } from '@/ui/cards';
 import { Button, GradeBadge, Screen, useElementSize } from '@/ui/kit';
 import { chairsFor } from './seats';
+import { WithFriends } from './SitDown';
 import { FIRST_TABLE, lastSetup, stakesName } from './setup';
 import { ON_THE_WAY } from './start';
 import { TableDrawing } from './TableDrawing';
@@ -52,7 +53,10 @@ export function Welcome({ tools, waiting, onStart, onLearn, onChoose }: WelcomeP
         <div className="l-hello-text">
           <h2>Poker Trainer</h2>
           <p>Play near-perfect bots, and learn from every hand.</p>
-          <Start waiting={waiting} onStart={onStart} />
+          <div className="l-ways">
+            <Start waiting={waiting} onStart={onStart} />
+            <WithFriends floating={false} />
+          </div>
           <p className="l-hello-price">
             {players} players at {stakesName(bb)}. All of it is play money.
           </p>

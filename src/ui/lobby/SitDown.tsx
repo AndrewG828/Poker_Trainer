@@ -3,7 +3,7 @@ import { formatMoney } from '@/poker/format';
 import type { Cents } from '@/poker/types';
 import { START } from '@/store/bankroll';
 import type { SavedSession } from '@/store/types';
-import { Button, Glass } from '@/ui/kit';
+import { Button, Glass, PeopleIcon, routeHref } from '@/ui/kit';
 import { chipsInPot } from './setup';
 import { ON_THE_WAY } from './start';
 
@@ -17,6 +17,8 @@ interface SitDownProps {
   readonly price: Cents | null;
   /** The table that is still open. Sitting down somewhere else closes it. */
   readonly open: SavedSession | null;
+  /** Another table comes first, so this one steps back. */
+  readonly isSecond: boolean;
   readonly onPress: () => void;
   /** Pressed, and the table is still loading. */
   readonly waiting: boolean;
@@ -28,7 +30,7 @@ interface SitDownProps {
  * The way to a new table, with the price on it. While another table is open that one is what the player most likely
  * wants, so this button steps back. In the middle of a hand it asks once more, in place, because chips are lost.
  */
-export function SitDown({ price, open, onPress, waiting, floating }: SitDownProps) {
+export function SitDown({ price, open, isSecond, onPress, waiting, floating }: SitDownProps) {
   const lost = open ? chipsInPot(open) : 0;
   const [asks, setAsks] = useState(false);
   const pressedAt = useRef(-Infinity);
@@ -58,15 +60,33 @@ export function SitDown({ price, open, onPress, waiting, floating }: SitDownProp
   const { label, note } = wordsFor();
   if (!floating) {
     return (
-      <Button variant={open ? 'tonal' : 'primary'} size="lg" block className="l-sit" detail={note} onClick={press}>
+      <Button variant={isSecond ? 'tonal' : 'primary'} size="lg" block className="l-sit" detail={note} onClick={press}>
         {label}
       </Button>
     );
   }
   return (
-    <Glass as="button" type="button" capsule prominent={!open} k={0.7} interactive className="l-sit l-sit-float" onClick={press}>
+    <Glass as="button" type="button" capsule prominent={!isSecond} k={0.7} interactive className="l-sit l-sit-float" onClick={press}>
       <span className="l-sit-label">{label}</span>
       {note && <span className="l-sit-note">{note}</span>}
+    </Glass>
+  );
+}
+
+/** The other way to play, beside the table for one. */
+export function WithFriends({ floating }: Pick<SitDownProps, 'floating'>) {
+  const link = { href: routeHref('friends'), 'aria-label': 'Play with friends' };
+  if (!floating) {
+    return (
+      <Button size="lg" className="l-with" icon={<PeopleIcon size={20} />} {...link}>
+        Friends
+      </Button>
+    );
+  }
+  return (
+    <Glass as="a" capsule k={0.7} interactive className="l-with l-with-float" {...link}>
+      <PeopleIcon size={20} />
+      <span>Friends</span>
     </Glass>
   );
 }

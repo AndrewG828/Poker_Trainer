@@ -50,7 +50,7 @@ const PREFIX = 'poker-trainer.';
  * All small values there are. Nothing can be stored under another name, and `backup.ts` needs an answer for
  * every one of them, so whatever the app keeps is also in a backup, and gone after starting over.
  */
-export const KEYS = ['wallet', 'worth', 'settings', 'memory', 'ranges', 'lobby'] as const;
+export const KEYS = ['wallet', 'worth', 'settings', 'memory', 'ranges', 'lobby', 'friends'] as const;
 export type Key = (typeof KEYS)[number];
 
 export interface TextArea {

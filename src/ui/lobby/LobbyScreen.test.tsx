@@ -9,7 +9,12 @@ import { PLACES } from './seats';
 import { FIRST_TABLE } from './setup';
 
 const game = vi.hoisted(() => ({ open: vi.fn(), resume: vi.fn(), init: vi.fn() }));
-vi.mock('@/game/app', () => ({ session: { open: game.open, resume: game.resume }, brain: { init: game.init } }));
+vi.mock('@/game/app', async () => {
+  const { createStore } = await import('@/store/createStore');
+  const { loadFriends } = await import('@/online/saved');
+  const table = createStore({ stage: 'none', code: null, isHost: false, trouble: null, left: loadFriends().table?.code ?? null });
+  return { session: { open: game.open, resume: game.resume }, brain: { init: game.init }, friends: { ...table, leave: () => table.set({ ...table.get(), stage: 'none', left: null }) } };
+});
 vi.mock('@/ui/table/TableScreen', () => ({ default: () => null }));
 vi.mock('@/game/sound', () => ({ sound: { unlock: () => {}, play: () => {} } }));
 
@@ -296,5 +301,46 @@ describe('an open table', () => {
     later();
     await press(/^Give up the hand/);
     expect(game.open).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a table with friends', () => {
+  const left = () => store('friends', { key: '0'.repeat(32), name: 'Sam', setup: null, table: { code: 'KXY42', host: 'ann', book: null } });
+  const has = (name: RegExp) => [...document.querySelectorAll('button')].some((el) => name.test(el.textContent ?? ''));
+
+  it('is one tap away, also on the first visit', async () => {
+    for (const isNew of [true, false]) {
+      if (!isNew) wants();
+      await visit();
+      expect(document.querySelector('a[aria-label="Play with friends"]')?.getAttribute('href')).toBe('#friends');
+    }
+  });
+
+  it('that was left comes first, and is left for good after a question', async () => {
+    wants();
+    left();
+    await visit();
+    expect(document.querySelector('a[aria-label="Play with friends"]')).toBeNull();
+    await press(/^Leave$/);
+    expect(text()).toContain('Leave the table?');
+    await press(/^Leave$/);
+    await vi.waitFor(async () => {
+      await later();
+      expect(text()).not.toContain('Leave the table?');
+    });
+    expect(document.querySelector('a[aria-label="Play with friends"]')).not.toBeNull();
+  });
+
+  it('that is open is the only one to go to', async () => {
+    wants();
+    await visit();
+    const [{ friends }, { follow }] = await Promise.all([import('@/game/app'), import('@/ui/friends/table')]);
+    act(() => {
+      (friends as unknown as { set(now: object): void }).set({ stage: 'open', code: 'KXY42', isHost: true, trouble: null, left: 'KXY42' });
+      follow(friends);
+    });
+    expect(has(/^Sit down/)).toBe(false);
+    await press(/^Go back$/);
+    expect(location.hash).toBe('#friends/KXY42');
   });
 });

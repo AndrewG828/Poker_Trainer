@@ -9,6 +9,8 @@ import type { Queued, SessionState } from '@/game/types';
 import { HERO } from '@/poker/rules';
 import { betFacts, presets, type BetFacts, type Preset } from '@/poker/sizing';
 import type { Cents, HandState, Legal, Street } from '@/poker/types';
+import { meIn } from '@/ui/friends/words';
+import { onwardIn, type Onward } from './onward';
 
 export interface Price {
   readonly need: number;
@@ -60,6 +62,13 @@ export interface OverDock {
   readonly isReviewing: boolean;
   /** What it costs a player without chips to go on. Null for everybody else. */
   readonly rebuy: Cents | null;
+  /** Null at a table for one, where the next hand comes when the player wants it. */
+  readonly onward: Onward | null;
+}
+
+/** The player has let a turn pass, so the dealer checks and folds for them until they are back. */
+export interface AwayDock {
+  readonly kind: 'away';
 }
 
 /** The engine is still on its way. */
@@ -69,7 +78,7 @@ interface LoadingDock {
   readonly progress: number;
 }
 
-export type DockModel = ActDock | WaitDock | WatchDock | OverDock | LoadingDock;
+export type DockModel = ActDock | WaitDock | WatchDock | OverDock | AwayDock | LoadingDock;
 
 /**
  * Only chips that are at stake count. What one player puts in beyond all others
@@ -108,13 +117,14 @@ function marksOf({ events }: HandState, { live, review, practice }: Pick<Session
 }
 
 export function dockFor(session: SessionState): DockModel {
-  const { phase, loading, hand, view, legal, queued, runout, setup, isOutOfChips } = session;
+  const { phase, loading, hand, view, legal, queued, runout, setup, isOutOfChips, company } = session;
   if (phase === 'loading' || !hand || !view) return { kind: 'loading', progress: loading?.progress ?? 0 };
   if (phase === 'your-turn' && legal) return act(hand, legal);
   if (phase === 'over' || phase === 'broke') {
     const rebuy = isOutOfChips && setup ? buyInOf(setup) : null;
-    return { kind: 'over', marks: marksOf(hand, session), isReviewing: session.review === null, rebuy };
+    return { kind: 'over', marks: marksOf(hand, session), isReviewing: session.review === null, rebuy, onward: company && onwardIn(company) };
   }
+  if (company && meIn(company)?.place === 'away') return { kind: 'away' };
   // The hand is ahead of the picture: once nobody has to act in it, there is nothing left to prepare.
   if (hand.toAct >= 0 && canBeAsked(view)) return { kind: 'wait', price: priceOn(view), queued };
   return { kind: 'watch', folded: view.seats[HERO].folded, chance: runout?.[HERO] ?? null };

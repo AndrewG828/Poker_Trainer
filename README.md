@@ -1,6 +1,6 @@
 # Poker Trainer
 
-No-limit hold'em against bots that play close to perfect poker, and a coach who goes through every hand with you. It runs in the browser, on a phone as well as on a big screen. Play money only.
+No-limit hold'em against bots that play close to perfect poker, or with your friends, and a coach who goes through every hand with you. It runs in the browser, on a phone as well as on a big screen. Play money only.
 
 ![The table, the review after a hand and the progress screen on a phone](docs/phone.jpg)
 
@@ -12,7 +12,9 @@ No-limit hold'em against bots that play close to perfect poker, and a coach who 
 
 **Opponents worth playing.** Balanced bots play a solution that they work out while the hand is running. Adaptive bots do the same and lean on the habits you show them. If you want to practise against people, sit down with a calling station, a nit, a maniac or two kinds of solid regulars.
 
-**A coach after every hand.** For each of your decisions you see how often you were winning, what the price was, what every option was worth, what the best play was and why. Against a calling station, a maniac or any other bot with a style, it also says what works best against that very player. Luck is counted apart from skill. If a decision hurt, play it again from there.
+**Tables with friends.** Open a table, send the link or read out the five letters, and deal. Everybody plays on a device of their own, up to eight people, and bots can take the free seats. Each of you has a private coach who only knows what you know.
+
+**A coach after every hand.** The best move and the second best come first, in plain words. For each of your decisions you see how often you were winning, what the price was, what every option was worth, what the best play was and why. Against a calling station, a maniac or any other bot with a style, it also says what works best against that very player. Luck is counted apart from skill. If a decision hurt, play it again from there.
 
 **A way to improve.** Hints while you play, a history with a replayer, what your mistakes cost per 100 hands, the leaks that keep coming back, and the complete preflop charts with a drill.
 
@@ -28,15 +30,31 @@ npm install
 npm run dev
 ```
 
-Then open the address it prints. To play on your phone in the same network, start it with `npm run dev -- --host`.
+Then open the address it prints.
 
-`npm run build` writes a static site to `dist/`. It needs no server of its own and works from any folder, so every static host will do. On an iPhone, open it in Safari and choose *Share → Add to Home Screen* to get it full screen. After the first visit it opens without a connection as well.
+### On your phone, and with friends
 
-Everything stays on your device: there is no account, no server and no tracking. *Settings → Your data* makes a backup.
+```bash
+npm run build
+```
+
+```bash
+npm start
+```
+
+Leave that running and open the address it prints after *Network* on every device in the same Wi-Fi. To play together, one of you taps *Play with friends* and opens a table, and the others follow the link. The computer only passes messages on. The hand itself is run by the device that opened the table, so keep that page open: while it is away, the table waits.
+
+Friends who are somewhere else need an address that leads to this computer from the internet. A tunnel, for example `cloudflared tunnel --url http://localhost:4173`, gives you one without an account.
+
+### On a web host
+
+`npm run build` writes a static site to `dist/`. It works from any folder, so every static host will do, for everything but tables with friends: those need `npm start` or another place that runs Node.js. On an iPhone, open the site in Safari and choose *Share → Add to Home Screen* to get it full screen. From a host with https, it opens without a connection as well after the first visit.
+
+Everything stays on your device: there is no account and no tracking. *Settings → Your data* makes a backup. At a table with friends the others see your name, your chips and what you do, and nothing of it is stored on the way.
 
 ## How good are the bots?
 
-They are not told anybody's cards. Each decision after the flop is solved on the spot for the real stacks, bets and ranges, with the same method that professional solvers use. Measured against known answers:
+They are not told anybody's cards, at tables with friends neither. Each decision after the flop is solved on the spot for the real stacks, bets and ranges, with the same method that professional solvers use. Measured against known answers:
 
 | Checked against | Result |
 |---|---|
@@ -62,6 +80,7 @@ The last four were played with a fraction of the usual thinking time and with th
 | `src/brain/` | the two web workers with the engine: one for the bots, one for the coach |
 | `src/coach/` | grades, reasons and advice, made from the engine's numbers |
 | `src/game/` | a session at the table: timing, money, sound |
+| `src/online/` | tables with friends: who deals, what each player may know, and the relay that `npm start` runs beside the page |
 | `src/store/` | what is remembered between visits |
 | `src/ui/` | React screens and the glass controls, see the [design guide](docs/DESIGN.md) |
 

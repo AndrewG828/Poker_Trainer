@@ -914,12 +914,13 @@ function luckOf({ steps, last }: Trail): LuckPoint[] {
     const rivals = rivalsOf(moment.state, HERO);
     const opponents = rivals.map((i) => ({ range: remaining(moment.ranges[i], board) }));
     const holes = [HERO, ...rivals].map((i) => config.seats[i].hole);
+    const isKnown = !rivals.some((i) => config.hidden?.includes(i));
     return [
       {
         street,
         board,
         vsRange: runoutsOn(board).shareOf(comboIndex(...holes[0]), opponents),
-        vsCards: equities(holes, board, 12_000)[0].equity,
+        vsCards: isKnown ? equities(holes, board, 12_000)[0].equity : null,
         pot,
       },
     ];
@@ -1406,6 +1407,15 @@ export function createMockBrain({ delay = 0 }: MockOptions = {}): Brain {
     };
   }
 
+  const sync: Brain['sync'] = (state, seats, counts = true) => {
+    styles = stylesOf(seats);
+    const { steps } = follow(state);
+    const hand = keyOf(state);
+    const from = counts ? (noticed.get(hand) ?? 0) : Infinity;
+    steps.slice(from).forEach(notice);
+    noticed.set(hand, Math.max(from, steps.length));
+  };
+
   return {
     async init(onStatus) {
       onStatus?.({ ready: false, progress: 0, error: null });
@@ -1416,13 +1426,10 @@ export function createMockBrain({ delay = 0 }: MockOptions = {}): Brain {
       onStatus?.({ ready: true, progress: 1, error: null });
     },
 
-    sync(state, seats, counts = true) {
+    sync,
+    syncBots: sync,
+    syncCoach(_state, seats) {
       styles = stylesOf(seats);
-      const { steps } = follow(state);
-      const hand = keyOf(state);
-      const from = counts ? (noticed.get(hand) ?? 0) : Infinity;
-      steps.slice(from).forEach(notice);
-      noticed.set(hand, Math.max(from, steps.length));
     },
 
     async decide(state) {

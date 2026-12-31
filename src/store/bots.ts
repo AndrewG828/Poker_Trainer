@@ -72,12 +72,15 @@ function stylesFor({ players, opponents }: Pick<TableSetup, 'players' | 'opponen
   return [...times(solid, 'tag'), ...Array.from({ length: count - solid }, (_, i) => soft[i % soft.length])];
 }
 
-/** One bot for every seat but the player's, in seat order. The same seed gives the same table. */
-export function pickBots(setup: Pick<TableSetup, 'players' | 'opponents'>, rng: Rng): readonly Bot[] {
-  const waiting = [...shuffled(ROSTER, rng)];
+/** One bot for every seat but the player's, in seat order, chosen from those who are `free`. The same seed gives the same table. */
+export function pickBots(setup: Pick<TableSetup, 'players' | 'opponents'>, rng: Rng, free = ROSTER): readonly Bot[] {
+  const waiting = [...shuffled(free, rng)];
   const chosen = stylesFor(setup, rng).flatMap((style) =>
     waiting.splice(
-      waiting.findIndex((someone) => someone.style === style),
+      Math.max(
+        0,
+        waiting.findIndex((someone) => someone.style === style),
+      ),
       1,
     ),
   );

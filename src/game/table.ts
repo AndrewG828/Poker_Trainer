@@ -117,7 +117,8 @@ export function deal(table: Table, rng: Rng): { readonly table: Table; readonly 
 
 const NOTHING_SEEN: SeenPlay = { hands: 0, entered: 0, raised: 0, bets: 0, calls: 0 };
 
-function observed(seen: TableTotals['seen'], hand: HandState): TableTotals['seen'] {
+/** What the opponents have done so far, one hand further. */
+export function observed(seen: TableTotals['seen'], hand: HandState): TableTotals['seen'] {
   const opponents = hand.config.seats.slice(HERO + 1).map(({ id }, i): readonly [string, SeenPlay] => {
     const { hands, entered, raised, bets, calls } = seen[id] ?? NOTHING_SEEN;
     const flags = flagsOf(hand, HERO + 1 + i);

@@ -1,5 +1,5 @@
 import type { HandSummary } from '@/coach/types';
-import { brain, session } from '@/game/app';
+import { brain, friends, session } from '@/game/app';
 import { getHand, handHistory, updateReview } from '@/store/history';
 import { parseRoute } from '@/ui/kit';
 import { analyse, analyses } from './analysis';
@@ -7,7 +7,7 @@ import { analyse, analyses } from './analysis';
 const PAUSE_MS = 1000;
 
 function isIdle(): boolean {
-  if (document.visibilityState !== 'visible' || parseRoute(location.hash).screen === 'table') return false;
+  if (document.visibilityState !== 'visible' || parseRoute(location.hash).screen === 'table' || friends.get().stage !== 'none') return false;
   const { phase, reviewing } = session.get();
   if (reviewing || !(phase === 'closed' || phase === 'over' || phase === 'broke')) return false;
   return [...analyses.get().values()].every(({ step }) => step === 'failed');
@@ -42,7 +42,7 @@ export function catchUp(): () => void {
     if (isReady) wait();
   };
 
-  const stops = [session, handHistory, analyses].map((store) => store.subscribe(wait));
+  const stops = [session, friends, handHistory, analyses].map((store) => store.subscribe(wait));
   document.addEventListener('visibilitychange', wait);
   addEventListener('hashchange', wait);
   wait();

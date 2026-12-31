@@ -80,14 +80,16 @@ export function shareOfPot({ seats, collected }: TableView, seat: number): numbe
 /** How a card looks once a hand is decided. */
 export const markIn = ({ winningCards }: Pick<TableView, 'winningCards'>, card: Card): Mark => (winningCards.length === 0 ? null : winningCards.includes(card) ? 'winning' : 'dimmed');
 
-/** Cards that may be seen, or all of them when somebody looks back at the hand. */
-export const holeOf = ({ seats, config }: TableView, seat: number, open: boolean): Hole | null => seats[seat].hole ?? (open ? config.seats[seat].hole : null);
+/** Cards that may be seen, or all that are known when somebody looks back at the hand. */
+export const holeOf = ({ seats, config }: TableView, seat: number, open: boolean): Hole | null =>
+  seats[seat].hole ?? (open && !config.hidden?.includes(seat) ? config.seats[seat].hole : null);
 
 /** For somebody who looks back the hands get their names when all is over. Until then the actions say more. */
 function valueOf(view: TableView, seat: number, open: boolean): HandValue | null {
   const { value, folded } = view.seats[seat];
-  if (value || folded || !open || !view.over || view.board.length < 3) return value;
-  return evaluate([...view.config.seats[seat].hole, ...view.board]);
+  const hole = holeOf(view, seat, open);
+  if (value || folded || !open || !hole || !view.over || view.board.length < 3) return value;
+  return evaluate([...hole, ...view.board]);
 }
 
 export interface LookOptions {

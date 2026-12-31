@@ -59,4 +59,12 @@ describe('listingOf', () => {
     expect(dayTotal({ leak: null, filter: 'mistakes' }, day, 'bb')).toBe('2\u00a0bb given up');
     expect(dayTotal({ leak: null, filter: 'practice' }, day, 'bb')).toBe('2 hands');
   });
+
+  it('chips from a table with friends are in no sum, but what was given up there is', () => {
+    const friendly = hand({ net: 9000, lossBb: 1, friends: true });
+    const day = [hand({ net: 1000 }), friendly];
+    expect(dayTotal({ leak: null, filter: 'all' }, day, 'bb')).toBe('2 hands, 1 with friends · +5\u00a0bb');
+    expect(dayTotal({ leak: null, filter: 'all' }, [friendly], 'bb')).toBe('1 hand with friends');
+    expect(dayTotal({ leak: null, filter: 'mistakes' }, day, 'bb')).toBe('1\u00a0bb given up');
+  });
 });

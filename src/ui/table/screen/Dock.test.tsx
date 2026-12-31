@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SessionState } from '@/game/types';
 import { playHand } from '@/poker/testing';
 import { changeSettings, DEFAULT_SETTINGS } from '@/store/settings';
+import { company } from '@/ui/friends/testing';
 import { Dock } from './Dock';
 import { sessionWith } from './testing';
 import { useKeptFocus } from './useKeptFocus';
@@ -19,6 +20,10 @@ const FREE = sessionWith(playHand(THREE, 'c c x | x x'));
 const FACING = sessionWith(playHand(THREE, 'c c x | 600 f'));
 const THEIR_TURN = sessionWith(playHand(THREE, 'c c x | x x x |'));
 const OVER = sessionWith(playHand(THREE, 'c c x | 600 f f'));
+
+const [ann, sam] = company().people;
+/** The hand is over at a table with friends. */
+const together = (more: Parameters<typeof company>[0]) => ({ ...OVER, company: company(more) });
 
 const nothing = () => {};
 let root: Root;
@@ -42,6 +47,8 @@ function Page({ state, isCovered }: { readonly state: SessionState; readonly isC
         onEndPractice={() => played.push('back')}
         onRebuy={nothing}
         onLeave={nothing}
+        onDeal={() => played.push('deal')}
+        onBack={() => played.push('here')}
       />
       {isCovered && <section className="rv-card" aria-label="Review" tabIndex={-1} />}
     </>
@@ -193,5 +200,67 @@ describe('after practice', () => {
     expect(choices()).toEqual(['Back to the hand']);
     await key(' ');
     expect(played).toEqual(['back']);
+  });
+});
+
+describe('a table with friends', () => {
+  const panel = () => document.querySelector('.dock-panel:not([data-leaving])')?.textContent ?? '';
+  const status = () => [...document.querySelectorAll('[role="status"]')].map(({ textContent }) => textContent).join('');
+
+  it('goes on once everybody has seen enough, and says whom it waits for', async () => {
+    await show(together({ waitingFor: ['Ann'] }));
+    await pressByScreenReader(/^Next hand/);
+    expect(played).toEqual(['next']);
+    await show(together({ isReady: true, waitingFor: ['Ann'], nextAt: performance.now() + 45_000 }));
+    expect(panel()).toContain('Waiting for Ann');
+    expect(panel()).not.toMatch(/Next hand|Deal now/);
+    await show(together({ isReady: true }));
+    expect(panel()).toContain('The next hand is coming');
+  });
+
+  it('lets whoever has opened it deal without waiting', async () => {
+    const people = [{ ...ann, isHost: false }, { ...sam, isHost: true }];
+    await show(together({ people, isReady: true, waitingFor: ['Ann'] }));
+    expect(button(/^Deal now/).textContent).toContain('Waiting for Ann');
+    await pressByScreenReader(/^Deal now/);
+    expect(played).toEqual(['deal']);
+  });
+
+  it('asks somebody who was away whether they are back, in every phase', async () => {
+    const people = [ann, { ...sam, place: 'away' as const }];
+    for (const state of [OVER, THEIR_TURN]) {
+      played.length = 0;
+      await show({ ...state, company: company({ people }) });
+      expect(panel()).toContain('You let a turn pass');
+      await pressByScreenReader(/^I’m back/);
+      expect(played).toEqual(['here']);
+    }
+  });
+
+  it('stays as it was until the dealer has heard the answer', async () => {
+    await show({ ...FACING, company: company() });
+    const before = panel();
+    await show({ ...THEIR_TURN, phase: 'playing', company: company({ isAnswering: true }) });
+    expect(panel()).toBe(before);
+    expect(document.querySelector('.dock')?.hasAttribute('data-answering')).toBe(true);
+    await show({ ...THEIR_TURN, company: company() });
+    expect(panel()).not.toBe(before);
+    expect(document.querySelector('.dock')?.hasAttribute('data-answering')).toBe(false);
+  });
+
+  it('shows the time only when it runs out, and says it three times', async () => {
+    const clock = () => document.querySelector('.dock-clock')?.textContent;
+    await show({ ...FACING, company: company({ turnEndsAt: performance.now() + 61_000 }) });
+    await wait(39_000);
+    expect(clock()).toBeUndefined();
+    const said = new Set<string>();
+    for (let step = 0; step < 22 * 4; step++) {
+      await wait(250);
+      if (status()) said.add(status());
+    }
+    expect(clock()).toBe('0');
+    expect([...said]).toEqual(['20 seconds left', '10 seconds left', '5 seconds left']);
+    await show({ ...THEIR_TURN, company: company() });
+    expect(clock()).toBeUndefined();
   });
 });

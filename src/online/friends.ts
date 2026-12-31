@@ -1,0 +1,300 @@
+/** The table with friends that this device sits at: opening one, joining one, coming back to it, and leaving. */
+import type { Brain } from '@/brain/types';
+import { systemClock, type Clock } from '@/game/clock';
+import type { Session } from '@/game/types';
+import { secureRng, type Rng } from '@/poker/cards';
+import { createStore, shallowEqual, type Readable } from '@/store/createStore';
+import { createDealer, newBook, type Book, type TableDealer } from './dealer';
+import { KEY_IN_USE, type Lines, type Link, type PeerId } from './link';
+import { createPlayer, type FriendsSession } from './player';
+import { cleanName, readTableNews, type FriendsSetup } from './protocol';
+import { findLines } from './relayLines';
+import { loadFriends, newCode, saveFriends } from './saved';
+
+/** How long to wait for the one who deals. */
+const DEALER_MS = 8000;
+/** How long to try to tell the others that this device has left, while there is no connection. */
+const FAREWELL_MS = 60_000;
+
+export type Trouble =
+  /** This page has no way to connect devices. */
+  | 'no-lines'
+  /** The connection could not be made. */
+  | 'no-way'
+  /** Nobody has opened a table with this code, or whoever did is gone. */
+  | 'nobody'
+  /** The table is open in another tab. */
+  | 'in-use'
+  /** The table was closed by the one who opened it. */
+  | 'closed'
+  /** The player was taken off the table. */
+  | 'removed';
+
+export interface FriendsState {
+  /** Whether this page can connect devices at all. Null until somebody has asked with `look`. */
+  readonly canConnect: boolean | null;
+  readonly stage: 'none' | 'connecting' | 'open';
+  /** The table that is open or being opened. */
+  readonly code: string | null;
+  readonly isHost: boolean;
+  /** The address that leads others straight to the table. Null where they have to type the code. */
+  readonly invitation: string | null;
+  /** Why there is no table, after something went wrong. */
+  readonly trouble: Trouble | null;
+  /** The table to play at while the stage is 'open'. */
+  readonly session: FriendsSession | null;
+  /** The code of a table this device can go back to with `resume`. */
+  readonly left: string | null;
+}
+
+export interface Friends extends Readable<FriendsState> {
+  /** Finds out whether this page can connect devices. */
+  look(): Promise<void>;
+  open(name: string, setup: FriendsSetup): Promise<void>;
+  join(name: string, code: string): Promise<void>;
+  /** Goes back to the table that was open before the page was loaded again. */
+  resume(): Promise<void>;
+  /** For whoever has opened the table this ends it for everybody. */
+  leave(): void;
+  /** Only for whoever has opened the table: deals at once, or takes somebody off the table. */
+  deal(): void;
+  remove(id: PeerId): void;
+}
+
+interface FriendsOptions {
+  readonly brain: Brain;
+  /** The table for one. Both need the same brain, so it is put away while friends are playing. */
+  readonly solo: Pick<Session, 'park'>;
+  readonly find?: () => Promise<Lines | null>;
+  readonly clock?: Clock;
+  readonly rng?: Rng;
+}
+
+interface Seat {
+  readonly player: FriendsSession;
+  readonly dealer: TableDealer | null;
+  readonly leave: () => void;
+}
+
+class Refusal extends Error {
+  constructor(readonly trouble: Trouble) {
+    super(trouble);
+  }
+}
+
+const NONE = { stage: 'none', code: null, isHost: false, invitation: null, trouble: null, session: null } as const;
+
+export function createFriends({ brain, solo, find = findLines, clock = systemClock, rng = secureRng() }: FriendsOptions): Friends {
+  const state = createStore<FriendsState>({ ...NONE, canConnect: null, left: loadFriends().table?.code ?? null });
+  const set = (next: Partial<FriendsState>): void => {
+    const after = { ...state.get(), left: loadFriends().table?.code ?? null, ...next };
+    if (!shallowEqual(after, state.get())) state.set(after);
+  };
+
+  let seat: Seat | null = null;
+  /** The attempt that counts, as a token: whoever has waited looks whether it is still the same. */
+  let attempt: object = {};
+  let lines: Promise<Lines | null> | null = null;
+
+  async function wayOut(): Promise<Lines> {
+    const found = await (lines ??= find());
+    set({ canConnect: found !== null });
+    if (found) return found;
+    // The next one may ask again: the relay may only have been away for a moment.
+    lines = null;
+    throw new Refusal('no-lines');
+  }
+
+  const connect = async (code: string): Promise<{ readonly link: Link; readonly invitation: string | null }> => {
+    const way = await wayOut();
+    try {
+      return { link: await way.connect(code, loadFriends().key), invitation: way.invitation(code) };
+    } catch (error) {
+      throw new Refusal(error instanceof Error && error.message === KEY_IN_USE ? 'in-use' : 'no-way');
+    }
+  };
+
+  /** Who deals at the other end. With `known` only this one will do. */
+  const findDealer = (link: Link, known: PeerId | null, ms: number): Promise<PeerId | null> =>
+    new Promise((resolve) => {
+      const done = (id: PeerId | null): void => {
+        stopWaiting();
+        queueMicrotask(() => stopHearing());
+        resolve(id);
+      };
+      const stopWaiting = clock.after(ms, () => done(null));
+      const stopHearing = link.hear(({ from, shared }) => {
+        if ((known === null || from === known) && readTableNews(shared)) done(from);
+      });
+    });
+
+  /** The others should hear that this one has left, so a connection that is down gets a while to come back. */
+  function hangUp(link: Link): void {
+    if (link.isUp.get()) return link.leave();
+    const go = (): void => {
+      stopLooking();
+      stopWaiting();
+      link.leave();
+    };
+    const stopLooking = link.isUp.subscribe(() => link.isUp.get() && go());
+    const stopWaiting = clock.after(FAREWELL_MS, go);
+  }
+
+  /** Sits down at a table, at the one end or the other. */
+  function sit(link: Link, code: string, host: PeerId, book: Book | null): Seat {
+    let dealer: TableDealer | null = null;
+    const stops: (() => void)[] = [];
+    // Always a moment later, as if it came from another device, so that nobody is spoken to in the middle of a sentence.
+    const later = (say: () => void): void => queueMicrotask(() => seat === own && say());
+    const player = createPlayer({
+      me: link.me,
+      host,
+      code,
+      name: loadFriends().name,
+      brain,
+      clock,
+      rng,
+      send: (news) => (book ? later(() => dealer?.hear(link.me, news)) : link.tell(news)),
+    });
+    const own: Seat = {
+      player,
+      get dealer() {
+        return dealer;
+      },
+      leave() {
+        dealer?.close();
+        stops.forEach((stop) => stop());
+        hangUp(link);
+      },
+    };
+    seat = own;
+    if (book) {
+      dealer = createDealer({
+        me: link.me,
+        book,
+        brain,
+        clock,
+        rng,
+        keep: (next) => saveFriends({ table: { code, host, book: next } }),
+        tell(news, secrets) {
+          const { [link.me]: _, ...others } = secrets;
+          link.tell(news, others);
+          later(() => player.hear(news, secrets[link.me]));
+        },
+      });
+    }
+    const look = (): void => {
+      const [isUp, present] = [link.isUp.get(), link.present.get()];
+      dealer?.see(isUp ? present : null);
+      player.see(isUp, host === link.me || present.includes(host));
+    };
+    stops.push(link.isUp.subscribe(look), link.present.subscribe(look));
+    look();
+    // What is heard right away can already be the end.
+    const stopHearing = link.hear(({ from, shared, secret }) => {
+      if (seat !== own) return;
+      if (dealer) return dealer.hear(from, shared);
+      if (from !== host) return;
+      player.hear(shared, secret);
+      const news = readTableNews(shared);
+      if (news?.isClosed) finish('closed');
+      else if (news?.removed.includes(link.me)) finish('removed');
+    });
+    if (seat === own) stops.push(stopHearing);
+    else stopHearing();
+    return own;
+  }
+
+  /** The table is gone, or this device is no longer at it. */
+  function finish(trouble: Trouble | null): void {
+    attempt = {};
+    const last = seat;
+    seat = null;
+    last?.player.leave();
+    last?.leave();
+    saveFriends({ table: null });
+    set({ ...NONE, trouble });
+  }
+
+  async function enter(code: string, isHost: boolean, work: (isCurrent: () => boolean) => Promise<void>): Promise<void> {
+    if (seat) finish(null);
+    const own = {};
+    attempt = own;
+    solo.park();
+    set({ ...NONE, stage: 'connecting', code, isHost });
+    try {
+      await work(() => attempt === own);
+    } catch (error) {
+      if (attempt === own) set({ ...NONE, trouble: error instanceof Refusal ? error.trouble : 'no-way' });
+    }
+  }
+
+  function begin(link: Link, invitation: string | null, code: string, host: PeerId, book: Book | null): void {
+    saveFriends({ table: { code, host, book } });
+    const { player } = sit(link, code, host, book);
+    if (seat?.player !== player) return;
+    const { players, depth } = book?.setup ?? loadFriends().setup;
+    brain.init(undefined, { players, depth }).catch(() => {});
+    set({ stage: 'open', code, isHost: book !== null, invitation, session: player });
+  }
+
+  async function takeSeat(code: string, host: PeerId | null, isCurrent: () => boolean): Promise<void> {
+    const { link, invitation } = await connect(code);
+    const dealer = isCurrent() ? await findDealer(link, host, DEALER_MS) : null;
+    if (!dealer || !isCurrent()) {
+      link.leave();
+      if (isCurrent()) throw new Refusal('nobody');
+      return;
+    }
+    begin(link, invitation, code, dealer, null);
+  }
+
+  return {
+    get: state.get,
+    subscribe: state.subscribe,
+
+    async look() {
+      await wayOut().catch(() => {});
+    },
+
+    open: (name, setup) =>
+      enter('', true, async (isCurrent) => {
+        saveFriends({ name: cleanName(name), setup });
+        const code = newCode();
+        const { link, invitation } = await connect(code);
+        if (!isCurrent()) return link.leave();
+        begin(link, invitation, code, link.me, newBook(setup, clock.date()));
+      }),
+
+    join: (name, code) =>
+      enter(code, false, async (isCurrent) => {
+        saveFriends({ name: cleanName(name) });
+        const { table } = loadFriends();
+        // Whoever types the code of their own table goes on dealing there.
+        if (table?.code === code && table.book) return goBack(code, table.book, isCurrent);
+        await takeSeat(code, null, isCurrent);
+      }),
+
+    async resume() {
+      const { table } = loadFriends();
+      if (!table || state.get().stage !== 'none') return;
+      const { code, host, book } = table;
+      await enter(code, book !== null, (isCurrent) => (book ? goBack(code, book, isCurrent) : takeSeat(code, host, isCurrent)));
+    },
+
+    leave() {
+      if (seat || state.get().stage === 'none') return finish(null);
+      // Only the attempt is given up, not a table that was there before.
+      attempt = {};
+      set(NONE);
+    },
+    deal: () => seat?.dealer?.deal(),
+    remove: (id) => seat?.dealer?.remove(id),
+  };
+
+  async function goBack(code: string, book: Book, isCurrent: () => boolean): Promise<void> {
+    const { link, invitation } = await connect(code);
+    if (!isCurrent()) return link.leave();
+    begin(link, invitation, code, link.me, book);
+  }
+}

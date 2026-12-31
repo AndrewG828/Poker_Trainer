@@ -55,7 +55,7 @@ export const oneOf =
   (value): value is T =>
     isText(value) && Object.hasOwn(words, value);
 
-const orNull =
+export const orNull =
   <T>(guard: Guard<T>): Guard<T | null> =>
   (value): value is T | null =>
     value === null || guard(value);
@@ -65,7 +65,7 @@ const orMissing =
   (value): value is T | undefined =>
     value === undefined || guard(value);
 
-const listOf =
+export const listOf =
   <T>(guard: Guard<T>): Guard<readonly T[]> =>
   (value): value is readonly T[] =>
     Array.isArray(value) && value.every(guard);
@@ -75,17 +75,17 @@ const recordOf =
   (value): value is Readonly<Record<string, T>> =>
     isRecord(value) && Object.values(value).every(guard);
 
-function shape<T>(fields: { readonly [K in keyof T]-?: Guard<T[K]> }): Guard<T> {
+export function shape<T>(fields: { readonly [K in keyof T]-?: Guard<T[K]> }): Guard<T> {
   const checks = Object.entries(fields) as [string, Guard<unknown>][];
   return (value): value is T => isRecord(value) && checks.every(([key, check]) => check(value[key]));
 }
 
 const isPositive = (value: unknown): value is number => isNumber(value) && value > 0;
-const isAmount = (value: unknown): value is number => isCount(value) && value > 0;
-const isPlayers = (value: unknown): value is number => isInteger(value) && value >= 2 && value <= 8;
+export const isAmount = (value: unknown): value is number => isCount(value) && value > 0;
+export const isPlayers = (value: unknown): value is number => isInteger(value) && value >= 2 && value <= 8;
 const isCard = (value: unknown): value is Card => isCount(value) && value <= 51;
-const isCards = listOf(isCard);
-const isHole = (value: unknown): value is Hole => isCards(value) && value.length === 2;
+export const isCards = listOf(isCard);
+export const isHole = (value: unknown): value is Hole => isCards(value) && value.length === 2;
 const isRunout = (value: unknown): value is HandConfig['runout'] => isCards(value) && value.length === 5;
 const isBoard = (value: unknown): value is readonly Card[] => isCards(value) && value.length <= 5;
 const isStreet = (value: unknown): value is Street => isCount(value) && value <= 3;
@@ -129,6 +129,7 @@ export const isBot = shape<Bot>({
   style: isStyle,
   colors: (value): value is Bot['colors'] => listOf(isColor)(value) && value.length === 2,
   blurb: isText,
+  person: orMissing(isFlag),
 });
 
 const isConfig = shape<HandConfig>({
@@ -140,6 +141,7 @@ const isConfig = shape<HandConfig>({
   chip: isAmount,
   seats: listOf(shape<SeatStart>({ id: isText, name: isText, stack: isCount, hole: isHole })),
   runout: isRunout,
+  hidden: orMissing(listOf(isCount)),
 });
 
 const isAction = shape<Action>({ kind: isActionKind, to: isCount });
@@ -239,6 +241,7 @@ export const isSummary = shape<HandSummary>({
   decisions: listOf(isDecision),
   flags: isFlags,
   practice: isFlag,
+  friends: orMissing(isFlag),
   reviewed: isFlag,
 });
 

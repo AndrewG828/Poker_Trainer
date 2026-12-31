@@ -18,6 +18,9 @@ export const readRange = (text: string | undefined): Range => RANGES.find(({ val
 /** Practice hands count for nothing. */
 export const counting = (summaries: readonly HandSummary[]): readonly HandSummary[] => summaries.filter((hand) => !hand.practice);
 
+/** Hands that were played for the bankroll. With friends the chips are only for that table. */
+export const withOwnMoney = (hands: readonly HandSummary[]): readonly HandSummary[] => hands.filter((hand) => !hand.friends);
+
 /** Oldest first, like the history, without practice hands. */
 export function latest(summaries: readonly HandSummary[], range: Range): readonly HandSummary[] {
   const hands = counting(summaries);

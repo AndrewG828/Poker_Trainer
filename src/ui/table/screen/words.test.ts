@@ -5,6 +5,8 @@ import type { AmountUnits } from '@/poker/format';
 import { playHand, type DealOptions } from '@/poker/testing';
 import type { Hole } from '@/poker/types';
 import { viewAt } from '@/poker/view';
+import { ROSTER } from '@/store/bots';
+import { company } from '@/ui/friends/testing';
 import { sessionWith } from './testing';
 import { announcement, chancesOf, resultLine, spoken, statusLine, written } from './words';
 
@@ -42,6 +44,8 @@ describe('resultLine', () => {
 });
 
 describe('statusLine', () => {
+  const [otis] = ROSTER;
+  const people = [{ ...otis, id: 'bot-1', person: true }];
   const FOUR = [20_000, 20_000, 20_000, 20_000];
   const line = (...args: Parameters<typeof sessionWith>) => statusLine(sessionWith(...args), written(BB));
 
@@ -51,6 +55,18 @@ describe('statusLine', () => {
     const { config, events } = playHand(FOUR, '600 f c c', { button: 1 });
     const beforeTheFlop = events.findIndex(({ t }) => t === 'street');
     expect(line(playHand(FOUR, '600 f c c', { button: 1 }), { view: viewAt(config, events, beforeTheFlop) })).toBe('Flop');
+  });
+
+  it('waits for people, and lets bots think', () => {
+    const hand = playHand(FOUR, '600', { button: 1 });
+    expect(line(hand, { bots: people, company: company() })).toBe('Waiting for Bot 1');
+    expect(line(hand, { bots: [{ ...otis, id: 'bot-1' }], company: company() })).toBe('Bot 1 is thinking');
+  });
+
+  it('says first what holds the table up', () => {
+    const hand = playHand(FOUR, '600', { button: 1 });
+    expect(line(hand, { company: company({ isConnected: false }) })).toBe('Connecting again…');
+    expect(line(hand, { company: company({ isHostHere: false }) })).toBe('Ann has lost the connection. The table waits.');
   });
 });
 
@@ -67,6 +83,11 @@ it('three players who hold the same hand split, and none of them loses', () => {
 });
 
 describe('announcement', () => {
+  it('says that the line is cut, and the turn once more when it is back', () => {
+    const turn = (isConnected: boolean) => announcement(sessionWith(playHand(THREE, 'c c x | 600 f'), { company: company({ isConnected }) }), spoken(BB), false);
+    expect([turn(false), turn(true)]).toEqual(['Connecting again…', 'Your turn, 3 big blinds to call']);
+  });
+
   it('says that it is the player’s turn and what it costs', () => {
     expect(announcement(sessionWith(playHand(THREE, 'c c x | 600 f')), spoken(BB), false)).toBe('Your turn, 3 big blinds to call');
     expect(announcement(sessionWith(playHand(THREE, 'c c x | 200 f')), spoken(BB), false)).toBe('Your turn, 1 big blind to call');

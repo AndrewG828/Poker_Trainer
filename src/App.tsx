@@ -24,6 +24,8 @@ import {
   WarningIcon,
 } from '@/ui/kit';
 import type { Route, ScreenName, TabItem } from '@/ui/kit';
+import { tellOfTheEnd } from '@/ui/friends/tellOfTheEnd';
+import { friendsTable } from '@/ui/friends/table';
 import Lobby from '@/ui/lobby/LobbyScreen'; // nearly every visit begins here, so it comes with the shell
 import { loadEngine } from '@/ui/lobby/start';
 import { followOtherTabs } from './followOtherTabs';
@@ -32,6 +34,7 @@ import { warnIfNotKept } from './warnIfNotKept';
 import { whenLoaded } from './whenLoaded';
 
 const loadTable = () => import('@/ui/table/TableScreen');
+const loadFriendsTable = () => import('@/ui/friends/FriendsScreen');
 const loadHands = () => import('@/ui/hands/HandsScreen');
 const loadHand = () => import('@/ui/hands/HandScreen');
 const loadRanges = () => import('@/ui/ranges/RangesScreen');
@@ -49,7 +52,7 @@ const QUIET_MS = 1200;
  * the engine needs the line more. The first one that does not arrive ends it: Safari would never ask for the others again.
  */
 async function fetchAhead(): Promise<void> {
-  for (const load of [loadTable, loadHands, loadHand, loadRanges, loadProgress, loadSettings]) await load();
+  for (const load of [loadTable, loadFriendsTable, loadHands, loadHand, loadRanges, loadProgress, loadSettings]) await load();
   const { catchUp } = await import('@/ui/hands/catchUp');
   catchUp();
   if (!import.meta.env.PROD) return;
@@ -60,13 +63,14 @@ async function fetchAhead(): Promise<void> {
 const SCREENS: Readonly<Record<ScreenName, ComponentType>> = {
   play: Lobby,
   table: lazy(loadTable),
+  friends: lazy(loadFriendsTable),
   hands: lazy(loadHands),
   ranges: lazy(loadRanges),
   progress: lazy(loadProgress),
   kit: import.meta.env.DEV ? lazy(() => import('@/ui/dev/Gallery')) : Lobby,
 };
 
-const TITLES: Readonly<Record<ScreenName, string>> = { play: 'Play', table: 'Table', hands: 'Hands', ranges: 'Ranges', progress: 'Progress', kit: 'Kit' };
+const TITLES: Readonly<Record<ScreenName, string>> = { play: 'Play', table: 'Table', friends: 'Friends', hands: 'Hands', ranges: 'Ranges', progress: 'Progress', kit: 'Kit' };
 
 const TABS: readonly TabItem[] = [
   { key: 'play', label: 'Play', href: routeHref('play'), icon: <CardsIcon />, activeIcon: <CardsFilledIcon /> },
@@ -77,20 +81,29 @@ const TABS: readonly TabItem[] = [
 
 type Entry = 'none' | 'fade' | 'push' | 'pop' | 'table';
 
+/** With friends the way in and the table are one screen, and the address only says which table it is. */
+const isWithFriends = ({ screen }: Route): boolean => screen === 'friends';
+const isPlayingWithFriends = (): boolean => friendsTable.get().stage !== 'none';
+
 /** How a screen arrives: tabs just change, details come from the right, the table rises. */
 function entryOf(from: Route, to: Route): Entry {
   if (to.screen === from.screen && to.id === from.id) return 'none';
   if (to.screen === 'table') return 'table';
+  if (isWithFriends(to)) return isPlayingWithFriends() ? 'table' : 'push';
+  if (isWithFriends(from) && to.screen === 'play') return isPlayingWithFriends() ? 'fade' : 'pop';
   if (to.screen === from.screen && !from.id) return 'push';
   if (to.screen === from.screen && !to.id) return 'pop';
   return 'fade';
 }
 
-const keyOf = ({ screen, id }: Route): string => `${screen}/${id ?? ''}`;
+const keyOf = (route: Route): string => (isWithFriends(route) ? route.screen : `${route.screen}/${route.id ?? ''}`);
 
 /** A phone, upright or on its side. There a single hand needs all the room, as the table does everywhere. */
 const PHONE = '(max-width: 759px), (max-height: 500px)';
-const isWithoutTabs = ({ screen, id }: Route, isPhone: boolean): boolean => screen === 'table' || screen === 'kit' || (screen === 'hands' && id !== null && isPhone);
+function isWithoutTabs({ screen, id }: Route, isPhone: boolean, isPlaying: boolean): boolean {
+  if (screen === 'friends') return isPhone || isPlaying;
+  return screen === 'table' || screen === 'kit' || (screen === 'hands' && id !== null && isPhone);
+}
 
 /** The screen to show for an address. The old one stays until the code of the new one has arrived. */
 function useSettledRoute(wanted: Route): Route {
@@ -104,6 +117,7 @@ export function App() {
   const wanted = useRoute();
   const route = useSettledRoute(wanted);
   const isPhone = useMediaQuery(PHONE);
+  const isPlaying = useStore(friendsTable, ({ stage }) => stage === 'open');
   const [last, setLast] = useState<{ route: Route; entry: Entry }>({ route, entry: 'none' });
   if (last.route !== route) setLast({ route, entry: keyOf(last.route) === keyOf(route) ? last.entry : entryOf(last.route, route) });
   const { entry } = last;
@@ -115,6 +129,7 @@ export function App() {
     document.title = route.screen === 'play' ? 'Poker Trainer' : `${TITLES[route.screen]} – Poker Trainer`;
   }, [route.screen]);
   useEffect(() => followOtherTabs(), []);
+  useEffect(() => tellOfTheEnd(), []);
   useEffect(() => warnIfNotKept(shell.openSettings), [shell]);
   useEffect(() => {
     const timer = setTimeout(() => void fetchAhead().catch(() => {}), QUIET_MS);
@@ -128,14 +143,14 @@ export function App() {
         <Suspense fallback={<Loading />}>
           <Fragment key={keyOf(route)}>
             <Stage entry={entry}>
-              <CrashGuard stranded={route.screen === 'table'}>
+              <CrashGuard stranded={route.screen === 'table' || isWithFriends(route)}>
                 <Current />
               </CrashGuard>
             </Stage>
             <div className="app-veil" data-enter={entry} aria-hidden="true" />
           </Fragment>
         </Suspense>
-        <TabBar items={TABS} current={wanted.screen} hidden={isWithoutTabs(wanted, isPhone)} />
+        <TabBar items={TABS} current={wanted.screen} hidden={isWithoutTabs(wanted, isPhone, isPlaying)} />
       </div>
       {settings !== 'unused' && (
         <Suspense fallback={null}>

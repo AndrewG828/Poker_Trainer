@@ -22,7 +22,7 @@
 
 .lg { background: Canvas; -webkit-backdrop-filter: none; backdrop-filter: none; }
 .k-bar[data-scrolled]::before { inset: 0; background: Canvas; }
-:where(.lg, .k-btn, .k-pill, .k-iconbtn[data-surface], .k-stepper, .k-seg, .k-card, .pg-card, .l-saved, .k-tile, .k-badge, .k-toast-action, .f-plate, .f-badge, .ch-loupe, .rv-read-line, .r-turn, .r-option, .r-plate):not(:focus-visible),
+:where(.lg, .k-btn, .k-pill, .k-iconbtn[data-surface], .k-stepper, .k-seg, .k-card, .pg-card, .l-saved, .k-tile, .k-badge, .k-toast-action, .fr-field > input, .fr-by-hand > input, .dock-wait, .f-plate, .f-badge, .ch-loupe, .rv-read-line, .r-turn, .r-option, .r-plate):not(:focus-visible),
 :root .lg.dock { outline: 1px solid CanvasText; outline-offset: -1px; }
 .k-btn:is(:disabled, [aria-disabled="true"]) { opacity: 1; color: GrayText; }
 :root :is(.dock-1[data-free], .r-chair[data-out] :is(b, small), .f-body[data-folded] > .f-plate > :is(.f-caption, .f-figure)) { opacity: 1; }
@@ -34,6 +34,8 @@
 .f-plate:is([data-turn], [data-won]), .r-turn[data-state="now"] { outline: 3px solid Highlight; }
 :root .rv-dot[aria-checked="true"] > .k-grade-glyph { box-shadow: 0 0 0 2px Canvas, 0 0 0 4px CanvasText; }
 :root .s-choice-item > :checked ~ .s-choice-picture { box-shadow: 0 0 0 4px Highlight; }
+
+.dock-clock > span { forced-color-adjust: none; color: HighlightText; }
 
 .k-toggle-track, .k-toggle-thumb { forced-color-adjust: none; }
 .k-toggle-track { background: Canvas; }

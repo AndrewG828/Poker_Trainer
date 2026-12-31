@@ -51,6 +51,9 @@ const asStored = (key: Key): Part => ({
   restore: (file) => localText.replace(key, isRecord(file[key]) ? JSON.stringify(file[key]) : null),
 });
 
+/** Who this device is at a table with friends. Another phone is somebody else there, so it stays behind. */
+const identity: Part = { save: () => ({}), restore: () => {} };
+
 /** One answer for every value the app stores. */
 const PARTS: Readonly<Record<Key, Part>> = {
   wallet: money,
@@ -59,6 +62,7 @@ const PARTS: Readonly<Record<Key, Part>> = {
   memory,
   ranges: asStored('ranges'),
   lobby: asStored('lobby'),
+  friends: identity,
 };
 const parts: ReadonlySet<Part> = new Set(Object.values(PARTS));
 

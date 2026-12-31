@@ -213,7 +213,7 @@ describe('a bot', () => {
     const clock = new VirtualClock();
     const times = { ...NORMAL, afterAction: 5_000 };
     const live = new LiveHand(hand!, 'dealing', { brain: new StandIn(clock), clock, rng: seededRng(1), pace: () => times, onAction: () => {}, wake: () => {} });
-    live.askBot();
+    live.askNext();
     const { end } = timeline(null, live.view, times);
     expect(live.advance()).toBe(end);
     await clock.pass(end);

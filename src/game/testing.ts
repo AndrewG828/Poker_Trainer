@@ -64,6 +64,15 @@ export class VirtualClock implements Clock {
     this.time = until;
   }
 
+  /** The device sleeps for that long. What was due in the meantime comes all at once, and late. */
+  sleep(ms: number): void {
+    this.time += ms;
+    for (let next = this.next(); next && next.at <= this.time; next = this.next()) {
+      this.timers.delete(next);
+      next.call();
+    }
+  }
+
   /** Lets time pass until it is so. Fails when nothing is left to wait for, or after `most` ms. */
   async until(isSo: () => boolean, most = 300_000): Promise<void> {
     const limit = this.time + most;
@@ -91,7 +100,7 @@ export class VirtualClock implements Clock {
 export type Question = 'init' | 'decide' | 'equity' | 'hint' | 'review' | 'exportMemory' | 'importMemory';
 
 interface Note {
-  readonly what: Question | 'sync';
+  readonly what: Question | 'sync' | 'syncBots' | 'syncCoach';
   readonly at: number;
   readonly hand?: HandState;
   readonly board?: readonly Card[];
@@ -189,6 +198,15 @@ export class StandIn implements Brain {
 
   sync(hand: HandState, seats: readonly SeatProfile[], counts = true): void {
     this.note('sync', { hand, counts });
+    this.seats = seats;
+  }
+
+  syncBots(hand: HandState, _seats: readonly SeatProfile[], counts = true): void {
+    this.note('syncBots', { hand, counts });
+  }
+
+  syncCoach(hand: HandState, seats: readonly SeatProfile[]): void {
+    this.note('syncCoach', { hand });
     this.seats = seats;
   }
 

@@ -23,7 +23,8 @@ describe('sentences', () => {
   });
 
   it('hands without a review are named, and what they still count for', () => {
-    expect([0, 1, 1200].map(missingWords)).toEqual(['', '. 1 not reviewed yet, so only its money counts.', '. 1,200 not reviewed yet, so only their money counts.']);
+    expect([0, 1, 1200].map((missing) => missingWords(missing))).toEqual(['', '. 1 not reviewed yet, so only its money counts.', '. 1,200 not reviewed yet, so only their money counts.']);
+    expect(missingWords(2, false)).toBe('. 2 not reviewed yet, so their decisions do not count yet.');
   });
 
   it('a change names both numbers', () => {

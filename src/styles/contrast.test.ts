@@ -80,6 +80,8 @@ describe('the page', () => {
       'text-3': [token('text-3'), page],
       'text-3 on a card': [token('text-3-raised'), card],
       gold: [token('gold'), card],
+      warning: [token('inaccuracy'), page],
+      'what is missing': [token('mistake'), page],
       better: [token('best'), card],
       worse: [token('mistake'), card],
       danger: [token('danger'), card],

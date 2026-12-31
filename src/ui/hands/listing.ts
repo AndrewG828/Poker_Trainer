@@ -8,7 +8,7 @@ import { BIG_HAND_BB, selectHands } from '@/store/history';
 import type { HandFilter } from '@/store/history';
 import type { RouteInput } from '@/ui/kit';
 import { addUp, written } from '@/ui/progress/money';
-import { latest, readRange } from '@/ui/progress/range';
+import { latest, readRange, withOwnMoney } from '@/ui/progress/range';
 import { isLeak, leakDecision } from './leakHands';
 
 type Query = Readonly<Record<string, string>>;
@@ -72,9 +72,12 @@ export const EXPLAINED: Readonly<Record<HandFilter, (n: number) => string>> = {
 export const leakTitle = (summaries: readonly HandSummary[], leak: string, last: string | undefined): string | null =>
   findLeaks(latest(summaries, readRange(last)).filter(isMeasured)).find(({ id }) => id === leak)?.title ?? null;
 
-/** At the end of the line above a day. */
+/** At the end of the line above a day. Chips from a table with friends are no money, so they are in no sum. */
 export function dayTotal({ leak, filter }: Pick<Listing, 'leak' | 'filter'>, hands: readonly HandSummary[], units: AmountUnits['units']): string {
   if (filter === 'practice') return counted(hands.length);
   if (leak || filter === 'mistakes') return `${written(addUp(hands, units, (hand) => costOf(hand.lossBb, hand.bb)), units, false)} given up`;
-  return `${counted(hands.length)} · ${written(addUp(hands, units, (hand) => hand.net), units)}`;
+  const own = withOwnMoney(hands);
+  const friendly = hands.length - own.length;
+  if (own.length === 0) return `${counted(hands.length)} with friends`;
+  return `${counted(hands.length)}${friendly > 0 ? `, ${friendly} with friends` : ''} · ${written(addUp(own, units, (hand) => hand.net), units)}`;
 }

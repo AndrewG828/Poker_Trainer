@@ -5,7 +5,7 @@ import { formatAmount, formatAmountWithUnit } from '@/poker/format';
 import type { AmountUnits } from '@/poker/format';
 import { SEAT_NAMES } from '@/poker/seatNames';
 import { CardRow, spokenCard } from '@/ui/cards';
-import { GRADE_WORDS, GradeGlyph } from '@/ui/kit';
+import { GRADE_WORDS, GradeGlyph, PeopleIcon } from '@/ui/kit';
 import { ending, highFirst, isQuiet, nameWithoutGrade, worstGrade } from './reading';
 import { timeOfDay } from './when';
 
@@ -36,7 +36,9 @@ export const HandRow = memo(function HandRow({ hand, href, units, fixed }: HandR
           {cost > 0 && <span className="num"> {formatAmountWithUnit(-cost, money)}</span>}
         </span>
         <span className="hh-seat">
+          {hand.friends && <PeopleIcon size={14} className="hh-friends" />}
           {SEAT_NAMES[hand.position].short}
+          {hand.friends && <span className="hh-with">, friends</span>}
           <span className="hh-players">, {hand.players} players</span>
         </span>
         <span className="hh-ending">{quiet ? '' : ending(hand)}</span>
@@ -59,7 +61,7 @@ function spoken(hand: HandSummary, grade: Grade | null, units: AmountUnits['unit
   const result = hand.net === 0 ? 'Broke even' : `${hand.net > 0 ? 'Won' : 'Lost'} ${amount(hand.net)}`;
   return [
     cards(highFirst(hand.hole)),
-    `${capital(SEAT_NAMES[hand.position].spoken)}, ${hand.players} players`,
+    `${capital(SEAT_NAMES[hand.position].spoken)}, ${hand.players} players${hand.friends ? ', with friends' : ''}`,
     hand.board.length > 0 && `Board: ${cards(hand.board)}`,
     verdict,
     result,

@@ -1,7 +1,7 @@
 /* router.ts : hash routes with plain names. '#hands/42' is { screen: 'hands', id: '42', query: {} }. */
 import { useSyncExternalStore } from 'react';
 
-export const SCREENS = ['play', 'hands', 'ranges', 'progress', 'table', 'kit'] as const;
+export const SCREENS = ['play', 'hands', 'ranges', 'progress', 'table', 'friends', 'kit'] as const;
 export type ScreenName = (typeof SCREENS)[number];
 
 export interface Route {

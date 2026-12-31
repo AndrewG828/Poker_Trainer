@@ -43,6 +43,11 @@
 .hh-verdict b { margin-inline-end: 2px; color: var(--text); }
 .hh-seat { display: flex; flex: 1 1 44px; flex-wrap: wrap; height: 18px; overflow: hidden; }
 .hh-seat::before { content: "·"; margin-inline-end: 6px; }
+.hh-friends { display: none; margin-block: 2px; margin-inline-end: 4px; }
+@media (max-width: 359px) {
+  .hh-friends { display: block; }
+  .hh-with { display: none; }
+}
 .hh-net { grid-area: net; color: var(--text-2); }
 .hh-net[data-won] { font-weight: 600; color: var(--text); }
 .hh-ending, .hh-time { display: none; }
@@ -118,6 +123,7 @@
 .hr-play { grid-area: play; }
 .hr-eye { grid-area: eye; }
 .hr-line { grid-area: line; }
+.hr-controls:not(:has(.hr-eye)) .hr-line { grid-column-end: -1; }
 .hr-caption { grid-area: caption; }
 .hr-controls .hr-play { justify-self: center; align-self: end; width: 40px; height: 40px; background: var(--primary); color: var(--on-primary); }
 .hr-controls .hr-play:active { background: var(--primary-down); }

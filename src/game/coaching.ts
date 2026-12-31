@@ -43,6 +43,7 @@ export class Coaching {
   private finished: Finished | null = null;
   /** What the review was made from. Null as long as the coach has not answered, and for good if that fails. */
   private facts: HandFacts | null = null;
+  private isAmongFriends = false;
 
   /**
    * `id` is the one the hand is stored under. `from` is the decision a practice
@@ -87,7 +88,8 @@ export class Coaching {
    * Puts the finished hand into the history, without a review first. If that never comes, because the page is closed or
    * the engine fails, the hand is marked there and analysed later.
    */
-  keep(bots: readonly Bot[]): void {
+  keep(bots: readonly Bot[], friends = false): void {
+    this.isAmongFriends = friends;
     const { finished } = this;
     if (!finished) return;
     const { hand, decided } = finished;
@@ -103,6 +105,7 @@ export class Coaching {
   recall(hand: HandState, { summary, review }: HandRecord): void {
     const finished = { hand, time: summary.time, decided: hand };
     this.finished = finished;
+    this.isAmongFriends = summary.friends ?? false;
     if (!review || review.allInLuck !== null || review.decisions.length < decisionsIn(hand)) return;
     this.conclude(finished, { handId: this.id, decisions: review.decisions.map(({ facts }) => facts), luck: review.luck, allInEv: null });
   }
@@ -176,6 +179,6 @@ export class Coaching {
   }
 
   private summaryOf({ hand, time }: Finished, review: HandReview): HandSummary {
-    return { ...summarize(hand, review, { time, practice: this.from !== null }), id: this.id };
+    return { ...summarize(hand, review, { time, practice: this.from !== null, friends: this.isAmongFriends }), id: this.id };
   }
 }

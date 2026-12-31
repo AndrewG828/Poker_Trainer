@@ -56,9 +56,10 @@ interface SummaryOptions {
   readonly time: number;
   /** Played on from an earlier decision: kept out of money and statistics. */
   readonly practice: boolean;
+  readonly friends?: boolean;
 }
 
-export function summarize(state: HandState, review: HandReview, { time, practice }: SummaryOptions): HandSummary {
+export function summarize(state: HandState, review: HandReview, { time, practice, friends }: SummaryOptions): HandSummary {
   const { config, board } = state;
   return {
     id: config.id,
@@ -74,6 +75,7 @@ export function summarize(state: HandState, review: HandReview, { time, practice
     decisions: review.decisions.flatMap(summarizeDecision),
     flags: flagsOf(state, HERO),
     practice,
+    ...(friends && { friends }),
     reviewed: true,
   };
 }

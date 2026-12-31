@@ -20,7 +20,20 @@ import { isBig } from './thinking';
 import { timeline } from './timeline';
 import type { Queued, SessionState } from './types';
 
+/** Another device that deals. It alone decides what happens, so the player's own actions only count once it has taken them. */
+export interface Dealer {
+  /** What the one whose turn it is does, as soon as that is known. */
+  next(hand: HandState): Promise<Action>;
+  /** Tells the dealer what the player does. */
+  answer(hand: HandState, action: Action): void;
+  /** The same hand with all cards that are known by now. */
+  informed(hand: HandState): HandState;
+  isBot(seat: number): boolean;
+}
+
 interface TableServices {
+  /** Missing when the cards are dealt right here. */
+  readonly dealer?: Dealer;
   readonly brain: Pick<Brain, 'decide' | 'equity' | 'hint'>;
   readonly clock: Clock;
   readonly rng: Rng;
@@ -31,11 +44,11 @@ interface TableServices {
   readonly wake: () => void;
 }
 
-/** What the bot whose turn it is will do. */
+/** What the one whose turn it is will do. */
 interface Thought {
-  /** Null until the brain has answered. */
+  /** Null until the brain or the dealer has answered. */
   action: Action | null;
-  /** How long the bot seems to think once the table is at rest, in ms at normal speed. */
+  /** How long a bot seems to think once the table is at rest, in ms at normal speed. */
   ms: number;
 }
 
@@ -47,6 +60,8 @@ export class LiveHand {
   queued: Queued | null = null;
   runout: SessionState['runout'] = null;
   hint: SessionState['hint'] = null;
+  /** The player has acted, and the dealer has not said so yet. */
+  isAnswering = false;
 
   /** When the last movement ends, and when the next event may be shown. */
   private restAt = 0;
@@ -97,19 +112,20 @@ export class LiveHand {
     return this.view.cursor === this.hand.events.length;
   }
 
-  /** If a bot is next it starts to think now, while the last movement is still running. */
-  askBot(): void {
+  /** If a bot is next it starts to think now, while the last movement is still running. At a dealer's table everybody is asked like that. */
+  askNext(): void {
     const { hand } = this;
-    if (hand.toAct < 0 || hand.toAct === HERO) return;
-    const { brain, rng, wake } = this.services;
+    const { brain, dealer, rng, wake } = this.services;
+    if (hand.toAct < 0 || (hand.toAct === HERO && !dealer)) return;
     const thought: Thought = { action: null, ms: 0 };
     this.thought = thought;
-    void brain
-      .decide(hand)
-      .then(({ action }) => (isPossible(hand, action) ? action : checkOrFold(hand)))
+    const answer = dealer ? dealer.next(hand) : brain.decide(hand).then(({ action }) => action);
+    void answer
+      .then((action) => (isPossible(hand, action) ? action : checkOrFold(hand)))
       .catch(() => checkOrFold(hand))
       .then((action) => {
-        thought.ms = thinkTime(action.kind, isBig(hand, action), rng);
+        // A person has already taken the time they wanted.
+        thought.ms = dealer?.isBot(hand.toAct) === false ? 0 : thinkTime(action.kind, isBig(hand, action), rng);
         thought.action = action;
         wake();
       });
@@ -133,7 +149,7 @@ export class LiveHand {
         if (this.isShown) return this.wait('over');
         // In a hand that is tapped away, nobody has to work out the chances of boards nobody sees.
         this.show(this.isRushed ? hand.events.length : this.view.cursor + 1);
-      } else if (hand.toAct === HERO) {
+      } else if (hand.toAct === HERO && !this.isAnswering && !this.thought?.action) {
         const options = legal(hand)!;
         const action = this.queued && answerWith(this.queued, options);
         if (!action) {
@@ -142,11 +158,11 @@ export class LiveHand {
           return this.wait('your-turn');
         }
         if (now < this.nextAt) return this.wait('playing', this.nextAt);
-        this.play(action);
+        this.answer(action);
       } else {
         if (now < this.restAt) return this.wait('playing', this.restAt);
         const { action, ms } = this.thought!;
-        if (!action) return this.wait('thinking');
+        if (!action) return this.wait(hand.toAct === HERO ? 'playing' : 'thinking');
         const due = Math.max(this.nextAt, this.restAt + ms * this.pace.factor);
         if (now < due && !this.isHurried && !this.isRushed) return this.wait('thinking', due);
         this.play(action);
@@ -155,14 +171,15 @@ export class LiveHand {
   }
 
   act(action: Action): void {
-    if (this.phase === 'your-turn' && isPossible(this.hand, action)) this.play(action);
+    if (this.phase === 'your-turn' && isPossible(this.hand, action)) this.answer(action);
   }
 
   queue(queued: Queued | null): void {
+    if (this.isAnswering) return;
     this.queued = queued && canBeAsked(this.view) && fits(queued, this.view) ? queued : null;
     // The turn came a moment before the tap, so "as soon as it is my turn" is now.
     const action = this.phase === 'your-turn' && this.queued && answerWith(this.queued, legal(this.hand)!);
-    if (action) this.play(action);
+    if (action) this.answer(action);
   }
 
   skip(): void {
@@ -184,15 +201,23 @@ export class LiveHand {
     this.services.brain.hint(this.hand).then(answer, () => answer(null));
   }
 
+  private answer(action: Action): void {
+    const { dealer } = this.services;
+    if (!dealer) return this.play(action);
+    this.isAnswering = true;
+    this.legal = this.queued = this.hint = null;
+    dealer.answer(this.hand, action);
+  }
+
   private play(action: Action): void {
     const isByHero = this.hand.toAct === HERO;
-    this.hand = act(this.hand, action);
+    this.hand = act(this.services.dealer?.informed(this.hand) ?? this.hand, action);
     this.nextAt = this.services.clock.now();
     this.thought = null;
-    this.isHurried = false;
+    this.isHurried = this.isAnswering = false;
     if (isByHero) this.legal = this.queued = this.hint = null;
     this.services.onAction(this.hand, isByHero);
-    this.askBot();
+    this.askNext();
   }
 
   private show(cursor: number): void {
@@ -246,7 +271,7 @@ export class LiveHand {
   }
 }
 
-function isPossible(hand: HandState, action: Action): boolean {
+export function isPossible(hand: HandState, action: Action): boolean {
   try {
     act(hand, action);
     return true;

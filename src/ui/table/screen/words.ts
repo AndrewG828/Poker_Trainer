@@ -3,6 +3,7 @@ import type { SessionState } from '@/game/types';
 import { formatAmountWithUnit, formatBb, formatPercent, type AmountUnits } from '@/poker/format';
 import { HERO } from '@/poker/rules';
 import type { Cents, HandCategory, HandValue, TableView } from '@/poker/types';
+import { interruption } from '@/ui/friends/words';
 import type { WatchDock } from './dockModel';
 
 /** How an amount is put: "11 bb" in the dock, "11 big blinds" for the ear. */
@@ -58,12 +59,17 @@ export function resultLine({ seats, winners }: TableView, say: Say): string | nu
 const NEXT_CARDS = ['Flop', 'Turn', 'River', 'Showdown'] as const;
 
 /** What is going on while the player has nothing to decide. */
-export function statusLine({ view, hand }: Pick<SessionState, 'view' | 'hand'>, say: Say): string {
+export function statusLine({ view, hand, bots, company }: Pick<SessionState, 'view' | 'hand' | 'bots' | 'company'>, say: Say): string {
   if (!view || !hand) return '';
+  const cut = company && interruption(company);
+  if (cut) return cut;
   const result = resultLine(view, say);
   if (result) return result;
   if (view.toAct === HERO) return 'Your turn';
-  if (view.toAct > 0) return `${view.seats[view.toAct].name} is thinking`;
+  if (view.toAct > 0) {
+    const { name } = view.seats[view.toAct];
+    return bots[view.toAct - 1]?.person ? `Waiting for ${name}` : `${name} is thinking`;
+  }
   const live = view.seats.filter(({ folded }) => !folded).length;
   return live > 1 ? NEXT_CARDS[view.street] : '';
 }
@@ -79,8 +85,10 @@ export function chancesOf({ win, tie }: NonNullable<WatchDock['chance']>): reado
  * What is said aloud besides what the felt tells by itself: that it is the player's turn, and what it costs. The
  * felt keeps silent when the end of a hand was jumped to, so then the result is told here.
  */
-export function announcement({ phase, view, legal, practice }: Pick<SessionState, 'phase' | 'view' | 'legal' | 'practice'>, say: Say, hasJumped: boolean): string {
+export function announcement({ phase, view, legal, practice, company }: Pick<SessionState, 'phase' | 'view' | 'legal' | 'practice' | 'company'>, say: Say, hasJumped: boolean): string {
   if (!view) return '';
+  const cut = company && interruption(company);
+  if (cut) return cut;
   if (phase === 'your-turn' && legal) {
     const price = legal.toCall > 0 ? `${say(legal.toCall)} to call` : 'checking is free';
     return `${practice ? 'Practice. ' : ''}Your turn, ${price}`;

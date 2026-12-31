@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Brain, HandFacts } from '@/brain/types';
 import type { SessionState } from '@/game/types';
 import type { HandSummary } from '@/coach/types';
+import type { FriendsState } from '@/online/friends';
 import { createStore } from '@/store/createStore';
 import { deleteAll, saveHand, summaries } from '@/store/history';
 import { sampleRecord, sampleReview } from '@/store/testing';
@@ -14,17 +15,23 @@ type Table = Pick<SessionState, 'phase' | 'reviewing'>;
 const game = vi.hoisted(() => ({
   brain: { init: vi.fn<Brain['init']>(), review: vi.fn<Brain['review']>() },
   session: null as unknown,
+  friends: null as unknown,
 }));
 vi.mock('@/game/app', () => ({
   brain: game.brain,
   get session() {
     return game.session;
   },
+  get friends() {
+    return game.friends;
+  },
 }));
 
 const CLOSED: Table = { phase: 'closed', reviewing: null };
 const table = createStore<Table>(CLOSED);
 game.session = table;
+const friendsTable = createStore<Pick<FriendsState, 'stage'>>({ stage: 'none' });
+game.friends = friendsTable;
 
 const asked: { readonly hand: number; finish(): void; fail(): void }[] = [];
 const seen = () => asked.map(({ hand }) => hand);
@@ -46,6 +53,7 @@ const visit = () => {
 beforeEach(async () => {
   asked.length = 0;
   table.set(CLOSED);
+  friendsTable.set({ stage: 'none' });
   location.hash = '#hands';
   await deleteAll();
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });

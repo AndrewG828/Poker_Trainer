@@ -380,8 +380,11 @@ export interface Brain {
    * hand they have learned from before.
    */
   sync(state: HandState, seats: readonly SeatProfile[], counts?: boolean): void;
+  /** `sync` for one part alone. At a table with friends the bots play on the device that deals, and the coach watches on every device. */
+  syncBots(state: HandState, seats: readonly SeatProfile[], counts?: boolean): void;
+  syncCoach(state: HandState, seats: readonly SeatProfile[]): void;
 
-  /** Decides for the bot in seat `state.toAct`. */
+  /** Decides for the bot in seat `state.toAct`. The bots have to know the hand from `sync` or `syncBots`. */
   decide(state: HandState): Promise<BotDecision>;
 
   /** Chances with all cards known (all-in run-outs, hindsight). Exact from the flop on, very close before it. */

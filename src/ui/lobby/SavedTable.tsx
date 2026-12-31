@@ -13,8 +13,15 @@ function progressOf({ hands, script }: SavedSession): string {
 /** So many faces have room next to the text. Of a bigger round the last one gives way to a number. */
 const FACES = 5;
 
+interface SavedTableProps {
+  readonly table: SavedSession;
+  /** Another table comes first. */
+  readonly isSecond: boolean;
+  readonly onContinue: () => void;
+}
+
 /** The table that was left open, painted like a piece of it. */
-export function SavedTable({ table, onContinue }: { readonly table: SavedSession; readonly onContinue: () => void }) {
+export function SavedTable({ table, isSecond, onContinue }: SavedTableProps) {
   const { bots, setup } = table;
   const chips = stake(table);
   const result = resultAt(table);
@@ -44,7 +51,7 @@ export function SavedTable({ table, onContinue }: { readonly table: SavedSession
             </span>
           )}
         </p>
-        <Button variant="primary" icon={<PlayIcon size={16} />} onClick={onContinue}>
+        <Button variant={isSecond ? 'tonal' : 'primary'} icon={<PlayIcon size={16} />} onClick={onContinue}>
           Continue
         </Button>
       </div>

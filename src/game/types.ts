@@ -5,6 +5,7 @@
  */
 import type { BrainStatus, DecisionFacts, Equity } from '@/brain/types';
 import type { HandReview, ReviewedDecision } from '@/coach/types';
+import type { FriendsSetup, Place } from '@/online/protocol';
 import type { Action, Cents, HandState, Legal, TableView } from '@/poker/types';
 import type { Bot, SeenPlay, TableSetup } from '@/store/types';
 import type { Pace } from './pacing';
@@ -34,6 +35,42 @@ export type Queued =
   /** Only valid while the price stays exactly this. */
   | { readonly kind: 'call'; readonly price: Cents }
   | { readonly kind: 'call-any' };
+
+/** Somebody at a table with friends, the player included. */
+export interface Friend {
+  readonly id: string;
+  readonly name: string;
+  readonly colors: Bot['colors'];
+  readonly isBot: boolean;
+  readonly isMe: boolean;
+  /** Has opened the table, and deals. */
+  readonly isHost: boolean;
+  readonly place: Place;
+  /** As far as it can be told without giving away how the hand on screen ends. */
+  readonly chips: Cents;
+  readonly net: Cents;
+}
+
+/** What is different when friends are at the table. */
+export interface Company {
+  readonly code: string;
+  readonly setup: FriendsSetup;
+  readonly people: readonly Friend[];
+  /** The first hand was dealt. */
+  readonly hasBegun: boolean;
+  /** False while this device has lost the others, or while the one that deals is gone. Nothing can happen then. */
+  readonly isConnected: boolean;
+  readonly isHostHere: boolean;
+  /** From the player's answer until the one that deals has taken it. */
+  readonly isAnswering: boolean;
+  /** The player has pressed "Next hand". */
+  readonly isReady: boolean;
+  /** Everybody else who still looks at the last hand. */
+  readonly waitingFor: readonly string[];
+  /** When the next hand is dealt whoever is ready, and when the player's time for this decision is over, as `performance.now()`. */
+  readonly nextAt: number | null;
+  readonly turnEndsAt: number | null;
+}
 
 export interface SessionState {
   readonly phase: SessionPhase;
@@ -65,6 +102,8 @@ export interface SessionState {
   readonly practice: { readonly decision: number } | null;
   /** The hand is over, and without new chips there is no next one. After practice only this tells, not the phase. */
   readonly isOutOfChips: boolean;
+  /** Null at a table for one. */
+  readonly company: Company | null;
   /** The hero folded and the rest is played fast. */
   readonly skipping: boolean;
   /** Totals since the table was opened. */
@@ -85,6 +124,8 @@ export interface Session {
    * the player's cards are folded first: what is in the pot stays there.
    */
   leave(): void;
+  /** Puts the table away as it is, so that another one can be played at. `resume` goes on with it. */
+  park(): void;
   /**
    * Tells the bots what they knew about the player on earlier visits. They hear it once, whoever asks first, and a table
    * does it by itself. Only for pages that ask the bots without one. Loads the engine, and rejects if that fails.

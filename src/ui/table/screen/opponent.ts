@@ -27,9 +27,9 @@ export function seenOf({ hands, entered, raised, bets, calls }: SeenPlay): Seen 
   };
 }
 
-/** How to play against what has been seen. It goes by the numbers alone: what the style of the bot asks for is said there. */
-export function adviceAgainst({ hands, entered, raised, bets, calls }: SeenPlay, players: number): string {
-  if (hands < ENOUGH_HANDS) return `${hands > 0 ? 'Too few hands to be sure' : 'No hands seen yet'}. Go by their style for now.`;
+/** How to play against what has been seen. It goes by the numbers alone: what the style of the bot asks for is said there. A person has none to go by. */
+export function adviceAgainst({ hands, entered, raised, bets, calls }: SeenPlay, players: number, isPerson = false): string {
+  if (hands < ENOUGH_HANDS) return `${hands > 0 ? 'Too few hands to be sure' : 'No hands seen yet'}. ${isPerson ? 'Balanced play is the best start.' : 'Go by their style for now.'}`;
   const looseness = entered / hands / (NORMAL_ENTRY[players] ?? 0.25);
   const raiseShare = entered > 0 ? raised / entered : 0;
   const isKnownLater = bets + calls >= ENOUGH_ACTIONS;

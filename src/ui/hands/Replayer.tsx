@@ -2,6 +2,7 @@ import { useMemo, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { session } from '@/game/app';
 import { replay as rebuild } from '@/poker/script';
+import { isOpen } from '@/poker/types';
 import { createStore, useStore } from '@/store/createStore';
 import { settings } from '@/store/settings';
 import type { HandRecord } from '@/store/types';
@@ -39,12 +40,14 @@ export function Replayer({ record, start, children }: ReplayerProps) {
   const level = useStore(settings, (s) => s.level);
   const units = useStore(settings, (s) => s.units);
   const isSplit = useMediaQuery(SPLIT);
-  const open = useStore(cardsUp);
+  const isUp = useStore(cardsUp);
   const stage = useRef<HTMLElement>(null);
 
   const hand = useMemo(() => rebuild(script), [script]);
   const review = useMemo(() => stored && reworded(hand, stored, level, units), [hand, stored, level, units]);
   const film = useMemo(() => filmOf(hand), [hand]);
+  const canOpen = isOpen(film.config);
+  const open = canOpen && isUp;
   const last = lastFrame(film);
   const marks = useMemo(() => (review?.decisions ?? []).map(({ facts, verdict }) => ({ frame: frameBefore(film, facts.event), grade: verdict.grade })), [film, review]);
   const frames = marks.map(({ frame }) => frame);
@@ -88,7 +91,7 @@ export function Replayer({ record, start, children }: ReplayerProps) {
         <div className="hr-felt">
           <Felt view={view} bots={bots} pace={replay.pace} replay open={open} chances={chances} />
         </div>
-        <Transport replay={replay} last={last} marks={marks} text={text} onDecision={stepDecision} open={open} onOpen={cardsUp.set}>
+        <Transport replay={replay} last={last} marks={marks} text={text} onDecision={stepDecision} open={open} onOpen={canOpen ? cardsUp.set : undefined}>
           {judged && !isSplit ? ( // with the review under the table instead of beside it, its verdict is shown here as well
             <>
               <span className="hr-grade">

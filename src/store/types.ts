@@ -64,6 +64,8 @@ export interface Bot {
   readonly colors: readonly [string, string];
   /** One sentence shown when the seat is tapped. */
   readonly blurb: string;
+  /** A friend at a table online, who plays as they like. For the coach they count as balanced. */
+  readonly person?: boolean;
 }
 
 export interface Bankroll {

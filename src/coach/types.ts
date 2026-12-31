@@ -223,6 +223,8 @@ export interface HandSummary {
   readonly flags: HandFlags;
   /** Replays from a decision do not count for money or statistics. */
   readonly practice: boolean;
+  /** Played online with friends. The chips there are not from the bank, so the hand counts for the play and not for the money. */
+  readonly friends?: boolean;
   readonly reviewed: boolean;
 }
 

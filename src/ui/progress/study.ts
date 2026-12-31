@@ -5,14 +5,16 @@ import { winRateOf } from './money';
 import type { WinRate } from './money';
 import { changeOf, costliestGrade, curveOf, foldingPer100 } from './play';
 import type { Change, Costliest, Curve } from './play';
-import { counting, latest } from './range';
+import { counting, latest, withOwnMoney } from './range';
 import type { Range } from './range';
 
 export interface Study {
   readonly range: Range;
-  /** Oldest first, without practice hands. The money counts all of them. */
+  /** Oldest first, without practice hands. */
   readonly hands: readonly HandSummary[];
   readonly reviewed: readonly HandSummary[];
+  /** Those that count for the money, whether they are reviewed or not. */
+  readonly own: readonly HandSummary[];
   /** How many there are when everything is shown. */
   readonly total: number;
   readonly report: ProgressReport;
@@ -29,17 +31,19 @@ function study(summaries: readonly HandSummary[], range: Range): Study {
   const hands = latest(summaries, range);
   const reviewed = hands.filter(isMeasured);
   const allReviewed = all.filter(isMeasured);
+  const own = withOwnMoney(hands);
   return {
     range,
     hands,
     reviewed,
+    own,
     total: all.length,
     report: progress(hands),
     change: changeOf(allReviewed, reviewed.length),
     curve: curveOf(allReviewed, reviewed.length),
     folding: foldingPer100(reviewed),
     costliest: costliestGrade(reviewed),
-    winRate: winRateOf(hands),
+    winRate: winRateOf(own),
   };
 }
 

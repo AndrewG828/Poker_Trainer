@@ -17,6 +17,10 @@ describe('adviceAgainst', () => {
     expect(adviceAgainst(seen(14, 14, 14), SIX)).toMatch(/^Too few hands/);
   });
 
+  it('has no style to name when a friend sits there', () => {
+    for (const hands of [0, 14]) expect(adviceAgainst(seen(hands, hands, hands), SIX, true)).not.toMatch(/style/);
+  });
+
   it('answers each habit with the right plan', () => {
     expect(adviceAgainst(seen(50, 25, 3, 4, 20), SIX)).toMatch(/bet your good hands bigger/); // comes along with everything
     expect(adviceAgainst(seen(50, 25, 21, 30, 8), SIX)).toMatch(/call them down/); // raises everything

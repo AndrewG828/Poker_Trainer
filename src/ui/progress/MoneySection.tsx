@@ -1,5 +1,7 @@
 import { useMemo } from 'react';
 import type { CSSProperties } from 'react';
+import { isMeasured } from '@/coach/progress';
+import type { HandSummary } from '@/coach/types';
 import { bankroll, todayChange, totalWorth, worthSeries } from '@/store/bankroll';
 import { useStore } from '@/store/createStore';
 import { settings } from '@/store/settings';
@@ -22,13 +24,14 @@ const ENOUGH_FOR_CURVES = 20;
 
 /** Second, because the money of a few hundred hands is mostly luck. */
 export function MoneySection({ study, now }: Props) {
-  const { hands, reviewed, winRate } = study;
+  const { own, winRate } = study;
+  const measured = useMemo(() => own.filter(isMeasured), [own]);
   return (
     <Section title="Money" card={false}>
       <div className="pg-cards">
         <Worth study={study} now={now} />
-        {reviewed.length >= ENOUGH_FOR_CURVES && <Luck study={study} now={now} />}
-        {winRate && <Rate hands={hands.length} winRate={winRate} />}
+        {measured.length >= ENOUGH_FOR_CURVES && <Luck measured={measured} missing={own.length - measured.length} now={now} />}
+        {winRate && <Rate hands={own.length} winRate={winRate} />}
       </div>
     </Section>
   );
@@ -36,11 +39,11 @@ export function MoneySection({ study, now }: Props) {
 
 const dollars = (cents: number, sign = false): string => written(cents, 'money', sign);
 
-function Worth({ study: { hands, range }, now }: Props) {
+function Worth({ study: { own, range }, now }: Props) {
   const total = useStore(totalWorth);
   const { reloads, reloaded } = useStore(bankroll);
   const series = useStore(worthSeries);
-  const points = useMemo(() => (range === 'all' ? series : worthFrom(series, hands[0].time)), [series, range, hands]);
+  const points = useMemo(() => (range === 'all' ? series : worthFrom(series, own[0]?.time ?? now)), [series, range, own, now]);
   const today = todayChange(series, now);
   const change = points.length > 1 ? points[points.length - 1].worth - points[0].worth : 0;
   // Beside the all-ins, whose card has more to say, there is room for a taller curve.
@@ -53,7 +56,7 @@ function Worth({ study: { hands, range }, now }: Props) {
           <p className="pg-figure">{dollars(total)}</p>
           <p className="pg-change">
             <b data-trend={today > 0 ? 'better' : today < 0 ? 'worse' : undefined}>{today === 0 ? 'No change' : dollars(today, true)}</b> today
-            {points.length > 1 && `, ${dollars(change, true)} over these ${counted(hands.length)}`}
+            {points.length > 1 && own.length > 0 && `, ${dollars(change, true)} over these ${counted(own.length)}`}
           </p>
         </div>
         {points.length >= ENOUGH_FOR_CURVES && (
@@ -78,9 +81,16 @@ function Worth({ study: { hands, range }, now }: Props) {
   );
 }
 
-function Luck({ study: { hands, reviewed }, now }: Props) {
+interface LuckProps {
+  readonly measured: readonly HandSummary[];
+  /** How many hands are not reviewed yet. */
+  readonly missing: number;
+  readonly now: number;
+}
+
+function Luck({ measured, missing, now }: LuckProps) {
   const units = useStore(settings, (s) => s.units);
-  const { net, expected, times } = useMemo(() => resultsOf(reviewed, units), [reviewed, units]);
+  const { net, expected, times } = useMemo(() => resultsOf(measured, units), [measured, units]);
   const luck = net[net.length - 1] - expected[expected.length - 1];
   const amount = written(Math.abs(luck), units, false);
   const isSmall = Math.abs(luck) < 50; // half a big blind, or half a dollar
@@ -101,7 +111,7 @@ function Luck({ study: { hands, reviewed }, now }: Props) {
         formatTick={(sum) => writtenShort(sum, units)}
         label="Result, and result without all-in luck"
       />
-      <p className="pg-foot">{luckWords(hands.length - reviewed.length)}</p>
+      <p className="pg-foot">{luckWords(missing)}</p>
     </div>
   );
 }

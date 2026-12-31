@@ -27,6 +27,17 @@ export const ON_THE_WAY = 'Getting your table ready';
 /** On the way to another screen. The lobby stays visible until that one has loaded, and by then a fast finger has tapped again. */
 export const isLeaving = (): boolean => parseRoute(location.hash).screen !== 'play';
 
+/** To the table with this code, or to where a table is opened or joined. */
+export function goToFriends(code: string | null): void {
+  sound.unlock();
+  navigate({ screen: 'friends', id: code });
+}
+
+/** Gets up from the table with friends, or gives up the seat that was left there. */
+export function leaveFriends(): void {
+  import('@/ui/friends/live').then(({ friends }) => friends.leave()).catch(() => sayMissing('The table'));
+}
+
 /**
  * Buys in and goes to the new table. An open one is cashed out by the session first.
  * Rejects, with a message for the player, when the money is not enough.

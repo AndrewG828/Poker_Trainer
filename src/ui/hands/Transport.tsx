@@ -13,7 +13,8 @@ interface Mark {
 
 interface TransportProps extends ScrubberProps {
   readonly open: boolean;
-  readonly onOpen: (open: boolean) => void;
+  /** Missing when somebody else has dealt: then the cards of the others are not known here. */
+  readonly onOpen?: (open: boolean) => void;
   /** What is to be seen at the table, as text. */
   readonly children: ReactNode;
 }
@@ -35,9 +36,11 @@ export function Transport({ replay, last, open, onOpen, children, ...line }: Tra
       <IconButton label="One step forward" surface="plain" className="hr-next" aria-disabled={frame === last} onClick={() => replay.step(1)}>
         <StepIcon />
       </IconButton>
-      <IconButton label="Everybody's cards face up" surface="plain" className="hr-eye" aria-pressed={open} onClick={() => onOpen(!open)}>
-        {open ? <EyeIcon /> : <EyeOffIcon />}
-      </IconButton>
+      {onOpen && (
+        <IconButton label="Everybody's cards face up" surface="plain" className="hr-eye" aria-pressed={open} onClick={() => onOpen(!open)}>
+          {open ? <EyeIcon /> : <EyeOffIcon />}
+        </IconButton>
+      )}
       <Scrubber replay={replay} last={last} {...line} />
       <p className="hr-caption">{children}</p>
     </div>

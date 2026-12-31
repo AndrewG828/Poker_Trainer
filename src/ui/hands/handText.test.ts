@@ -70,6 +70,12 @@ describe('handText', () => {
     expect(text).toContain('Seat 1: Hero (button) (small blind) showed [Ah Kd] and won ($12) with ace high');
   });
 
+  it('names no card that was never shown or never came', () => {
+    const hand = playHand([20_000, 20_000, 20_000], '500 f c | x 600 f', { holes: ['Ah Kd', 'Qs Qc', '7h 7c'], board: 'As 7d 2c Jd 3h' });
+    const text = handText({ ...hand, config: { ...hand.config, hidden: [1, 2] } }, TIME);
+    expect([...new Set(text.match(/\b[2-9TJQKA][shdc]\b/g))]).toEqual(['Ah', 'Kd', 'As', '7d', '2c']);
+  });
+
   it('numbers several side pots like the main pot is the last one', () => {
     const hand = playHand([20_000, 2_000, 5_000, 20_000], '20000 c c c', { holes: ['2h 7d', 'As Ac', 'Ks Kc', 'Qs Qc'], board: '9s 8d 3c Jd 4h' });
     expect(lines(handText(hand, TIME)).filter((line) => line.includes('collected'))).toEqual([

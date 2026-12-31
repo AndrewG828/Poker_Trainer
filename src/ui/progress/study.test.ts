@@ -45,3 +45,13 @@ describe('hands that nobody has reviewed yet', () => {
 it('practice hands count for nothing', () => {
   expect(studyOf([hand({ practice: true, net: 5000 }), hand()], 'all')).toMatchObject({ total: 1, hands: [{ practice: false }], reviewed: [{ practice: false }] });
 });
+
+it('hands with friends count for the play and not for the money', () => {
+  const [own, friendly] = [played(100), played(100, { net: 50_000, friends: true })];
+  const { report, reviewed, own: money, winRate, total } = studyOf([...own, ...friendly], 'all');
+  expect([total, reviewed.length, report.hands]).toEqual([200, 200, 200]);
+  expect(report.lossPer100).toBeCloseTo(20);
+  expect(money).toEqual(own);
+  expect(winRate).toEqual(studyOf(own, 'all').winRate);
+  expect(studyOf(friendly, 'all').winRate).toBeNull();
+});

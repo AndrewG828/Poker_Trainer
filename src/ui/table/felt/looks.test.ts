@@ -104,6 +104,24 @@ describe('a seat', () => {
   });
 });
 
+describe('cards that somebody else has dealt', () => {
+  const told = (hidden: readonly number[]): HandState => ({ ...SIDE_POTS, config: { ...SIDE_POTS.config, hidden } });
+  const OPEN: LookOptions = { open: true, chances: null };
+
+  it('stay down when everybody else turns theirs up', () => {
+    const start = seatsAt(told([2]), 2, OPEN);
+    expect(start.map(({ hand }) => hand)).toEqual(['open', 'open', 'closed', 'open']);
+    expect(start[2]).toMatchObject({ first: null, second: null, firstMark: null, secondMark: null });
+  });
+
+  it('get no name at the end either', () => {
+    const stolen = playHand([20_000, 20_000, 20_000], 'c c x | 600 f f', { holes: ['Ah Kd', '7c 7d', 'Qc Qh'], board: 'Td 8c 3s' });
+    const winner = (hidden: readonly number[]) => seatsAt({ ...stolen, config: { ...stolen.config, hidden } }, stolen.events.length, OPEN)[1];
+    expect(winner([])).toMatchObject({ tone: 'won', caption: 'Pair' });
+    expect(winner([1])).toMatchObject({ tone: 'won', caption: 'Bot 1', first: null, second: null });
+  });
+});
+
 describe('shareOfPot', () => {
   it('measures a raise after the call it contains', () => {
     const state = playHand([20_000, 20_000], 'c x | 400 1600', { button: 0 });

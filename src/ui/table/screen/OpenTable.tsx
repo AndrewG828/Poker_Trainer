@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { MouseEvent } from 'react';
 import type { ReviewedDecision } from '@/coach/types';
-import { session } from '@/game/app';
 import { decisionsIn } from '@/game/coaching';
 import type { SessionState } from '@/game/types';
 import { formatMoney } from '@/poker/format';
@@ -11,15 +10,19 @@ import { bankroll } from '@/store/bankroll';
 import { shallowEqual, useStore } from '@/store/createStore';
 import { settings } from '@/store/settings';
 import type { Settings, TableSetup } from '@/store/types';
+import { LeaveFriends } from '@/ui/friends/LeaveFriends';
+import { PeopleSheet } from '@/ui/friends/PeopleSheet';
 import { toast, useMediaQuery } from '@/ui/kit';
 import { HintCard } from '@/ui/review/HintCard';
 import { ReviewCard } from '@/ui/review/ReviewCard';
 import { ReviewSheet } from '@/ui/review/ReviewSheet';
 import { VerdictPill } from '@/ui/review/VerdictPill';
 import { Felt } from '../Felt';
+import { useSession } from '../session';
 import { Dock } from './Dock';
 import { emptyTable } from './emptyTable';
 import { LeaveSheet } from './LeaveSheet';
+import { onwardIn } from './onward';
 import { liveVerdict } from './review';
 import { SeatSheet } from './SeatSheet';
 import { TopBar } from './TopBar';
@@ -45,14 +48,25 @@ const practiceFelt = (usual: Settings['felt']): Settings['felt'] => (usual === '
 
 const wishes = ({ units, autoReview, autoNext, livePill, felt }: Settings) => ({ unit: units, autoReview, autoNext, livePill, felt });
 
+/** What only happens at a table with friends. */
+export interface Together {
+  readonly leave: () => void;
+  /** The player is there again after a turn has passed without them. */
+  readonly comeBack: () => void;
+  /** Deals although somebody is not ready. Only for whoever has opened the table. */
+  readonly deal: () => void;
+}
+
 interface OpenTableProps {
   readonly state: SessionState;
   readonly setup: TableSetup;
+  readonly together?: Together;
 }
 
 /** The felt, and around it everything the player can do. */
-export function OpenTable({ state, setup }: OpenTableProps) {
-  const { phase, bots, hand, view, pace, runout, hint, live, review, reviewing, practice, isOutOfChips, seen } = state;
+export function OpenTable({ state, setup, together }: OpenTableProps) {
+  const session = useSession();
+  const { phase, bots, hand, view, pace, runout, hint, live, review, reviewing, practice, isOutOfChips, seen, company } = state;
   const { unit, autoReview, autoNext, livePill, felt } = useStore(settings, wishes, shallowEqual);
   const units = useMemo(() => ({ units: unit, bb: setup.bb }), [unit, setup.bb]);
   const table = useMemo(() => view ?? emptyTable(setup, bots), [view, setup, bots]);
@@ -61,6 +75,8 @@ export function OpenTable({ state, setup }: OpenTableProps) {
   const [seat, setSeat] = useState<number | null>(null);
   /** The hand in which the player has asked to leave. Once it is over there is nothing left to ask. */
   const [leavingIn, setLeavingIn] = useState<string | null>(null);
+  const [isParting, setParting] = useState(false);
+  const [arePeopleOpen, setPeopleOpen] = useState(false);
   const [hiddenHint, setHiddenHint] = useState<HandState | null>(null);
   /** The player has folded and did not want to wait for the end. It stays true until new cards come. */
   const [hasJumped, setJumped] = useState(false);
@@ -81,14 +97,16 @@ export function OpenTable({ state, setup }: OpenTableProps) {
   const isRunning = hand !== null && !hand.over && !practice;
   const isLeaving = isRunning && leavingIn === hand.config.id;
 
-  const isReading = reading.isBusy || reading.isCardOpen || seat !== null || isLeaving;
+  const isReading = reading.isBusy || reading.isCardOpen || seat !== null || isLeaving || isParting || arePeopleOpen;
+  /** At a table with friends the player says it once, and then waits for the others. */
+  const way = company ? onwardIn(company).kind : 'next';
   const hasMore = reviewing !== null && autoReview !== 'off';
-  const nextIn = autoNext && phase === 'over' && !practice && !isReading ? (hasMore ? PATIENCE_MS : AUTO_NEXT_MS) : undefined;
+  const nextIn = autoNext && phase === 'over' && !practice && !isReading && way === 'next' ? (hasMore ? PATIENCE_MS : AUTO_NEXT_MS) : undefined;
   useEffect(() => {
     if (nextIn === undefined) return;
     const timer = setTimeout(() => session.next(), nextIn);
     return () => clearTimeout(timer);
-  }, [nextIn, hand]);
+  }, [nextIn, hand, session]);
 
   const toggleHint = () => {
     if (hint === null) session.hint();
@@ -104,6 +122,15 @@ export function OpenTable({ state, setup }: OpenTableProps) {
     session.leave();
     const chips = bankroll.get().balance - before;
     if (chips > 0) toast(`You left with ${formatMoney(chips)}`);
+  };
+  const askToLeave = () => {
+    if (together) setParting(true);
+    else if (isRunning && !hand.players[HERO].folded) setLeavingIn(hand.config.id);
+    else leave();
+  };
+  const goOn = () => {
+    session.next();
+    if (company) reading.setCard(false);
   };
   const topUp = () => {
     if (!session.rebuy()) toast('Your bankroll is too small for that');
@@ -123,8 +150,8 @@ export function OpenTable({ state, setup }: OpenTableProps) {
   };
 
   const verdict = hand && liveVerdict(live, decisionsIn(hand), livePill);
-  /** The review counts the decisions it has, the session all of the hand: after practice these are not the same. */
-  const retry = (at: number) => review && session.retry(review.decisions[at].facts.index);
+  /** The review counts the decisions it has, the session all of the hand: after practice these are not the same. Cards that only others know cannot be played again. */
+  const retry = company ? undefined : (at: number) => review && session.retry(review.decisions[at].facts.index);
   const openReview = (decision: ReviewedDecision) => review && reading.setSheet(review.decisions.indexOf(decision));
   const isDockCovered = reading.isCardOpen && !isRoomy;
   const areSeatsCovered = (isHintOpen && !isRoomy) || (isDockCovered && !isReviewBeside);
@@ -138,8 +165,9 @@ export function OpenTable({ state, setup }: OpenTableProps) {
         isHintOpen={isHintOpen}
         onHint={toggleHint}
         onTopUp={topUp}
-        onLeave={() => (isRunning && !hand.players[HERO].folded ? setLeavingIn(hand.config.id) : leave())}
+        onLeave={askToLeave}
         onEndPractice={() => session.endPractice()}
+        onPeople={() => setPeopleOpen(true)}
       />
       <div className="ts-stage" onClick={onFelt}>
         <Felt view={table} bots={bots} pace={view && view !== rushed ? pace : null} replay={state.queued !== null} chances={runout} onSeat={(at) => at !== HERO && setSeat(at)} isCovered={areSeatsCovered} />
@@ -155,7 +183,9 @@ export function OpenTable({ state, setup }: OpenTableProps) {
         autoNext={hasMore ? undefined : nextIn}
         onReview={() => reading.setCard(!reading.isCardOpen)}
         onDecision={openReview}
-        onNext={() => session.next()}
+        onNext={goOn}
+        onDeal={together?.deal}
+        onBack={together?.comeBack}
         onEndPractice={() => session.endPractice()}
         onRebuy={topUp}
         onLeave={leave}
@@ -171,7 +201,7 @@ export function OpenTable({ state, setup }: OpenTableProps) {
           bb={setup.bb}
           onAll={reading.setSheet}
           onRetry={retry}
-          onNext={isOutOfChips ? undefined : () => session.next()}
+          onNext={isOutOfChips || way === 'wait' ? undefined : goOn}
           onClose={() => reading.setCard(false)}
         />
       )}
@@ -179,9 +209,24 @@ export function OpenTable({ state, setup }: OpenTableProps) {
         <ReviewSheet open={reading.sheet !== null} onClose={() => reading.setSheet(null)} review={lastReview} config={hand.config} start={reading.sheet ?? 0} aboutThem={reading.aboutThem} onRetry={retry} />
       )}
       {lastSeat !== null && (
-        <SeatSheet open={seat !== null} onClose={() => setSeat(null)} bot={bots[lastSeat - 1]} seat={table.seats[lastSeat]} seen={seen[bots[lastSeat - 1].id]} players={setup.players} units={units} />
+        <SeatSheet
+          open={seat !== null}
+          onClose={() => setSeat(null)}
+          bot={bots[lastSeat - 1]}
+          seat={table.seats[lastSeat]}
+          seen={seen[bots[lastSeat - 1].id]}
+          players={table.seats.length}
+          units={units}
+          friend={company?.people.find(({ id }) => id === bots[lastSeat - 1].id)}
+        />
       )}
       {hand && <LeaveSheet open={isLeaving} hand={hand} units={units} onClose={() => setLeavingIn(null)} onLeave={leave} />}
+      {company && together && (
+        <>
+          <PeopleSheet open={arePeopleOpen} company={company} units={units} onClose={() => setPeopleOpen(false)} />
+          <LeaveFriends open={isParting} company={company} onClose={() => setParting(false)} onLeave={together.leave} />
+        </>
+      )}
     </div>
   );
 }

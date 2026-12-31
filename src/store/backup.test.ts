@@ -137,10 +137,12 @@ describe('backup', () => {
 
   it('has everything in it that is stored', async () => {
     const app = await usedDevice();
+    app.localText.write('friends', '{"v":1,"data":{"key":"secret of this device"}}');
     expect([...storage.items.keys()].sort()).toEqual(app.KEYS.map((key) => `poker-trainer.${key}`).sort());
     const file = JSON.parse(await app.exportAll());
     expect(file).toMatchObject({ settings: { felt: 'midnight' }, memory: '{"hero":[1,2,3]}', ranges: JSON.parse(DRILL), lobby: JSON.parse(LAST_TABLE) });
-    // What only matters between the pages of one device stays there.
+    // Who this device is at a table with friends, and what only matters between its pages, stays here.
+    expect(JSON.stringify(file)).not.toContain('secret of this device');
     expect(Object.keys(file.bankroll).sort()).toEqual(['balance', 'moving', 'reloaded', 'reloads', 'stake', 'table']);
   });
 

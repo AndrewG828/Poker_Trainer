@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { CSSProperties } from 'react';
 import { useHapticTap, type HapticKind } from '@/game/haptics';
 import { useStore } from '@/store/createStore';
@@ -14,12 +15,21 @@ export interface DockButtonProps extends Omit<ButtonProps, 'onClick' | 'href' | 
   readonly haptic?: HapticKind;
   /** Something happens by itself after this many ms. The light on the button runs out with them. */
   readonly timer?: number;
+  /** When the light began, as `performance.now()`, if that was on another button in this place. */
+  readonly timerFrom?: number;
+}
+
+/** Where a light goes on that has begun elsewhere. */
+export function useTimerStyle(timer: number | undefined, from: number | undefined): CSSProperties | undefined {
+  const [gone] = useState(() => (from === undefined ? 0 : Math.round(from - performance.now())));
+  return timer ? ({ '--timer': `${timer}ms`, '--timer-at': `${gone}ms` } as CSSProperties) : undefined;
 }
 
 /** A button of the dock: it cannot be hit by accident, and it does not lose a press either. */
-export function DockButton({ onPress, guard, wait, haptic = 'select', eager, timer, shortcut, className, ...rest }: DockButtonProps) {
+export function DockButton({ onPress, guard, wait, haptic = 'select', eager, timer, timerFrom, shortcut, className, ...rest }: DockButtonProps) {
   const hasKeys = useStore(settings, ({ keyboard }) => keyboard);
   const press = usePress((pressedAt, by) => guard.lets(pressedAt, wait) && onPress(by), { eager });
+  const style = useTimerStyle(timer, timerFrom);
   return (
     <Button
       shape="concentric"
@@ -27,7 +37,7 @@ export function DockButton({ onPress, guard, wait, haptic = 'select', eager, tim
       className={cx('dock-btn', className)}
       shortcut={hasKeys ? shortcut : undefined}
       data-timer={timer && ''}
-      style={timer ? ({ '--timer': `${timer}ms` } as CSSProperties) : undefined}
+      style={style}
       onMouseDown={keepFocus}
       {...press}
       {...rest}

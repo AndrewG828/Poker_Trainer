@@ -234,8 +234,9 @@ export class Analyst extends Follower<Case> {
       luck: one.luck.map(({ street, rivals, vsRange }): LuckPoint => {
         const board = config.runout.slice(0, street === 0 ? 0 : street + 2);
         const holes = [HERO, ...rivals].map((seat) => config.seats[seat].hole);
+        const isKnown = !rivals.some((seat) => config.hidden?.includes(seat));
         const start = events.findLastIndex((e) => (street === 0 ? e.t === 'post' : e.t === 'street' && e.street === street));
-        return { street, board, vsRange, vsCards: this.odds(holes, board)[0].equity, pot: viewAt(config, events, start + 1).pot };
+        return { street, board, vsRange, vsCards: isKnown ? this.odds(holes, board)[0].equity : null, pot: viewAt(config, events, start + 1).pot };
       }),
       allInEv: allInValue(one.state, (holes, board) => this.odds(holes, board)),
     });

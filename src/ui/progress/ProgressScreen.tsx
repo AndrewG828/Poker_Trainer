@@ -42,7 +42,10 @@ export default function ProgressScreen() {
       <SpotSection study={study} />
       {study.reviewed.length < ENOUGH_HANDS && <ComingUp study={study} />}
       <NoticedSection />
-      <p className="pg-end">Hands you played again for practice are not counted anywhere on this page.</p>
+      <p className="pg-end">
+        {study.own.length < study.hands.length && 'Hands with friends count for how well you play, not for your money. '}
+        Hands you played again for practice are not counted anywhere on this page.
+      </p>
     </Page>
   );
 }
@@ -54,7 +57,7 @@ const Page = ({ children }: { readonly children: ReactNode }) => (
 );
 
 /** Above everything it changes. Ranges that would show the same hands are left out. */
-function RangeSwitch({ study: { hands, reviewed, total }, range, now }: { readonly study: Study; readonly range: Range; readonly now: number }) {
+function RangeSwitch({ study: { hands, reviewed, own, total }, range, now }: { readonly study: Study; readonly range: Range; readonly now: number }) {
   const options = rangesFor(total);
   const shown = options.some(({ value }) => value === range) ? range : 'all';
   return (
@@ -69,7 +72,7 @@ function RangeSwitch({ study: { hands, reviewed, total }, range, now }: { readon
       )}
       <p role="status">
         {counted(hands.length)} {since(hands[0].time, now)}
-        {missingWords(hands.length - reviewed.length)}
+        {missingWords(hands.length - reviewed.length, own.length === hands.length)}
       </p>
     </div>
   );

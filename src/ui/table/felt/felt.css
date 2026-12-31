@@ -109,6 +109,7 @@ button.f-seat:active { scale: calc(1 - .04 * var(--slide)); transition: scale va
 .f-plate::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1.5px var(--gold); opacity: 0; transition: opacity var(--soft); }
 .f-plate:is([data-turn], [data-won])::after { opacity: 1; }
 .f-caption { max-width: 100%; color: var(--text-2); font-size: var(--caption); font-weight: 500; line-height: 1.1; }
+.f-caption:is([data-tone="name"], [data-tone="won"]) { overflow-x: clip; text-overflow: ellipsis; }
 .f-caption[data-tone="action"] { color: color-mix(in srgb, var(--action) 80%, #FFF); font-weight: 600; }
 .f-caption[data-tone="hand"] { color: var(--text); }
 .f-caption[data-tone="won"] { color: var(--gold); font-weight: 600; }

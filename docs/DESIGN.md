@@ -82,9 +82,9 @@ The complete recipe lives in `src/styles/glass.css` and `src/ui/kit/glassEffects
 
 ## 4. App shell
 
-Hash routes: `#play` (lobby), `#table`, `#hands`, `#hands/<id>`, `#ranges`, `#progress`. Settings is a sheet, opened with the gear button.
+Hash routes: `#play` (lobby), `#table`, `#friends` and `#friends/<code>`, `#hands`, `#hands/<id>`, `#ranges`, `#progress`. Settings is a sheet, opened with the gear button.
 
-- Phone: floating glass tab bar at the bottom with Play, Hands, Ranges, Progress. Hidden at the table.
+- Phone: floating glass tab bar at the bottom with Play, Hands, Ranges, Progress. Hidden at the table, and on the way to friends.
 - From 760px: the same bar floats at the top centre. Content is centred, at most 1120px wide.
 - `html, body` have the page's edge colour, do not scroll, and are `--app-h` high: `100dvh`, and `100vh` when installed, where `dvh` starts about 59px short on a notched iPhone. Whatever else depends on the height of the window uses `--app-h` too. Each screen has its own scroller with `overscroll-behavior: contain`.
 - Every edge that carries controls respects `env(safe-area-inset-*)`, once.
@@ -105,6 +105,7 @@ Hash routes: `#play` (lobby), `#table`, `#hands`, `#hands/<id>`, `#ranges`, `#pr
 - The list ends in the page just above the button: a short fade, then the solid colour of the page. No line is cut in two, and nothing shows between the button and the tab bar.
 - A row says in one line what is chosen; what the choice is good for is said in its menu, where the choice is made.
 - An open table comes first and has the primary button. The button for a new one steps back; on phones up to 600px high it waits below the seats.
+- "Friends" stands beside "Sit down" and takes no height from the rows. Where the words of both do not fit it is a round button. A table with friends that is open comes first and alone: there is one engine, so the table for one waits.
 
 ---
 
@@ -141,6 +142,8 @@ Three slots that never move in row B: Fold (flex 1) | Check or Call (1.25) | Bet
 | fine sizing | − slider + with preset ticks | Back · Call · Raise to 53.4 (117% pot) |
 | waiting | Check/Fold · Call 11 · Call any | one quiet status line |
 | hand over | one grade chip per decision | Review · Next hand |
+| hand over, friends still looking | the same | Review · who is waited for, for the host "Deal now" |
+| a turn was let pass | one quiet status line | I’m back |
 
 - Presets **select**, only the Bet/Raise button **commits**. A preset shows its size (13px semibold) and the resulting total (11px).
 - `raiseTo(f) = currentBet + f × (pot + toCall)`, rounded to 0.1bb, clamped. Preflop presets: opens in bb (2, 2.5, 3), re-raises as multiples (3x, 4x), then all-in. Selected at first against a raise is the size nearest to the charts: 3x, but 4x with a deep stack for a player who acts before the raiser on later streets, or when somebody has called the raise (`sizes.ts`).
@@ -169,26 +172,49 @@ Deal 260 per card, 55 apart · hero cards flip 240 · bet to spot 240 · pause a
 
 Winning five rise 4px with a 2px gold ring and a soft glow; those at an opponent's seat only get the ring, because the header is close above. All other cards drop to brightness .55, saturate .7. The winner's plate shows the amount and the hand name. All-in equity replaces the stack ("14%") with a 3px bar.
 
+### Playing with friends
+
+The same table, with the same dock, card and sheets. `state.company` says that friends are there, and components take the session from `useSession()`, never from `src/game/app.ts`.
+
+- `src/ui/friends` has the way in, the room before the first hand, and the words for everything that can go wrong. A message says what happened and what to do next, in two sentences.
+- The code is the largest thing in the room, since it is read aloud. A link is shared where the system can, otherwise copied, otherwise shown to be selected: without https there is neither a share menu nor a clipboard.
+- The pill at the top holds the code and opens the list of people. When the line is cut, the pill and the status line say so. The table stays as it is.
+- Bots think, people are waited for. A person has no style and no blurb on their sheet, only what they have done.
+- The time for a decision is shown for its last 20 seconds, on the edge of the dock over everything else. It is read out at 20, 10 and 5.
+- An answer has to reach the dealer. Until then the dock keeps its last state and takes no press.
+- The chips are only for this table. No bankroll, no top-up, no retry, and no part in any sum of money. The hands count for the play.
+- Cards that this device was never told are in no drawing, no number and no text (`HandConfig.hidden`). In the replay of such a hand nobody else's cards can be turned up.
+- Only leaving asks a question, once. Going to the lobby does not, because the table goes on.
+
 ---
 
 ## 6. Review
 
 **Card** (slides up over the dock area after the hand, about 45% of the height, no scrim, the table stays readable):
-1. Verdict: glyph + word + street, cost on the right ("−3.7 bb").
+1. Verdict: glyph + word + street. Beginners have the cost on the right of the headline ("−3.7 bb"), the others in the row of what they did.
 2. Headline, at most six words.
-3. Explanation, at most two sentences.
-4. Price bar: 0–100% track, tick at "needed", marker at "you had". If the chance is only known as a span ("35 to 50%"), a pale band behind the marker shows it, and with the tick inside the band the bar is neutral, neither good nor bad. For bets: "must fold" against "folds".
-5. Strategy bar in action colours, the hero's action outlined.
-6. Result strip: net amount, and a separate neutral luck chip.
-7. Buttons: Retry, All streets, Next hand.
+3. Moves: "Best move" and "Second best", each with its colour and its play in the fewest words ("Call", "Bet 8", "All-in"). What the hero did has the "You" badge, or a third row "You" if it was neither.
+4. Explanation, at most two sentences.
+5. Price bar: 0–100% track, tick at "needed", marker at "you had". If the chance is only known as a span ("35 to 50%"), a pale band behind the marker shows it, and with the tick inside the band the bar is neutral, neither good nor bad. For bets: "must fold" against "folds".
+6. Strategy bar in action colours, the hero's action outlined. Not for beginners, and not on low phones, where the board needs the room.
+7. Result strip: net amount, and a separate neutral luck chip.
+8. Buttons: Retry, All streets, Next hand.
+
+A hand without mistakes is one sentence, the street and the price of the decision it is about, and the moves of that decision.
+
+**Moves** (`moves.ts`) are the same rows on the card, in the sheet and in the hint, where nobody has done anything yet and "You" is missing.
+- They keep the order of the table of actions. Sizes worth the same are one move: "Bet 8 or 12", from three on "Bet 8 to 18", and raises as "Raise to 24, 30 or 36". A size that is worse is a move of its own. All-in always is.
+- How far a move is behind is said in words to beginners, from "just as good" to "much worse", by the grade the coach would give for it. The others read the number, "same" where nobody can tell the difference, and "at least" where the estimate is rough.
+- A move never looks closer to the best one than a move above it. Nobody is advised to fold where checking is free. Where there was nothing to decide, there are no rows.
+- After a good read the rows go by these very players, and "Against Otis" stands above them.
 
 **Sheet** (full height): timeline with one graded dot per decision, opening on the costliest. Tabs **Decision · Range · Luck**.
-- Decision: table of actions (solver plays %, EV, vs best), sorted by EV, hero's row marked. Below: pot, to call, needed, you had, SPR, folds.
+- Decision: the moves in a box under the headline, then the reason. Table of actions (solver plays %, EV, vs best), sorted by EV, hero's row marked. Below: pot, to call, needed, you had, SPR, folds.
 - Range: 13×13 grid, each cell a horizontal split by action share, fill height = how much of the hand is in the range, hero's cell ringed. Press and drag to read a cell in a magnified read-out above the finger. The opponent's range by strength class.
 - Luck: win chance per street against the range (solid) and against the real cards (dotted), clearly marked as hindsight.
 
 **Against the people at the table.** Balanced play sets the grade. What works better against this very player is a second voice, marked with an eye and never mixed with the first:
-- Card: one line under the explanation, "Against Otis: leave out the bluff +4.7 bb". It opens the review of this decision at the section about them.
+- Card: one line under the explanation, "Against Otis: leave out the bluff +4.7 bb". It opens the review of this decision at the section about them. After a good read it stands above the moves as "Against Otis".
 - Decision: a section "Against Otis" with the play, what it gains, the habit behind it in numbers, and a bar per play. A blue mark in each bar shows balanced play.
 - Hint: here the advice against these players leads, with balanced play beside it.
 - An error that earns more against them than the usual play is "Good" with a small eye, and "Good read" in words. Where it is only about as good, it is a plain "Good". Where the usual play still looks better, the words say so.

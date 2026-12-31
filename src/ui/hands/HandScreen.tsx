@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { HandReview, HandSummary } from '@/coach/types';
+import { listed } from '@/coach/words';
 import { formatMoney } from '@/poker/format';
 import { replay } from '@/poker/script';
 import { SEAT_NAMES } from '@/poker/seatNames';
 import type { HandConfig } from '@/poker/types';
+import { counted } from './listing';
 import { useStore } from '@/store/createStore';
 import { getHand, handHistory, hasRecord } from '@/store/history';
 import type { HandRecord } from '@/store/types';
+import { copy } from '@/ui/friends/share';
 import { BackIcon, Button, CopyIcon, EmptyState, goBack, IconButton, QuestionIcon, routeHref, Screen, toast, useMediaQuery, useRoute, WarningIcon } from '@/ui/kit';
 import { broughtUpToDate } from './analysis';
 import { handText } from './handText';
@@ -55,11 +58,11 @@ export default function HandScreen() {
         start={record.review && decisionIn(record.review, query.d)}
       >
         {!isRoomy && (
-          <Button block icon={<CopyIcon size={20} />} onClick={() => void copy(record)}>
+          <Button block icon={<CopyIcon size={20} />} onClick={() => void copyAsText(record)}>
             Copy hand as text
           </Button>
         )}
-        <Facts hand={summary} config={record.script.config} />
+        <Facts hand={summary} config={record.script.config} bots={record.bots} />
       </Replayer>
     );
   }
@@ -77,7 +80,7 @@ export default function HandScreen() {
         <>
           <NeighbourButtons id={id} query={query} />
           {record && isRoomy && (
-            <IconButton label="Copy the hand as text" onClick={() => void copy(record)}>
+            <IconButton label="Copy the hand as text" onClick={() => void copyAsText(record)}>
               <CopyIcon />
             </IconButton>
           )}
@@ -90,9 +93,17 @@ export default function HandScreen() {
   );
 }
 
-const Facts = ({ hand: { practice, position, players, time }, config: { sb, bb } }: { readonly hand: HandSummary; readonly config: HandConfig }) => (
+/** "Played with Sam, Kim and 2 bots." */
+function company(bots: HandRecord['bots']): string {
+  const people = bots.flatMap(({ person, name }) => (person ? [name] : []));
+  const rest = bots.length - people.length;
+  return `Played with ${listed([...people, ...(rest > 0 ? [counted(rest, 'bot')] : [])])}. `;
+}
+
+const Facts = ({ hand: { practice, friends, position, players, time }, config: { sb, bb }, bots }: { readonly hand: HandSummary; readonly config: HandConfig; readonly bots: HandRecord['bots'] }) => (
   <p className="hr-facts">
     {practice && 'Practice, not counted. '}
+    {friends && company(bots)}
     {SEAT_NAMES[position].title}, {players} players, blinds {formatMoney(sb)}/{formatMoney(bb)}. {moment(time, Date.now())}.
   </p>
 );
@@ -119,11 +130,7 @@ function decisionIn({ decisions }: HandReview, wanted: string | undefined): numb
   return wanted === undefined ? null : (judged[Number(wanted)] ?? null);
 }
 
-async function copy({ script, summary }: HandRecord): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(handText(replay(script), summary.time));
-    toast('Hand copied as text');
-  } catch {
-    toast('This browser does not allow copying here', { icon: <WarningIcon /> });
-  }
+async function copyAsText({ script, summary }: HandRecord): Promise<void> {
+  if (await copy(handText(replay(script), summary.time))) toast('Hand copied as text');
+  else toast('This browser does not allow copying here', { icon: <WarningIcon /> });
 }

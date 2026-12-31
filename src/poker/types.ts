@@ -56,7 +56,15 @@ export interface HandConfig {
   readonly seats: readonly SeatStart[];
   /** The five board cards, fixed in advance. */
   readonly runout: readonly [Card, Card, Card, Card, Card];
+  /**
+   * Seats whose cards this device was never told, because somebody else has dealt. The cards that stand there are only
+   * placeholders for the rules, and so are board cards that never came: nothing may show them or count with them.
+   */
+  readonly hidden?: readonly number[];
 }
+
+/** True when everybody's cards are known, as in every hand that was dealt on this device. */
+export const isOpen = ({ hidden = [] }: HandConfig): boolean => hidden.length === 0;
 
 export interface PlayerState {
   /** Chips behind. */

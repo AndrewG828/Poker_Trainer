@@ -50,6 +50,12 @@
 .l-saved-chips { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 8px; min-width: 0; font: 700 28px/34px var(--font-num); letter-spacing: var(--track-title); }
 .l-saved-result { font: var(--type-sub-strong); letter-spacing: 0; color: var(--text-2); }
 
+/* ---- the table with friends: the same piece of felt, with a question in its place before anybody gets up ---- */
+.l-saved .l-friends-note { display: block; margin: 2px 0 0; clip-path: none; font: var(--type-sub); }
+.l-friends .l-friends-note b { font-weight: 600; color: var(--text); letter-spacing: .08em; }
+.l-friends-ways { display: grid; grid-template-columns: 1fr 1.6fr; gap: 10px; }
+.l-later { padding-inline: 4px; font: var(--type-sub); color: var(--text-2); text-wrap: pretty; }
+
 /* ---- the drawn table ---- */
 .l-new { display: grid; gap: 12px; width: 100%; }
 .l-new h2 { padding-inline: 4px; font: var(--type-title-3); letter-spacing: var(--track-title); }
@@ -152,6 +158,15 @@
   .app:has(> .k-tabbar[data-min]) .l-dock { left: calc(max(16px, var(--safe-l)) + var(--tabbar-h) + 10px); width: min(calc(100% - 42px - var(--tabbar-h)), 420px); }
 }
 @media (min-width: 453px) { .l-dock { left: calc(50% - 210px); } }
+/* Two ways to a table, side by side. The second one is a round button where the first needs the room for its words. */
+.l-ways { container-type: inline-size; display: flex; gap: 8px; width: 100%; max-width: 420px; }
+.l-ways > .l-sit, .l-ways > .k-btn:first-child { flex: 1; min-width: 0; }
+.l-with { flex: none; }
+.l-with-float { display: flex; align-items: center; justify-content: center; gap: 7px; height: 54px; padding-inline: 18px 20px; font: var(--type-headline); }
+@container (max-width: 330px) {
+  .l-with { width: 54px; padding: 0; }
+  .l-with-float > span, .l-with .k-btn-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
 @media (min-width: 760px) { .l { --dock-bottom: max(20px, var(--safe-b)); } }
 
 /* ---- an upright phone: what is seen above the button before anybody scrolls ----
@@ -200,7 +215,6 @@
   .l :is(.k-content, .k-large-title) { max-width: calc(var(--content) + 2 * var(--gutter)); }
   .l-columns { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1fr); gap: var(--s-10); align-items: start; }
   .l-main { position: sticky; top: var(--header-space); display: grid; justify-items: center; gap: 24px; }
-  .l-main .l-sit { max-width: 420px; }
   .l-side { display: grid; gap: var(--s-5); }
 }
 @media (min-width: 900px), (min-width: 600px) and (max-height: 500px) {
