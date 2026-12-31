@@ -27,8 +27,10 @@ const HARDLY = 0.03;
 export function roomFor(card: Place, table: Box, boardEnd: number, most = 1): Room {
   const above = (card.y - AIR - table.y) / boardEnd;
   const beside = (card.x - table.x) / table.width;
-  const free = Math.max(above, beside);
-  const scale = free < 1 - HARDLY ? Math.min(most, free) : most;
+  const isAbove = above > beside;
+  const free = isAbove ? above : beside;
+  const hardly = isAbove ? Math.min(HARDLY, AIR / boardEnd) : HARDLY;
+  const scale = free < 1 - hardly ? Math.min(most, free) : most;
   const spare = 1 - scale;
-  return above > beside ? { scale, x: (table.width * spare) / 2, y: 0 } : { scale, x: 0, y: (table.height * spare) / 2 };
+  return isAbove ? { scale, x: (table.width * spare) / 2, y: 0 } : { scale, x: 0, y: (table.height * spare) / 2 };
 }

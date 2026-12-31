@@ -29,6 +29,11 @@ describe('room for the coach', () => {
     expect(y + (340 * scale) / 2).toBeCloseTo(170);
   });
 
+  it('gives way on a tall screen too, where a little of the table is more than the air', () => {
+    const { scale } = roomFor({ x: 8, y: 443 }, { x: 0, y: 44, width: 700, height: 800 }, 400);
+    expect(44 + 400 * scale).toBeLessThanOrEqual(443);
+  });
+
   it('does not grow again while the card is there', () => {
     expect(roomFor({ x: 8, y: 307 }, PHONE, 240, 0.8).scale).toBe(0.8);
     expect(roomFor({ x: 8, y: 178 }, SMALL, 187, 0.9).scale).toBeLessThan(0.9);
