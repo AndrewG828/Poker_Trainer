@@ -91,6 +91,8 @@ function spoken(selector: string): string {
   return (copy.textContent ?? '').trim();
 }
 const title = () => spoken('[role=dialog] h2');
+/** The best move, the second best and the own one, as they are drawn on the open page. */
+const rows = () => [...([...all('.rv-page:not([inert]) .rv-moves'), ...all('.rv-moves')][0]?.querySelectorAll('dl > div') ?? [])].map((row) => row.textContent);
 
 const REVIEW = MISSED_VALUE.review;
 const COST = `costs about ${formatAverageWithUnit(REVIEW.decisions[3].verdict.loss, { units: 'bb', bb: MISSED_VALUE.hand.config.bb })}`;
@@ -108,16 +110,44 @@ function openCard(review: HandReview = REVIEW, change: Partial<ReviewCardProps> 
 }
 
 describe('ReviewCard', () => {
-  it('opens with the decision that cost the most: verdict, street, play, cost', () => {
+  it('opens with the decision that cost the most: verdict, street, play', () => {
     openCard();
-    expect(title()).toBe(`BlunderRiverStrong hand: bet${COST}`);
+    expect(title()).toBe('BlunderRiverStrong hand: bet');
     expect(openDot()).toBe(REVIEW.focus);
+  });
+
+  it('answers first of all what would have been best, what second best, and how far behind the own play is', () => {
+    const facts = decision({ street: 3, pot: 1200, toCall: 600, chosen: 0, options: [option('fold'), option('call', { to: 600, ev: 300, freq: 1 }), option('raise', { to: 2400, ev: 220 })] });
+    openCard(single(facts));
+    expect(find('.rv-page').firstElementChild?.className).toBe('rv-moves');
+    expect(rows()).toEqual(['Best moveCall', 'Second bestRaise to 24\u22120.8 bb', 'YouFold\u22123 bb']);
+    openCard(single({ ...facts, chosen: 2 }, 'standard', { handId: 'two' }));
+    expect(rows()).toEqual(['Best moveCall', 'Second bestRaise to 24You\u22120.8 bb']);
+    expect(find('.rv-moves > .sr-only').textContent).toBe('Best move: call. Second best: raise to 24, your play, 0.8 big blinds behind.');
+  });
+
+  it('says the cost once: in the row of the player or, where that speaks in words, beside the headline', () => {
+    openCard();
+    expect(all('.rv-card .rv-cost')).toEqual([]);
+    const cost = COST.replace('costs about ', '');
+    expect(rows().filter((row) => row.includes(cost))).toHaveLength(1);
+    act(() => changeSettings({ level: 'beginner' }));
+    expect(title()).toBe(`BlunderRiverStrong hand: bet${COST}`);
+    expect(rows().join()).not.toMatch(/ bb/);
+    expect(rows().join()).toContain('much worse');
+  });
+
+  it('spares beginners the bar of what balanced play does how often', () => {
+    openCard();
+    expect(all('.rv-page .ch-mix')).not.toEqual([]);
+    act(() => changeSettings({ level: 'beginner' }));
+    expect(all('.rv-page .ch-mix')).toEqual([]);
   });
 
   it('names no cost that would be printed as 0', () => {
     openCard(single(decision({ toCall: 0, chosen: 0, options: [option('fold'), option('check', { ev: 2, freq: 1 })] })));
     expect(title()).toBe('BlunderFlopChecking was free');
-    expect(find('.rv-card [role=status]').textContent).toBe('Flop: Blunder. Checking was free.');
+    expect(find('.rv-card [role=status]').textContent).toBe('Flop: Blunder. Checking was free. Best move: check. You: fold, much worse.');
   });
 
   it('steps through the decisions with the dots and with the arrow keys, wherever the focus is', () => {
@@ -162,7 +192,7 @@ describe('ReviewCard', () => {
 
   it('tells screen readers what it shows, and again when that changes', () => {
     openCard();
-    expect(find('.rv-card [role=status]').textContent).toBe(`River: Blunder, ${COST}. Strong hand: bet.`);
+    expect(find('.rv-card [role=status]').textContent).toMatch(/^River: Blunder\. Strong hand: bet\. Best move: bet .+ Second best: check, your play, [\d.]+ big blinds behind\.$/);
     click(dots()[0]);
     expect(find('.rv-card [role=status]').textContent).toMatch(/^Preflop: Best/);
   });
@@ -183,6 +213,7 @@ describe('ReviewCard', () => {
     expect(title()).toBe('No mistakesA clean fold, with nothing to improve.');
     // The price alone would make the fold look wrong.
     expect(find('.rv-card-body .rv-win').textContent).toBe('Flop fold: needed 25%, had 35%, plays like 16%');
+    expect(rows()).toEqual(['Best moveFoldYou', 'Second bestCall\u22121.4 bb']);
   });
 
   it('can do without a next hand, a retry and even without a decision', () => {
@@ -265,7 +296,7 @@ describe('ReviewCard', () => {
     expect(card).toContain(`You had ${chanceText(facts)}`);
     expect(chanceText(facts)).toMatch(/^\d+ to \d+%$/);
     expect(card).toMatch(/at least −\d/);
-    expect(find('.rv-card .rv-cost .sr-only').textContent).toBe('costs at least ');
+    expect(rows()[1]).toMatch(/^Second bestCallYouat least \u22120\.\d bb$/);
     expect(readOut(reviewDecision(facts, 'standard'), { units: 'bb', bb: facts.bb })).toMatch(/^River: Inaccuracy, costs at least \d/);
   });
 
@@ -338,9 +369,10 @@ describe('ReviewCard', () => {
       const card = find('.rv-card-body');
       expect(card.textContent).toContain('They fold 12%');
       expect(card.textContent).toContain('Win chance 72%');
-      expect(card.textContent).toContain('+1.9 bb');
-      expect(all('.rv-plays')).toEqual([]);
-      expect(find('.rv-card [role=status]').textContent).toMatch(/^River: Good read\. /);
+      expect(find('.rv-moves .rv-read-line').textContent).toBe('Against Otis');
+      expect(rows()).toEqual(['Best moveBet 9You', 'Second bestBet 4\u22121.9 bb']);
+      expect(all('.rv-page .ch-mix')).toEqual([]);
+      expect(find('.rv-card [role=status]').textContent).toMatch(/^River: Good read\. .*Best move: bet 9, your play\. /);
     });
   });
 });
@@ -394,6 +426,15 @@ describe('ReviewBody', () => {
     expect(dots()).toEqual([]);
     expect(find('.rv-story').textContent).toContain(REVIEW.outcome.text);
     expect(find('.rv-story').textContent).not.toContain('Your decisions');
+  });
+
+  it('has the same moves at the top, and the cost only there', () => {
+    show(body(REVIEW, 3));
+    const inReview = rows();
+    expect(spoken('.rv-verdict .rv-head')).toBe('BlunderRiverStrong hand: bet');
+    openCard();
+    click(dots()[3]);
+    expect(rows()).toEqual(inReview);
   });
 
   it('lists every play with its value, the best one first and the own one marked', () => {
@@ -453,13 +494,13 @@ describe('ReviewBody', () => {
   });
 
   describe('against players with a style of their own', () => {
-    const rows = () => all('.rv-shifts li').map((row) => row.textContent);
+    const shifts = () => all('.rv-shifts li').map((row) => row.textContent);
 
     it('says what changes, with every number beside the one of balanced play', () => {
       show(body(handOf(missed()), 0));
       const section = find('.rv-read').textContent;
       expect(section).toMatch(/^Against OtisBet bigger\+1\.9 bbOtis calls far too much/);
-      expect(rows()).toEqual([
+      expect(shifts()).toEqual([
         'They fold to 912%, in balanced play 45%',
         'Win when called62%, in balanced play 45%',
         'All-in−52, in balanced play −2',
@@ -475,7 +516,7 @@ describe('ReviewBody', () => {
     it('speaks of the bet it is about, and of everybody where several can fold', () => {
       const several = missed(1, { best: 0, body: 'Otis and Gus fold to this bet 5% of the time, not 40%.' });
       show(body(handOf({ ...several, facts: { ...several.facts, opponents: 2 } }), 0));
-      expect(rows()[0]).toBe('All fold to 45%, in balanced play 40%');
+      expect(shifts()[0]).toBe('All fold to 45%, in balanced play 40%');
     });
 
     it('keeps the words of a review whose numbers are gone', () => {
@@ -483,7 +524,7 @@ describe('ReviewBody', () => {
       show(body(handOf({ ...missed(), facts }), 0));
       expect(reads).toBeDefined();
       expect(find('.rv-read').textContent).toContain('Otis calls far too much');
-      expect(rows()).toEqual([]);
+      expect(shifts()).toEqual([]);
     });
 
     it('has no such section against anybody else', () => {
@@ -505,7 +546,8 @@ describe('HintCard', () => {
     expect(title()).toBe('HintThinking it through');
     show(<HintCard facts={facts} onClose={onClose} />);
     expect(title()).toContain(reviewDecision(facts, 'standard').text.headline);
-    expect(find('.rv-versus').textContent).toMatch(/^Best/);
+    expect(rows()[0]).toMatch(/^Best move/);
+    expect(rows().join()).not.toContain('You');
     expect(document.body.textContent).not.toMatch(/You (Bet|Check|Call|Fold|Raise)/);
     click(named('Close'));
     expect(onClose).toHaveBeenCalledOnce();

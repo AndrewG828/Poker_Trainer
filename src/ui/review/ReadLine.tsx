@@ -8,11 +8,13 @@ import { advice, briefAdvice, formatAverageWithUnit, spokenAdvice } from './word
 interface ReadLineProps {
   readonly decision: ReviewedDecision;
   readonly units: AmountUnits;
+  /** It stands above the moves, which say all but whom they are meant for. */
+  readonly isCaption?: boolean;
   readonly onOpen: (e: MouseEvent) => void;
 }
 
 /** Goes beyond balanced play, in one line: "Against Otis: bet bigger +2.4 bb". Leads to the full review. */
-export function ReadLine({ decision, units, onOpen }: ReadLineProps) {
+export function ReadLine({ decision, units, isCaption = false, onOpen }: ReadLineProps) {
   const gain = gainOf(decision);
   const note = decision.reads;
   if (!note || gain === null) return null;
@@ -20,14 +22,18 @@ export function ReadLine({ decision, units, onOpen }: ReadLineProps) {
     <button type="button" className="rv-read-line" aria-label={spokenAdvice(note, gain, units)} onClick={onOpen}>
       <EyeIcon size={18} />
       {/* Of two texts the second shows if there is room for all of it, otherwise the first. */}
-      <span className="rv-fit">
+      {isCaption ? (
+        <span className="rv-read-who">Against {note.who}</span>
+      ) : (
         <span className="rv-fit">
-          <span>{note.headline}</span>
-          <span>{briefAdvice(note)}</span>
+          <span className="rv-fit">
+            <span>{note.headline}</span>
+            <span>{briefAdvice(note)}</span>
+          </span>
+          <span>{advice(note)}</span>
         </span>
-        <span>{advice(note)}</span>
-      </span>
-      {gain > 0 && <span className="num">{formatAverageWithUnit(gain, units, { sign: true })}</span>}
+      )}
+      {gain > 0 && !isCaption && <span className="num">{formatAverageWithUnit(gain, units, { sign: true })}</span>}
       <ChevronRightIcon size={14} />
     </button>
   );

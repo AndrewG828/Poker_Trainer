@@ -27,22 +27,34 @@
 .rv-read-line:active { scale: calc(1 - .02 * var(--slide)); background: var(--surface-3); transition: scale var(--dur-press) ease-out; }
 .rv-read-line > svg { flex: none; color: var(--text-2); }
 .rv-read-line > .num { flex: none; }
+.rv-read-who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* One line in two versions. The long one stands beside the short one, which has no width then, or it drops into a second line that nobody sees. */
 .rv-fit { flex: 1; display: flex; flex-wrap: wrap; height: 18px; min-width: 0; overflow: hidden; white-space: nowrap; }
 .rv-fit > :first-child { flex: 1 0 0; min-width: 0; height: 18px; overflow: hidden; text-overflow: ellipsis; }
 .rv-fit > :last-child { flex: 9999 0 auto; }
 
+/* ---- moves: the best one, the second best one, and what the player did ---- */
+.rv-moves { display: grid; gap: 4px; }
+.rv-moves > dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 10px; font: var(--type-sub); }
+.rv-moves > dl > div { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: baseline; }
+.rv-moves dt { font: var(--type-foot); color: var(--text-2); }
+.rv-moves [data-best] dt { font-weight: 600; color: var(--text); }
+.rv-moves dd { display: flex; flex-wrap: wrap; align-items: center; column-gap: 6px; }
+.rv-moves b { flex: 0 1 auto; max-width: calc(100% - 16px); font-weight: 600; }
+.rv-moves dd > .num { margin-inline-start: auto; font: var(--type-foot); font-family: var(--font-num); color: var(--text-2); }
+.rv-moves [data-mine] dd > .num { font-weight: 600; color: var(--text); }
+.rv-moves-who { display: flex; align-items: center; gap: 6px; font: var(--type-sub-strong); }
+.rv-moves-who > svg { color: var(--text-2); }
+:is(.rv-moves, .rv-play, .rv-shift-name) .k-badge { height: 18px; padding-inline: 6px; font: var(--type-micro); }
+
 /* ---- plays ---- */
 .rv-swatch { flex: none; width: 10px; height: 10px; border-radius: 3px; }
 .rv-swatch[data-outline] { box-shadow: 0 0 0 1px var(--allin-line); }
-.rv-plays { display: grid; gap: 6px; }
-.rv-versus { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px; font: var(--type-foot); }
-.rv-versus > div { display: flex; align-items: center; gap: 5px; }
-.rv-versus dt { min-width: 28px; color: var(--text-2); } /* where they do not fit side by side, the two lines stand in columns */
+.rv-versus { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 8px; font: var(--type-foot); }
+.rv-versus > div { display: contents; }
+.rv-versus dt { color: var(--text-2); }
 .rv-versus dd { display: flex; align-items: center; gap: 5px; }
 .rv-versus b { margin-inline-end: 3px; font-weight: 600; } /* or "Call 1" and "0 bb" would read as ten */
-.rv-versus[data-stacked] { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 8px; } /* "As good" and "Balanced" are too long for one line */
-.rv-versus[data-stacked] > div { display: contents; }
 
 /* ---- dots ---- */
 .rv-dot { position: relative; display: grid; place-items: center; width: 100%; height: 28px; border-radius: 14px; }
@@ -147,6 +159,11 @@
 
 .rv-verdict { display: grid; gap: 8px; }
 .rv-verdict .rv-head { row-gap: 6px; }
+.rv-verdict .rv-moves { gap: 8px; margin-block: 4px; }
+.rv-verdict .rv-moves > dl { gap: 0 12px; padding: 4px 16px; border-radius: var(--r-inner); background: var(--surface); }
+.rv-verdict .rv-moves > dl > div { min-height: 36px; padding-block: 6px; align-items: center; }
+.rv-verdict .rv-moves > dl > div + div { border-top: 1px solid var(--line); }
+.rv-verdict .rv-moves :is(dt, .num) { font-size: 15px; }
 .rv-situation { font: var(--type-sub); color: var(--text-2); }
 .rv-body { font: var(--type-body); text-wrap: pretty; }
 
@@ -164,7 +181,6 @@
 .rv-table small { display: block; margin-inline-start: 18px; font: var(--type-cap); color: var(--text-2); white-space: nowrap; }
 .rv-play { display: flex; align-items: center; gap: 8px; font: var(--type-sub-strong); }
 .rv-play > span { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; }
-.rv-play .k-badge { height: 18px; padding-inline: 6px; font: var(--type-micro); }
 .rv-best { font-weight: 600; }
 
 /* Against these players: a bar for what is, a mark for balanced play. Both lists share their columns. */
@@ -176,7 +192,6 @@
 .rv-shifts > ul { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; padding: 8px 16px; border-top: 1px solid var(--line); }
 .rv-shifts li { position: relative; grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; min-height: 32px; font: var(--type-sub); }
 .rv-shift-name { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
-.rv-shift-name .k-badge { height: 18px; padding-inline: 6px; font: var(--type-micro); }
 .rv-shift-is { text-align: end; }
 .rv-shifts li[data-best] .rv-shift-is { font-weight: 600; }
 .rv-shift-was { display: flex; align-items: center; justify-content: flex-end; gap: 6px; color: var(--text-2); }
@@ -229,6 +244,8 @@
   .rv-unit { display: none; }
 }
 @container (max-width: 319px) {
+  .rv-verdict .rv-moves > dl { column-gap: 10px; padding-inline: 12px; }
+  .rv-verdict .rv-moves :is(dt, .num) { font-size: 13px; }
   .rv-table :is(tbody th, td, .rv-play) { font-size: 13px; }
   .rv-table :is(th, td) { padding-inline-start: 8px; }
   .rv-table :is(th, td):first-child { padding-inline-start: 12px; }
@@ -252,6 +269,7 @@
   .rv-win > span { display: none; }
 }
 @container rv-card (max-width: 299px) {
+  .rv-moves > dl { column-gap: 8px; }
   .rv-card .rv-chances[data-kind="bet"] { grid-template-columns: minmax(0, 1fr); }
   .rv-card .rv-chances[data-kind="bet"] .ch-price-words { justify-content: space-between; }
   .rv-card .rv-chances[data-kind="bet"] > .rv-win { order: 2; }
@@ -259,10 +277,10 @@
 }
 /* low phones: the board has to stay in sight */
 @media (max-height: 700px) and (max-width: 759px), (max-height: 500px) {
-  /* The full review is one tap away on this line, so it takes the place of what is only good to know. */
+  /* The full review is one tap away, and shows what is only good to know. */
+  :is(.rv-page, .rv-hint) .ch-mix { display: none; }
   .rv-page:has(> .rv-read-line) { gap: 6px; }
-  .rv-page:has(> .rv-read-line) :is(.ch-mix, .rv-plays:has(> [data-stacked])) { display: none; }
-  .rv-card:has(.rv-dot:nth-child(7)) .rv-page:has(> .rv-read-line) .rv-plays { display: none; } /* so many dots need a row of their own */
+  .rv-card .rv-moves > dl { row-gap: 0; }
 }
 @media (max-height: 600px) {
   .rv-card .rv-text { font: 400 14px/18px var(--font); }
@@ -283,10 +301,6 @@
 @media (min-width: 760px) {
   .rv-card.k-sheet { top: auto; max-height: calc(100% - 24px); }
   .rv-buttons > .k-btn { font-size: 17px; }
-  /* the marked row reaches a little beyond the text around it */
-  .rv-card .rv-table { width: calc(100% + 20px); margin: -4px -10px 0; border-collapse: separate; border-spacing: 0; }
-  .rv-card .rv-table :is(th, td):first-child { padding-inline-start: 10px; border-start-start-radius: 10px; border-end-start-radius: 10px; }
-  .rv-card .rv-table :is(th, td):last-child { padding-inline-end: 10px; border-start-end-radius: 10px; border-end-end-radius: 10px; }
 
   .rv-hint.k-sheet { --dock-b: 14px; inset: auto 0 calc(var(--dock-b) + 114px + 6px); width: min(640px, 100% - 32px); margin-inline: auto; }
   .rv-hint-body { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
@@ -302,7 +316,6 @@
 @media (orientation: landscape) and (max-height: 500px) {
   :is(.rv-card, .rv-hint).k-sheet { --dock-r: max(6px, var(--safe-r)); --home: 0px; bottom: max(6px, var(--safe-b) - 12px); max-height: calc(100% - 12px); margin: 0; }
   .rv-card.k-sheet { left: auto; right: var(--dock-r); width: 360px; }
-  .rv-page:has(> .rv-read-line) .rv-plays { display: none; } /* so narrow, the two plays would take two rows */
   .rv-card.k-sheet[data-closed] { translate: calc((100% + 80px) * var(--slide)) 0; }
   @starting-style { .rv-card.k-sheet { translate: calc((100% + 80px) * var(--slide)) 0; } }
   .rv-hint.k-sheet { left: max(6px, var(--safe-l)); right: calc(var(--dock-r) + 146px + 6px); width: auto; }

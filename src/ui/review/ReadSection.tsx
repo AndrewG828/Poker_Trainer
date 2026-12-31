@@ -97,7 +97,7 @@ function Worth({ plays, units }: { readonly plays: readonly RealPlay[]; readonly
           isBest={best}
           name={
             <>
-              <Swatch color={play.color} />
+              <Swatch colors={[play.color]} />
               {play.short}
               {play.mine && <Badge tone="strong">You</Badge>}
             </>

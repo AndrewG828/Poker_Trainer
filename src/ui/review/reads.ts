@@ -6,7 +6,7 @@ import { asTheyPlay } from '@/coach/reads';
 import { readSpot } from '@/coach/spot';
 import type { ReviewedDecision } from '@/coach/types';
 import type { Cents } from '@/poker/types';
-import type { Play, Side } from './plays';
+import type { Play } from './plays';
 
 /** A play with what it brings against these players. The numbers in `play` are those of balanced play. */
 export interface RealPlay {
@@ -21,6 +21,13 @@ export function realPlays({ facts, reads }: Pick<ReviewedDecision, 'facts' | 're
   const real = asTheyPlay(facts);
   if (!reads || !real) return null;
   return plays.map((play) => ({ play, ev: real.options[play.index].ev, best: play.index === reads.best }));
+}
+
+/** A play with what it is worth, under the word for its part in a comparison. */
+export interface Side {
+  readonly word: 'Best' | 'Balanced';
+  readonly play: Play;
+  readonly ev: Cents;
 }
 
 /** What earns most against these players beside the play of balanced play, each with what it brings against them. */

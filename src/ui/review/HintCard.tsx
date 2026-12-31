@@ -10,10 +10,12 @@ import { settings } from '@/store/settings';
 import { CardRow } from '@/ui/cards';
 import { EyeIcon, HintIcon, Sheet, Spinner } from '@/ui/kit';
 import { isChanceKnown } from './Chances';
+import { MoveRows } from './MoveRows';
 import { Mix, Versus } from './PlayBars';
-import { compare, playsOf } from './plays';
+import { playsOf } from './plays';
 import { compareReal, realPlays } from './reads';
 import type { HintCardProps } from './types';
+import { useMoves } from './useMoves';
 import { useUnits } from './useUnits';
 import { Head } from './Verdict';
 import { formatAverageWithUnit, habitNote, inSentence, STREET_NAMES } from './words';
@@ -98,6 +100,7 @@ function Advice({ decision }: { readonly decision: ReviewedDecision }) {
   const { facts, text } = decision;
   const units = useUnits(facts.bb);
   const plays = useMemo(() => playsOf(decision, units), [decision, units]);
+  const { moves, level } = useMoves(decision, units);
   /** Said where nobody could find out what these players change. It takes the place of what is only good to know. */
   const habits = asTheyPlay(facts) ? null : habitNote(decision);
   return (
@@ -108,12 +111,8 @@ function Advice({ decision }: { readonly decision: ReviewedDecision }) {
       </div>
       <div className="rv-hint-numbers">
         <Needs facts={facts} />
-        {plays.length > 1 && (
-          <div className="rv-plays">
-            {!habits && <Mix plays={plays} />}
-            <Versus sides={compare(plays)} units={units} />
-          </div>
-        )}
+        <MoveRows moves={moves} level={level} units={units} />
+        {!habits && level !== 'beginner' && plays.length > 1 && <Mix plays={plays} />}
       </div>
     </>
   );

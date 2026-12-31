@@ -116,25 +116,3 @@ export function playsOf({ facts: raw, verdict }: Judged, units: AmountUnits): re
 /** The most valuable first. The best play leads even where one that balanced play never makes looks as good on paper. */
 export const byWorth = (plays: readonly Play[]): readonly Play[] =>
   [...plays].sort((a, b) => Number(b.best) - Number(a.best) || b.ev - a.ev);
-
-/** A play with what it is worth, under the word for its part in a comparison. */
-export interface Side {
-  readonly word: 'You' | 'Best' | 'As good' | 'Next' | 'Balanced';
-  readonly play: Play;
-  readonly ev: Cents;
-}
-
-/** The two plays worth comparing: the player's own and the best one, or the best two where the player had one of them. */
-export function compare(plays: readonly Play[]): readonly Side[] {
-  const ranked = byWorth(plays);
-  const mine = plays.find((p) => p.mine);
-  const first = mine ?? ranked[0];
-  const second = ranked.find((p) => p !== first);
-  if (!first) return [];
-  const sides: Side[] = [{ word: mine ? 'You' : 'Best', play: first, ev: first.ev }];
-  if (second) {
-    const isEven = first.behind === 'same' && second.behind === 'same';
-    sides.push({ word: isEven ? 'As good' : second.best ? 'Best' : 'Next', play: second, ev: second.ev });
-  }
-  return sides;
-}

@@ -40,7 +40,7 @@ export function PlayTable({ plays, units }: PlayTableProps) {
           <tr key={play.label} data-mine={play.mine || undefined}>
             <th scope="row">
               <span className="rv-play">
-                <Swatch color={play.color} />
+                <Swatch colors={[play.color]} />
                 <span>
                   {play.label}
                   {play.mine && <Badge tone="strong">You</Badge>}

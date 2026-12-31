@@ -5,7 +5,7 @@ import { anyDecision, anyLevel } from '@/coach/arbitrary';
 import { reviewDecision } from '@/coach/review';
 import { decision, option } from '@/coach/testing';
 import type { AmountUnits } from '@/poker/format';
-import { byWorth, compare, playsOf } from './plays';
+import { byWorth, playsOf } from './plays';
 
 const BB: AmountUnits = { units: 'bb', bb: 100 };
 const MONEY: AmountUnits = { units: 'money', bb: 100 };
@@ -25,7 +25,6 @@ const river = (chosen: number, change: Partial<DecisionFacts> = {}) =>
     ...change,
   });
 const plays = (facts: DecisionFacts, best: number, units = BB) => playsOf({ facts, verdict: { best } }, units);
-const line = (facts: DecisionFacts, best: number) => compare(plays(facts, best)).map(({ word, play }) => `${word}: ${play.label}`);
 
 describe('playsOf', () => {
   it('goes from the largest bet to the most passive play, as every chart does', () => {
@@ -70,6 +69,14 @@ describe('playsOf', () => {
     expect(behind(blind(60, -17.5))).toEqual([-60, 'same', 'same']);
   });
 
+  it('calls equal what is part of the mix or too close to matter, but not what loses and is hardly ever done', () => {
+    const priced = (freq: number, ev: number) => decision({ street: 1, pot: 3500, toCall: 1500, options: [option('fold', { freq: 1 - freq }), option('call', { to: 1500, ev, freq, noise: 100 })] });
+    expect(behind(priced(0.02, -90))).toEqual([90, 'same']);
+    expect(behind(priced(0.14, -90))).toEqual(['same', 'same']);
+    expect(behind(priced(0.02, -20))).toEqual(['same', 'same']);
+    expect(behind(priced(0.02, 60))).toEqual(['same', 'same']);
+  });
+
   it('knows the folds only of bets', () => {
     expect(plays(river(0), 2).map((p) => p.folds)).toEqual([0.4, 0.4, 0.4, null]);
   });
@@ -92,61 +99,6 @@ describe('playsOf', () => {
           expect(play.mine).toBe(play.index === facts.chosen);
         }
         expect(all.filter((p) => p.best)).toHaveLength(1);
-      }),
-    );
-  });
-});
-
-describe('compare', () => {
-  it('sets the play of the player against the best one', () => {
-    expect(line(river(0), 2)).toEqual(['You: Check', 'Best: Bet 6']);
-  });
-
-  it('shows the runner-up when the player had the best one', () => {
-    expect(line(river(2), 2)).toEqual(['You: Bet 6', 'Next: Bet 4']);
-  });
-
-  it('starts with the best play while nothing is decided', () => {
-    expect(line(river(-1), 2)).toEqual(['Best: Bet 6', 'Next: Bet 4']);
-  });
-
-  it('says so when two plays are worth the same, whichever was chosen', () => {
-    const options = [option('check', { ev: 799, freq: 0.5 }), option('bet', { to: 600, ev: 800, freq: 0.5 })];
-    expect(line(river(0, { options }), 1)).toEqual(['You: Check', 'As good: Bet 6']);
-    expect(line(river(1, { options }), 1)).toEqual(['You: Bet 6', 'As good: Check']);
-  });
-
-  const priced = (freq: number, ev: number) => decision({ street: 1, pot: 3500, toCall: 1500, options: [option('fold', { freq: 1 - freq }), option('call', { to: 1500, ev, freq, noise: 100 })] });
-
-  it('calls nothing as good that loses and that balanced play hardly ever does', () => {
-    expect(line({ ...priced(0.02, -90), chosen: -1 }, 0)).toEqual(['Best: Fold', 'Next: Call 15']);
-    expect(line({ ...priced(0.02, -90), chosen: 1 }, 0)).toEqual(['You: Call 15', 'Best: Fold']);
-    expect(plays(priced(0.02, -90), 0)[0].behind).toBe(90);
-  });
-
-  it('calls as good what is part of the mix, or too close to matter', () => {
-    expect(line({ ...priced(0.14, -90), chosen: -1 }, 0)).toEqual(['Best: Fold', 'As good: Call 15']);
-    expect(line({ ...priced(0.02, -20), chosen: -1 }, 0)).toEqual(['Best: Fold', 'As good: Call 15']);
-    expect(line({ ...priced(0.02, 60), chosen: -1 }, 0)).toEqual(['Best: Fold', 'As good: Call 15']);
-  });
-
-  it('is content with a single play or none', () => {
-    expect(line(river(0, { options: [option('check', { freq: 1 })] }), 0)).toEqual(['You: Check']);
-    expect(line(river(0, { options: [] }), -1)).toEqual([]);
-  });
-
-  it('never calls best what is not, and never leaves out the best one without saying what is as good', async () => {
-    await fc.assert(
-      fc.property(anyDecision, anyLevel, (facts, level) => {
-        const sides = compare(playsOf(reviewDecision(facts, level), BB));
-        expect(sides).toHaveLength(Math.min(2, facts.options.length));
-        expect(sides.filter((s) => s.word === 'You')).toHaveLength(facts.chosen in facts.options ? 1 : 0);
-        for (const { word, play } of sides) {
-          expect(word === 'You').toBe(play.mine);
-          if (word === 'Best') expect(play.best).toBe(true);
-          if (word === 'As good') expect(play.behind).toBe('same');
-        }
-        expect(sides.some((s) => s.play.best)).toBe(true);
       }),
     );
   });

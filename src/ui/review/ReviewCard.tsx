@@ -1,34 +1,33 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, MouseEvent, ReactNode } from 'react';
-import type { HandReview, ReviewedDecision } from '@/coach/types';
+import { chosenOption } from '@/coach/facts';
+import type { HandReview, Outcome, ReviewedDecision } from '@/coach/types';
 import { formatAmountWithUnit } from '@/poker/format';
 import type { AmountUnits } from '@/poker/format';
 import { CardRow } from '@/ui/cards';
-import { Button, GradeBadge, Pill, Popover, Sheet, useMediaQuery } from '@/ui/kit';
+import { Button, GradeBadge, Pill, Popover, Sheet } from '@/ui/kit';
 import { asPlayed } from './causes';
 import { Chances, ChancesLine } from './Chances';
-import { describe, Dot, onDotKeys } from './Dot';
+import { describe, Dot, onDotKeys, verdictOf } from './Dot';
+import { MoveRows } from './MoveRows';
+import { spokenMoves, tellsCost } from './moves';
 import { Pager } from './Pager';
-import { Mix, Versus } from './PlayBars';
-import { compare, playsOf } from './plays';
-import { PlayTable } from './PlayTable';
+import { Mix } from './PlayBars';
+import { playsOf } from './plays';
 import { ReadLine } from './ReadLine';
 import { gainOf } from './reads';
 import type { ReviewCardProps } from './types';
+import { useMoves } from './useMoves';
+import type { Moves } from './useMoves';
 import { useStepKeys } from './useStepKeys';
 import { useUnits } from './useUnits';
 import { Head, VerdictHead } from './Verdict';
-import { spokenAdvice } from './words';
+import { spokenAdvice, STREET_NAMES } from './words';
 import './review.css';
 
 /** The card rises to where the table's buttons are: a finger that is still busy there must not press anything. */
 const SETTLE_MS = 300;
 const NEXT_MS = 600;
-
-/** Beside the table there is room for all options. The table asks for the same width before it moves over. */
-const ROOMY = '(min-width: 1100px) and (min-height: 700px)';
-/** As long as they are not more than this. */
-const FEW = 6;
 
 /** After a hand: was it good, why, and what the best play was. One decision at a time, the most expensive one first. */
 export function ReviewCard(props: ReviewCardProps) {
@@ -45,8 +44,8 @@ function Card({ review, bb, onAll, onRetry, onNext, onClose }: ReviewCardProps) 
   /** The decision on show. Null: the hand in one line. */
   const [at, setAt] = useState<number | null>(isBrief ? null : start);
   const shown = at === null ? undefined : decisions[at];
-  /** Nothing worth a label happened: the sentence takes its place. */
-  const isPlain = outcome.label === 'Clean';
+  const subject = shown ?? subjectOf(review);
+  const moves = useMoves(subject, units);
 
   const since = useRef(0);
   useLayoutEffect(() => {
@@ -62,11 +61,11 @@ function Card({ review, bb, onAll, onRetry, onNext, onClose }: ReviewCardProps) 
   });
 
   const title = shown ? (
-    <VerdictHead key={at} decision={shown} units={units} />
+    <VerdictHead key={at} decision={shown} units={units} cost={!tellsCost(moves.moves, moves.level)} />
   ) : (
     <Head
       eyebrow={decisions.length > 0 ? <GradeBadge grade="best">No mistakes</GradeBadge> : 'Hand over'}
-      headline={isPlain ? <span className="rv-line">{outcome.text}</span> : outcome.label}
+      headline={isPlain(outcome) ? <span className="rv-line">{outcome.text}</span> : outcome.label}
     />
   );
 
@@ -108,24 +107,39 @@ function Card({ review, bb, onAll, onRetry, onNext, onClose }: ReviewCardProps) 
         {shown ? (
           <Pager at={at ?? start} onAt={setAt} pages={decisions.map((d, i) => ({ key: i, content: <Page decision={d} units={units} onOpen={after(SETTLE_MS, () => onAll(i, true))} /> }))} />
         ) : (
-          <Brief review={review} isPlain={isPlain} />
+          <Brief outcome={outcome} subject={subject} moves={moves} units={units} />
         )}
-        <Spoken>{shown ? spokenPage(shown, units) : outcome.text}</Spoken>
+        <Spoken>{shown ? spokenPage(shown, moves, units) : [outcome.text, subject && spokenSubject(subject, moves, units)].filter(Boolean).join(' ')}</Spoken>
       </div>
     </Sheet>
   );
 }
 
-/** A hand without mistakes. The chances of its most interesting decision follow, unless the text names them already. */
-function Brief({ review: { decisions, focus, outcome }, isPlain }: { readonly review: HandReview; readonly isPlain: boolean }) {
-  const key = decisions[focus];
+/** The decision that the result speaks of: the fold that ended the hand for the player, or else the most interesting one. */
+function subjectOf({ decisions, focus }: HandReview): ReviewedDecision | undefined {
+  const last = decisions.at(-1);
+  return last && chosenOption(last.facts)?.action.kind === 'fold' ? last : (decisions[focus] ?? last);
+}
+
+interface BriefProps {
+  readonly outcome: Outcome;
+  readonly subject: ReviewedDecision | undefined;
+  readonly moves: Moves;
+  readonly units: AmountUnits;
+}
+
+/** A hand without mistakes: what it comes down to, and the moves of the decision that this is about. */
+function Brief({ outcome, subject, moves, units }: BriefProps) {
   return (
     <>
-      {!isPlain && <p className="rv-text">{outcome.text}</p>}
-      {key && !outcome.text.includes('%') && <ChancesLine decision={key} />}
+      {!isPlain(outcome) && <p className="rv-text">{outcome.text}</p>}
+      {subject && <MoveRows {...moves} units={units} caption={<ChancesLine decision={subject} isTold={outcome.text.includes('%')} />} />}
     </>
   );
 }
+
+/** Nothing worth a label happened: the sentence takes its place. */
+const isPlain = ({ label }: Outcome): boolean => label === 'Clean';
 
 interface PageProps {
   readonly decision: ReviewedDecision;
@@ -136,20 +150,17 @@ interface PageProps {
 
 function Page({ decision, units, onOpen }: PageProps) {
   const plays = useMemo(() => playsOf(decision, units), [decision, units]);
-  const isRoomy = useMediaQuery(ROOMY);
+  const { moves, level } = useMoves(decision, units);
   /** Then the numbers of balanced play would contradict the praise. The full review sets them side by side. */
   const { read } = decision.verdict;
+  const readLine = <ReadLine decision={decision} units={units} isCaption={read && moves.length > 0} onOpen={onOpen} />;
   return (
     <>
+      <MoveRows moves={moves} level={level} units={units} caption={read && readLine} />
       <p className="rv-text">{decision.text.body}</p>
-      <ReadLine decision={decision} units={units} onOpen={onOpen} />
+      {(!read || moves.length === 0) && readLine}
       <Chances decision={read ? asPlayed(decision, plays) : decision} />
-      {!read && plays.length > 1 && (
-        <div className="rv-plays">
-          <Mix plays={plays} />
-          {isRoomy && plays.length <= FEW ? <PlayTable plays={plays} units={units} /> : <Versus sides={compare(plays)} units={units} />}
-        </div>
-      )}
+      {!read && level !== 'beginner' && plays.length > 1 && <Mix plays={plays} />}
     </>
   );
 }
@@ -199,11 +210,15 @@ function allInText(luck: number, units: AmountUnits): string {
   return `The all-in ended ${formatAmountWithUnit(Math.abs(luck), units)} ${luck > 0 ? 'above' : 'below'} its average.`;
 }
 
-function spokenPage(decision: ReviewedDecision, units: AmountUnits): string {
+function spokenPage(decision: ReviewedDecision, { moves, level }: Moves, units: AmountUnits): string {
   const gain = gainOf(decision);
-  const read = decision.reads && gain !== null ? ` ${spokenAdvice(decision.reads, gain, units)}.` : '';
-  return `${describe(decision, units)}. ${decision.text.headline}.${read}`;
+  const read = decision.reads && gain !== null && `${spokenAdvice(decision.reads, gain, units)}.`;
+  const verdict = tellsCost(moves, level) ? verdictOf(decision) : describe(decision, units);
+  return [`${verdict}. ${decision.text.headline}.`, spokenMoves(moves, level, units), read].filter(Boolean).join(' ');
 }
+
+/** "Flop. Best move: fold, your play." */
+const spokenSubject = ({ facts }: ReviewedDecision, { moves, level }: Moves, units: AmountUnits): string => (moves.length > 0 ? `${STREET_NAMES[facts.street]}. ${spokenMoves(moves, level, units)}` : '');
 
 /** Tells screen readers what is on the card, which takes no focus. The text has to change after the region exists. */
 function Spoken({ children }: { readonly children: ReactNode }) {

@@ -52,15 +52,20 @@ export function Chances({ decision }: { readonly decision: ReviewedDecision }) {
   );
 }
 
-/** The same in one line, for a hand that needs no more: "River call: needed 38%, had 39%". */
-export function ChancesLine({ decision }: { readonly decision: ReviewedDecision }) {
+interface ChancesLineProps {
+  readonly decision: ReviewedDecision;
+  /** The text above it has named the chances. */
+  readonly isTold: boolean;
+}
+
+/** The same in one line, for a hand that needs no more: "River call: needed 38%, had 39%", or only the street where there is nothing to add. */
+export function ChancesLine({ decision, isTold }: ChancesLineProps) {
   const { facts } = decision;
   const price = shownPrice(decision);
   const likes = tellingLikes(price);
   const mine = chosenOption(facts);
-  if (!price || !mine) return null;
-  const isMeasuredByFolds = price.kind === 'bet' && optionClass(mine) === 'aggressive' && price.foldsNeeded > 0;
-  if (!isMeasuredByFolds && !isChanceKnown(facts)) return null;
+  const isMeasuredByFolds = price?.kind === 'bet' && mine !== undefined && optionClass(mine) === 'aggressive' && price.foldsNeeded > 0;
+  if (isTold || !price || !mine || (!isMeasuredByFolds && !isChanceKnown(facts))) return <p className="rv-win">{STREET_NAMES[facts.street]}</p>;
   return (
     <p className="rv-win">
       {STREET_NAMES[facts.street]} {mine.allIn ? 'all-in' : mine.action.kind}:{' '}

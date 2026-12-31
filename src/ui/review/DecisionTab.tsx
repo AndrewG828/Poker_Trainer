@@ -2,13 +2,16 @@ import { useMemo } from 'react';
 import { GLOSSARY } from '@/coach/glossary';
 import type { ReviewedDecision } from '@/coach/types';
 import type { AmountUnits } from '@/poker/format';
-import { Button, Section, Term } from '@/ui/kit';
+import { Button, EyeIcon, Section, Term } from '@/ui/kit';
 import { Chances, shownPrice } from './Chances';
 import { Figures } from './Figures';
+import { MoveRows } from './MoveRows';
+import { tellsCost } from './moves';
 import { playsOf } from './plays';
 import { Mix } from './PlayBars';
 import { PlayTable } from './PlayTable';
 import { ReadSection } from './ReadSection';
+import { useMoves } from './useMoves';
 import { VerdictHead } from './Verdict';
 import { habitNote, situation, solutionNote } from './words';
 
@@ -18,18 +21,28 @@ interface DecisionTabProps {
   readonly onRetry?: () => void;
 }
 
+/** After a good read the moves hold against these players, and not in balanced play. */
+const WhoFor = ({ who }: { readonly who: string }) => (
+  <p className="rv-moves-who">
+    <EyeIcon size={18} />
+    Against {who}
+  </p>
+);
+
 /** One decision in full: verdict, reason, chances, every option with its price, and the numbers of the spot. */
 export function DecisionTab({ decision, units, onRetry }: DecisionTabProps) {
   const { facts, text, reads } = decision;
   const plays = useMemo(() => playsOf(decision, units), [decision, units]);
+  const { moves, level } = useMoves(decision, units);
   const habits = habitNote(decision);
   return (
     <div className="rv-tab rv-columns">
       <div className="rv-column">
         <div className="rv-verdict">
           <h2>
-            <VerdictHead decision={decision} units={units} />
+            <VerdictHead decision={decision} units={units} cost={!tellsCost(moves, level)} />
           </h2>
+          <MoveRows moves={moves} level={level} units={units} caption={reads && decision.verdict.read && <WhoFor who={reads.who} />} />
           <p className="rv-situation">{situation(facts, units)}</p>
           <p className="rv-body">{text.body}</p>
         </div>

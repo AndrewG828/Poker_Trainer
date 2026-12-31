@@ -6,12 +6,15 @@ import type { AmountUnits } from '@/poker/format';
 import { GradeGlyph } from '@/ui/kit';
 import { gradeWord, STREET_NAMES } from './words';
 
+/** "River: Blunder" */
+export const verdictOf = (decision: ReviewedDecision): string => `${STREET_NAMES[decision.facts.street]}: ${gradeWord(decision)}`;
+
 /** "River: Blunder, costs about 4 bb" */
 export function describe(decision: ReviewedDecision, units: AmountUnits): string {
-  const { facts, verdict } = decision;
+  const { verdict } = decision;
   const cost = costOf(verdict.lossBb, units.bb);
   const costs = cost > 0 ? `, costs ${verdict.unsure ? 'at least' : 'about'} ${formatAmountWithUnit(cost, units)}` : '';
-  return `${STREET_NAMES[facts.street]}: ${gradeWord(decision)}${costs}`;
+  return `${verdictOf(decision)}${costs}`;
 }
 
 interface DotProps {

@@ -31,7 +31,12 @@ interface VerdictProps {
   readonly units: AmountUnits;
 }
 
-export function VerdictHead({ decision, units }: VerdictProps) {
+interface VerdictHeadProps extends VerdictProps {
+  /** Off where the rows below tell what the decision cost. */
+  readonly cost?: boolean;
+}
+
+export function VerdictHead({ decision, units, cost = true }: VerdictHeadProps) {
   const { facts, verdict, text } = decision;
   return (
     <Head
@@ -48,7 +53,7 @@ export function VerdictHead({ decision, units }: VerdictProps) {
         </>
       }
       headline={text.headline}
-      aside={<Cost decision={decision} units={units} />}
+      aside={cost && <Cost decision={decision} units={units} />}
     />
   );
 }
