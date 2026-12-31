@@ -341,6 +341,16 @@ export function betterAgainstThem(facts: DecisionFacts, play: number): OptionFac
   return all.find(({ action }) => action === usual?.action) ?? all.reduce((least, o) => (o.action.to < least.action.to ? o : least));
 }
 
+/**
+ * In cents: how much more the hero's play earns against the players who are really
+ * there than the one balanced play recommends. 0 where that is nothing for sure.
+ */
+export function gainOverUsual(facts: DecisionFacts, { best }: Pick<Verdict, 'best'>): number {
+  const real = asTheyPlay(facts);
+  const [me, usual] = [real?.options[facts.chosen], real?.options[best]];
+  return real && me && usual && isClearlyBetter(real, me, usual) ? me.ev - usual.ev : 0;
+}
+
 /** Balanced play sets the grade. What is right against these very players is excused, and nothing gets worse by it. */
 export function verdict(facts: DecisionFacts, level: Level): Verdict {
   const balanced = balancedVerdict(facts, level);

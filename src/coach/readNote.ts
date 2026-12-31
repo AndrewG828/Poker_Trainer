@@ -3,7 +3,7 @@ import type { DecisionFacts, OptionFacts } from '@/brain/types';
 import { betAt, closeness, comesTo, difference, isAhead, isBehind, realGain, results, usualGain, type Comparison, type Difference } from './differences';
 import { chosenOption, foldsAreKnown, highestEv, optionClass } from './facts';
 import { comparedWithUsual, earnsMore } from './goodRead';
-import { betterAgainstThem, gapTolerance, IN_MIX, isClearlyBetter, looksWorse } from './grade';
+import { betterAgainstThem, gainOverUsual, gapTolerance, IN_MIX, isClearlyBetter, looksWorse } from './grade';
 import { named, playersOf, say } from './people';
 import { average, doing } from './phrases';
 import { evenHeadline, headlineOf, sameAdvice } from './readHeadline';
@@ -227,8 +227,11 @@ export function readNote(facts: DecisionFacts, verdict: Verdict, level: Level, u
     const against = { s, real, players, play: facts.options.indexOf(better), other: mine };
     return note(against.play, realGain(against), advice(against));
   }
-  if (verdict.trivial || !verdict.free) return null;
+  if (!verdict.free) return null;
   if (verdict.read) return note(mine, 0, excused(comparedWithUsual(s)));
+  // The same words as in the hint that has advised it.
+  if (gainOverUsual(facts, verdict) > 0) return note(mine, 0, advice({ s, real, players, play: mine, other: verdict.best }));
+  if (verdict.trivial) return null;
   const other = alternativeTo(real, mine);
   return other < 0 ? null : note(mine, 0, same({ s, real, players, play: mine, other }));
 }

@@ -4,8 +4,9 @@ import type { DecisionFacts } from '@/brain/types';
 import { anyDecision, anyLevel } from '@/coach/arbitrary';
 import { reviewDecision } from '@/coach/review';
 import { decision, option } from '@/coach/testing';
+import type { Verdict } from '@/coach/types';
 import type { AmountUnits } from '@/poker/format';
-import { byWorth, playsOf } from './plays';
+import { byWorth, leadOf, playsOf } from './plays';
 
 const BB: AmountUnits = { units: 'bb', bb: 100 };
 const MONEY: AmountUnits = { units: 'money', bb: 100 };
@@ -84,6 +85,17 @@ describe('playsOf', () => {
   it('lists the most valuable first, led by the best play even where a play nobody makes looks better on paper', () => {
     expect(byWorth(plays(river(0), 2)).map((p) => p.label)).toEqual(['Bet 6', 'Bet 4', 'Check', 'All-in 97']);
     expect(byWorth(plays(river(0), 0)).map((p) => p.label)).toEqual(['Check', 'Bet 6', 'Bet 4', 'All-in 97']);
+  });
+
+  it('leads with the play that the words above it praise or argue for', () => {
+    const lead = (chosen: number, verdict: Partial<Verdict>) => leadOf({ facts: river(chosen, { options: [option('check', { ev: 800, freq: 0.5 }), option('bet', { to: 400, ev: 798, freq: 0.5 }), option('bet', { to: 2400, ev: 300 })] }), verdict: { best: 0, ...verdict } });
+    expect(lead(-1, { grade: 'best' })).toBe(0);
+    expect(lead(1, { grade: 'good' })).toBe(0);
+    expect(lead(1, { grade: 'best' })).toBe(1);
+    expect(lead(2, { grade: 'mistake' })).toBe(0);
+    expect(lead(2, { grade: 'mistake', sizeOnly: true })).toBe(1);
+    // A size that the table shows behind another play does not lead.
+    expect(leadOf({ facts: river(2, { options: [option('check', { ev: 800, freq: 0.5 }), option('bet', { to: 400, ev: 500, freq: 0.5 }), option('bet', { to: 2400, ev: 300 })] }), verdict: { best: 0, grade: 'mistake', sizeOnly: true } })).toBe(0);
   });
 
   it('keeps every option once, with its own name and its own colour', async () => {

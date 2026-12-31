@@ -4,12 +4,11 @@ import type { DecisionFacts } from '@/brain/types';
 import { anyDecision, anyLevel, anyReadDecision } from '@/coach/arbitrary';
 import { FIXTURES } from '@/coach/fixtures';
 import { reviewDecision } from '@/coach/review';
-import { decision, option } from '@/coach/testing';
+import { decision, option, villain } from '@/coach/testing';
 import type { Level, ReviewedDecision } from '@/coach/types';
 import type { AmountUnits } from '@/poker/format';
-import { GRADE_ORDER } from '@/ui/charts';
-import { gapTexts, movesOf, spokenMoves, tellsCost } from './moves';
-import { byWorth, playsOf } from './plays';
+import { GAP_WORDS, gapTexts, movesOf, spokenMoves, tellsCost } from './moves';
+import { byWorth, leadOf, playsOf } from './plays';
 import { goodRead, missed } from './testing';
 
 const BB: AmountUnits = { units: 'bb', bb: 100 };
@@ -91,8 +90,34 @@ describe('movesOf', () => {
 
   it('claims no difference that the numbers do not show', () => {
     const close = (chosen: number) => decision({ street: 1, pot: 3500, toCall: 1500, chosen, options: [option('fold', { freq: 0.6 }), option('call', { to: 1500, ev: -90, freq: 0.4, noise: 100 })] });
-    expect(rows(close(1))).toEqual(['Best move: Fold', 'Second best: Call (You) same']);
-    expect(rows(close(1), 'beginner')).toEqual(['Best move: Fold', 'Second best: Call (You) just as good']);
+    expect(rows(close(-1))).toEqual(['Best move: Fold', 'Second best: Call same']);
+    expect(rows(close(-1), 'beginner')).toEqual(['Best move: Fold', 'Second best: Call just as good']);
+  });
+
+  it('starts with what the player did where the coach calls that the best', () => {
+    const facts = decision({ street: 1, pot: 3500, toCall: 1500, chosen: 1, options: [option('fold', { freq: 0.6 }), option('call', { to: 1500, ev: -90, freq: 0.4, noise: 100 })] });
+    expect(reviewDecision(facts, 'standard').verdict).toMatchObject({ grade: 'best', best: 0 });
+    expect(rows(facts)).toEqual(['Best move: Call (You)', 'Second best: Fold same']);
+  });
+
+  it('starts with the right size where only the size was wrong', () => {
+    const shove = (raise: number) =>
+      decision({ street: 0, pot: 350, toCall: 150, chosen: 3, options: [option('fold', { to: 100 }), option('call', { to: 250, ev: 60, freq: 0.6, noise: 10 }), option('raise', { to: 1000, ev: raise, freq: 0.4, noise: 10 }), option('raise', { to: 10000, allIn: true, ev: -230 })] });
+    expect(reviewDecision(shove(50), 'standard')).toMatchObject({ verdict: { sizeOnly: true, best: 1 }, text: { headline: 'Right idea, wrong size' } });
+    expect(rows(shove(50))).toEqual(['Best move: Raise to 10', 'Second best: Call same', 'You: All-in −2.8 bb']);
+    // Never against the table: a size that is worth less does not lead.
+    expect(reviewDecision(shove(20), 'standard').verdict).toMatchObject({ sizeOnly: true, best: 1 });
+    expect(rows(shove(20))).toEqual(['Best move: Call', 'Second best: Raise to 10 −0.4 bb', 'You: All-in −2.5 bb']);
+  });
+
+  it('does not call the same what the table tells apart', () => {
+    // Balanced play makes this bet almost every second time, but never the larger one, which is worth as much.
+    const bet = (to: number, ev: number, freq: number) => option('bet', { to, ev, freq, noise: 160 });
+    const sizes = decision({ street: 2, pot: 5190, chosen: -1, options: [option('check', { ev: 645, freq: 0.54, noise: 188 }), bet(2080, 534, 0.46), bet(4150, 532, 0)] });
+    expect(reviewDecision({ ...sizes, chosen: 1 }, 'standard').verdict.grade).toBe('best');
+    expect(playsOf(reviewDecision(sizes, 'standard'), BB).map(({ behind }) => behind)).toEqual([113, 111, 'same']);
+    expect(rows(sizes)).toEqual(['Best move: Check', 'Second best: Bet 20.8 or 41.5 −1.1 bb']);
+    expect(rows(sizes, 'beginner')).toEqual(['Best move: Check', 'Second best: Bet 20.8 or 41.5 almost as good']);
   });
 
   it('says what a rough estimate can say at least', () => {
@@ -109,6 +134,51 @@ describe('movesOf', () => {
     const { facts: { reads, ...facts }, ...rest } = goodRead();
     expect(reads).toBeDefined();
     expect(rowsOf({ ...rest, facts }, 'standard')).toEqual([]);
+  });
+});
+
+describe('the words for beginners', () => {
+  const said = (facts: DecisionFacts): readonly string[] => rows(facts, 'beginner');
+
+  it('do not call a large gap almost as good, but say that nobody knows it for sure', () => {
+    const fold = (call: number) => decision({ street: 3, tier: 'estimate', pot: 15000, toCall: 5000, chosen: 0, options: [option('fold', { freq: 0.02 }), option('call', { to: 5000, ev: call, freq: 0.98, noise: 400 })], equity: (call + 5000) / 20000, behind: 1 });
+    expect(reviewDecision(fold(750), 'beginner').verdict).toMatchObject({ grade: 'good', free: true });
+    expect(said(fold(750))).toEqual(['Best move: Call', 'Second best: Fold (You) probably worse']);
+    expect(said(fold(150))).toEqual(['Best move: Call', 'Second best: Fold (You) almost as good']);
+  });
+
+  /** All chips into a pot with several players and hardly a chance, where nobody can say for sure how bad that is. */
+  const hopeless = (pot: number, call: number, players = 3) =>
+    decision({
+      street: 1,
+      tier: 'multiway',
+      pot,
+      toCall: call,
+      effective: call,
+      stack: call,
+      equity: 0.005,
+      chosen: 1,
+      villains: Array.from({ length: players - 1 }, (_, i) => villain({ seat: i + 1 })),
+      options: [option('fold', { freq: 1 }), option('call', { to: call, allIn: true, ev: Math.round(0.005 * (pot + call)) - call })],
+    });
+
+  it('do not play down a clear error whose cost is only known to be at least so much', () => {
+    const facts = hopeless(11900, 2430);
+    expect(reviewDecision(facts, 'beginner').verdict).toMatchObject({ grade: 'inaccuracy', unsure: true });
+    expect(playsOf(reviewDecision(facts, 'beginner'), BB)[0].behind).toBeGreaterThan(2300);
+    expect(said(facts)).toEqual(['Best move: Fold', 'Second best: Call (You) worse']);
+    expect(rows(facts)[1]).toMatch(/^Second best: Call \(You\) at least −\d/);
+  });
+
+  it('call ten big blinds much worse as soon as they are certain', () => {
+    const rare = (loss: number) => decision({ street: 3, pot: 30000, toCall: 6000, chosen: 1, options: [option('fold', { freq: 0.95 }), option('call', { to: 6000, ev: -loss, freq: 0.05 })], equity: (6000 - loss) / 36000 });
+    expect(reviewDecision(rare(1500), 'beginner').verdict.grade).not.toBe('blunder');
+    expect(reviewDecision(rare(1500), 'beginner').verdict.unsure).toBeUndefined();
+    expect(said(rare(1500))[1]).toBe('Second best: Call (You) much worse');
+  });
+
+  it('stay mild for a small gap', () => {
+    expect(said(facing(-1, 0, 300, 220))).toEqual(['Best move: Call', 'Second best: Raise to 24 almost as good']);
   });
 });
 
@@ -147,7 +217,9 @@ describe('the moves of any decision', () => {
       const moves = movesOf(reviewed, level, units);
       if (verdict.read || facts.tier === 'none') return;
       expect(moves[0].label).toBe('Best move');
-      expect(moves[0].plays.map(({ index }) => index)).toContain(verdict.best);
+      expect(moves[0].plays.map(({ index }) => index)).toContain(leadOf(reviewed));
+      if (verdict.grade !== 'best' && !verdict.sizeOnly) expect(leadOf(reviewed)).toBe(verdict.best);
+      if (verdict.grade === 'best') expect(moves[0].mine).toBe(facts.chosen in facts.options);
     });
   });
 
@@ -178,7 +250,7 @@ describe('the moves of any decision', () => {
       if (next) expect(next.cost).toBeGreaterThanOrEqual(0);
       if (!next || !mine) return;
       expect(next.cost).toBeLessThanOrEqual(mine.cost);
-      expect(GRADE_ORDER.indexOf(next.grade)).toBeLessThanOrEqual(GRADE_ORDER.indexOf(mine.grade));
+      expect(GAP_WORDS.indexOf(next.word)).toBeLessThanOrEqual(GAP_WORDS.indexOf(mine.word));
     });
   });
 
@@ -187,9 +259,26 @@ describe('the moves of any decision', () => {
       const { free, grade } = reviewed.verdict;
       const own = movesOf(reviewed, level, units).find(({ mine }) => mine);
       if (!own) return;
-      if (!own.gap) expect(free).toBe(true);
-      else if (free) expect(['best', 'good']).toContain(own.gap.grade);
-      else expect(own.gap.grade).toBe(grade);
+      if (!own.gap) {
+        expect(free).toBe(true);
+        return;
+      }
+      expect(['just as good', 'almost as good', 'probably worse'].includes(own.gap.word)).toBe(free);
+      if (grade === 'mistake') expect(['worse', 'much worse']).toContain(own.gap.word);
+      if (grade === 'blunder') expect(own.gap.word).toBe('much worse');
+    });
+  });
+
+  it('say nothing that plays down what the table shows', async () => {
+    await always((reviewed, level, units) => {
+      if (reviewed.verdict.read) return;
+      const table = playsOf(reviewed, units);
+      for (const { plays, gap } of movesOf(reviewed, level, units)) {
+        if (!gap) continue;
+        const behind = Math.max(...plays.map(({ index }) => table.find((play) => play.index === index)!.behind).map((b) => (b === 'same' ? 0 : b)));
+        if (gap.word === 'just as good') expect(behind).toBeLessThan(0.05 * units.bb + 1);
+        if (behind >= 2 * units.bb) expect(['probably worse', 'worse', 'much worse']).toContain(gap.word);
+      }
     });
   });
 });

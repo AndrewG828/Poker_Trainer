@@ -181,6 +181,22 @@ describe('what is worth a word', () => {
     expect(call?.body).toMatch(/The numbers are too rough to put folding ahead of calling\.$/);
   });
 
+  it('gives the reason of the hint again after the play that it advised, wherever that is no error', async () => {
+    let followed = 0;
+    await fc.assert(
+      fc.property(anyReadDecision, anyLevel, (facts, level) => {
+        const hint = reviewDecision(asHint(facts), level);
+        if (!hint.reads?.gainBb) return;
+        const { verdict: v, reads } = reviewDecision({ ...facts, chosen: hint.reads.best }, level);
+        if (!v.free || v.read) return;
+        followed += 1;
+        expect(reads).toMatchObject({ best: hint.reads.best, gainBb: 0, headline: hint.reads.headline });
+      }),
+      { numRuns: 3000 },
+    );
+    expect(followed).toBeGreaterThan(100);
+  });
+
   it('measures a hint by what balanced play recommends', () => {
     const fold = READ_CASES.find(({ situation }) => situation === 'River, a nit bets and top pair folds')!.facts;
     expect(noteOn(fold)).toMatchObject({ best: 0, gainBb: 0 });

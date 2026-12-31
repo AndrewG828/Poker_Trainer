@@ -1,6 +1,6 @@
 /** The options of a decision as the review shows them: name, colour, how often, what they are worth. */
 import type { DecisionFacts, OptionFacts } from '@/brain/types';
-import { addedBy, byAggression, inFront, optionClass, withSoundCalls } from '@/coach/facts';
+import { addedBy, byAggression, highestEv, inFront, ofClass, optionClass, played, withSoundCalls } from '@/coach/facts';
 import { isAsGood } from '@/coach/grade';
 import type { Verdict } from '@/coach/types';
 import { formatAmount } from '@/poker/format';
@@ -29,6 +29,7 @@ export interface Play {
   readonly folds: number | null;
   /** What the player did. */
   readonly mine: boolean;
+  /** The one that leads, see `leadOf`. */
   readonly best: boolean;
 }
 
@@ -71,15 +72,29 @@ function colorsOf(facts: DecisionFacts): readonly string[] {
   });
 }
 
-interface Judged {
+export interface Judged {
   readonly facts: DecisionFacts;
-  readonly verdict: Pick<Verdict, 'best'>;
+  readonly verdict: Pick<Verdict, 'best'> & Partial<Pick<Verdict, 'grade' | 'sizeOnly'>>;
+}
+
+/**
+ * The play that the moves and the table start with, so that they say the same as the
+ * words above them: what the player did where the coach calls that the best, the right
+ * size where only the size was wrong, and otherwise what balanced play recommends.
+ */
+export function leadOf({ facts: raw, verdict: { best, grade, sizeOnly } }: Judged): number {
+  const facts = withSoundCalls(raw);
+  const { options, chosen } = facts;
+  if (!(chosen in options)) return best;
+  if (grade === 'best') return chosen;
+  const size = sizeOnly ? highestEv(played(ofClass(options, optionClass(options[chosen])))) : undefined;
+  return size && isAsGood(facts, size, options[best]) ? options.indexOf(size) : best;
 }
 
 /** All options, the most aggressive first. */
-export function playsOf({ facts: raw, verdict }: Judged, units: AmountUnits): readonly Play[] {
-  const facts = withSoundCalls(raw); // as in the coach's texts
-  const best: OptionFacts | undefined = facts.options[verdict.best];
+export function playsOf(judged: Judged, units: AmountUnits): readonly Play[] {
+  const facts = withSoundCalls(judged.facts); // as in the coach's texts
+  const best: OptionFacts | undefined = facts.options[leadOf(judged)];
   const colors = colorsOf(facts);
   const seen = new Set<string>();
 
@@ -113,6 +128,6 @@ export function playsOf({ facts: raw, verdict }: Judged, units: AmountUnits): re
     .sort((a, b) => byAggression(facts.options[a.index], facts.options[b.index]));
 }
 
-/** The most valuable first. The best play leads even where one that balanced play never makes looks as good on paper. */
+/** The most valuable first. The best play leads even where another looks as good on paper. */
 export const byWorth = (plays: readonly Play[]): readonly Play[] =>
   [...plays].sort((a, b) => Number(b.best) - Number(a.best) || b.ev - a.ev);

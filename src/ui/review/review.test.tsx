@@ -18,7 +18,7 @@ import { describe as readOut } from './Dot';
 import { HintCard } from './HintCard';
 import { ReviewCard } from './ReviewCard';
 import { ReviewBody, ReviewSheet } from './ReviewSheet';
-import { againstOtis, goodRead, missed } from './testing';
+import { againstOtis, followed, goodRead, missed } from './testing';
 import type { ReviewCardProps } from './types';
 import { VerdictPill } from './VerdictPill';
 import { formatAverageWithUnit } from './words';
@@ -207,6 +207,28 @@ describe('ReviewCard', () => {
     named('Retry');
   });
 
+  it('does not say "no mistakes" over another play that looks far better, but opens with it and says why it is none', () => {
+    const rough = decision({
+      street: 3,
+      tier: 'estimate',
+      pot: 15000,
+      toCall: 5000,
+      equity: 0.29,
+      behind: 1,
+      chosen: 0,
+      options: [option('fold', { freq: 0.02 }), option('call', { to: 5000, ev: 750, freq: 0.98, noise: 400 })],
+    });
+    const calm = decision({ options: [option('check', { freq: 1 }), option('bet', { to: 400, ev: -100 })] });
+    changeSettings({ level: 'beginner' });
+    openCard({ ...handOf(...[calm, rough, calm].map((facts) => reviewDecision(facts, 'beginner'))), focus: 0 });
+    expect(openDot()).toBe(1);
+    expect(title()).toBe('GoodRiverUnusual, and calling looks better');
+    expect(rows()).toEqual(['Best moveCall', 'Second bestFoldYouprobably worse']);
+    expect(find('.rv-page:not([inert]) .rv-text').textContent).toContain('too rough to call this a mistake');
+    openCard({ ...handOf(reviewDecision(calm, 'beginner')), handId: 'calm' });
+    expect(title()).toMatch(/^No mistakes/);
+  });
+
   it('says in one line what an ordinary hand comes down to', () => {
     const facts = decision({ toCall: 400, pot: 1200, equity: 0.35, options: [option('fold', { freq: 1 }), option('call', { to: 400, ev: -140 })] });
     openCard(single(facts, 'standard', { outcome: { tone: 'good', label: 'Clean', text: 'A clean fold, with nothing to improve.' } }));
@@ -352,6 +374,32 @@ describe('ReviewCard', () => {
       openCard({ ...handOf(FINE, FINE), handId: 'other' });
       expect(openDot()).toBe(-1);
       expect(all('.rv-read-line')).toEqual([]);
+    });
+
+    it('gives the reason of a hint that was followed, and says whom the moves are for that name another play', () => {
+      openCard(handOf(followed()));
+      expect(rows()).toEqual(['Best moveBet 4', 'Second bestBet 9You\u22120.7 bb']);
+      expect(find('.rv-moves').firstElementChild?.textContent).toBe('In balanced play');
+      expect(named('Against Otis: bet bigger. Gains about 1.9 bb').textContent).toContain('+1.9 bb');
+      openCard({ ...handOf(missed()), handId: 'missed' });
+      expect(find('.rv-card').textContent).not.toContain('In balanced play');
+    });
+
+    it('opens with the fold that ended the hand where only these players made it right', () => {
+      const fold = decision({
+        street: 3,
+        pot: 1800,
+        toCall: 600,
+        equity: 0.27,
+        villains: [villain({ name: 'Otis' })],
+        options: [option('fold', { freq: 0.4 }), option('call', { to: 600, ev: 48, freq: 0.6 })],
+        offPolicy: true,
+        reads: { players: [{ seat: 1, style: 'nit' }], equity: 0.05, options: [{ freq: 1, ev: 0, noise: 0, response: null }, { freq: 0, ev: -480, noise: 0, response: null }] },
+      });
+      openCard({ ...handOf(FINE, reviewDecision(fold, 'standard')), focus: 0 });
+      expect(openDot()).toBe(1);
+      expect(rows()[0]).toBe('Best moveCall');
+      expect(all('.rv-page:not([inert]) .rv-read-line').map((line) => line.textContent).join()).toMatch(/\+4\.8 bb/);
     });
 
     it('lets nobody press the line of a page that is out of sight', () => {
@@ -511,6 +559,12 @@ describe('ReviewBody', () => {
       expect(find('.rv-note').textContent).toContain('except those under “Against Otis”');
       // The table above it keeps every number of balanced play.
       expect(all('.rv-table tbody tr')).toHaveLength(4);
+    });
+
+    it('keeps the reason and the gain of a hint that was followed', () => {
+      show(body(handOf(followed()), 0));
+      expect(find('.rv-verdict .rv-moves').firstElementChild?.textContent).toBe('In balanced play');
+      expect(find('.rv-read').textContent).toMatch(/^Against OtisBet bigger\+1\.9 bb/);
     });
 
     it('speaks of the bet it is about, and of everybody where several can fold', () => {

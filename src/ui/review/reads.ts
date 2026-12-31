@@ -1,7 +1,7 @@
 /** What changes against the players who are really there, read off the facts for the screens. */
 import { realGain } from '@/coach/differences';
 import { comparedWithUsual } from '@/coach/goodRead';
-import { isClearlyBetter } from '@/coach/grade';
+import { gainOverUsual, isClearlyBetter } from '@/coach/grade';
 import { asTheyPlay } from '@/coach/reads';
 import { readSpot } from '@/coach/spot';
 import type { ReviewedDecision } from '@/coach/types';
@@ -47,15 +47,20 @@ function earned({ facts, verdict }: ReviewedDecision): Cents {
   return isClearlyBetter(c.real, c.real.options[c.play], c.real.options[c.other]) ? realGain(c) : 0;
 }
 
+/** The hero did what pays against these players, as a hint would have told them. Balanced play recommends another play, but has nothing against this one. */
+export const isRightAgainstThem = ({ facts, verdict, reads }: ReviewedDecision): boolean =>
+  reads?.best === facts.chosen && verdict.free && !verdict.read && gainOverUsual(facts, verdict) > 0;
+
 /**
  * What reading these players is worth here: more than what the hero did or, where
- * the hero has read them well, more than what balanced play would have done. Null
+ * that was right against them, more than what balanced play would have done. Null
  * where it changes nothing, 0 where the difference is too small for a number.
  */
 export function gainOf(decision: ReviewedDecision): Cents | null {
   const { facts, verdict, reads } = decision;
   if (!reads) return null;
   if (reads.gainBb > 0) return reads.gainBb * facts.bb;
+  if (isRightAgainstThem(decision)) return gainOverUsual(facts, verdict);
   return verdict.read ? earned(decision) : null;
 }
 

@@ -11,6 +11,9 @@ interface MoveRowsProps extends Moves {
   readonly caption?: ReactNode;
 }
 
+/** Stands above the moves of balanced play where the player did something else for a good reason: these players. */
+export const Balanced = () => <p className="rv-moves-who">In balanced play</p>;
+
 /** Best move, second best, and what the player did: the answer of the coach in two or three lines. */
 export function MoveRows({ moves, level, units, caption }: MoveRowsProps) {
   if (moves.length === 0) return null;

@@ -4,20 +4,22 @@ import { optionClass, withSoundCalls } from '@/coach/facts';
 import { isDoubtfulRead } from '@/coach/goodRead';
 import { isAsGood, verdict as judge } from '@/coach/grade';
 import { asTheyPlay } from '@/coach/reads';
-import type { Grade, Level, ReviewedDecision } from '@/coach/types';
+import type { Level, ReviewedDecision, Verdict } from '@/coach/types';
 import { costOf, toTenths } from '@/coach/words';
 import { formatAmount } from '@/poker/format';
 import type { AmountUnits } from '@/poker/format';
 import type { Cents } from '@/poker/types';
-import { GRADE_ORDER } from '@/ui/charts';
 import { byWorth, playsOf } from './plays';
-import type { Play } from './plays';
+import type { Judged, Play } from './plays';
 import { averageStyle, formatAverageWithUnit } from './words';
+
+/** From the smallest gap to the largest. */
+export const GAP_WORDS = ['just as good', 'almost as good', 'a little worse', 'probably worse', 'worse', 'much worse'] as const;
+type GapWord = (typeof GAP_WORDS)[number];
 
 /** How far a move is behind the best one. */
 export interface Gap {
-  /** What the coach says to whoever plays it. "Best" is what is just as good. */
-  readonly grade: Grade;
+  readonly word: GapWord;
   /** In tenths of a big blind. 0 where that is nothing. */
   readonly cost: Cents;
   /** The numbers are too rough to say more. */
@@ -36,37 +38,48 @@ export interface Move {
   readonly gap: Gap | null;
 }
 
-interface Basis {
-  readonly facts: DecisionFacts;
-  readonly best: number;
-}
-
 /**
  * The numbers that the words about a decision rest on: after a good read those of
  * the players who were really there. Null where nothing was to decide, and where
  * nobody knows them.
  */
-function basisOf(decision: ReviewedDecision, level: Level): Basis | null {
+function basisOf(decision: ReviewedDecision, level: Level): Judged | null {
   const { facts, verdict } = decision;
   if (facts.tier === 'none') return null;
-  if (!verdict.read) return { facts: { ...withSoundCalls(facts), reads: null }, best: verdict.best };
+  if (!verdict.read) return { facts: { ...withSoundCalls(facts), reads: null }, verdict };
   const real = asTheyPlay(facts);
   if (!real) return null;
   const theirs = { ...real, reads: null };
-  return { facts: theirs, best: isDoubtfulRead(decision) ? judge(theirs, level).best : facts.chosen };
+  return { facts: theirs, verdict: { best: isDoubtfulRead(decision) ? judge(theirs, level).best : facts.chosen } };
 }
 
-function gapOf({ index, behind, mine }: Play, { facts }: Basis, decision: ReviewedDecision, level: Level): Gap {
-  const { grade, free, unsure = false, lossBb } = mine ? decision.verdict : judge({ ...facts, chosen: index }, level);
+/** In big blinds: from here on no gap is small, and from there on every one that is certain is large. */
+const NOT_SMALL = 2;
+const LARGE = 10;
+
+/**
+ * The word for a gap. The grade alone would play down a large one: it is milder where the numbers are rough.
+ * `shown` is the gap in the table of all plays, `cost` the part of it that counts as an error.
+ */
+function wordFor({ grade, free }: Pick<Verdict, 'grade' | 'free'>, shown: Cents, cost: Cents, bb: Cents): GapWord {
+  const isSmall = shown < NOT_SMALL * bb;
+  if (free) return shown === 0 ? 'just as good' : isSmall ? 'almost as good' : 'probably worse';
+  if (grade === 'blunder' || cost >= LARGE * bb) return 'much worse';
+  return grade === 'inaccuracy' && isSmall ? 'a little worse' : 'worse';
+}
+
+function gapOf({ index, behind, mine }: Play, { facts }: Judged, decision: ReviewedDecision, level: Level): Gap {
+  const verdict = mine ? decision.verdict : judge({ ...facts, chosen: index }, level);
+  const { free, unsure = false, lossBb } = verdict;
   const shown = behind === 'same' ? 0 : Math.max(0, toTenths(behind, facts.bb));
-  if (!free) return { grade, cost: mine || unsure ? costOf(lossBb, facts.bb) : shown, atLeast: unsure };
-  return grade === 'best' || shown === 0 ? { grade: 'best', cost: 0, atLeast: false } : { grade: 'good', cost: shown, atLeast: false };
+  const cost = !free && (mine || unsure) ? costOf(lossBb, facts.bb) : shown;
+  return { word: wordFor(verdict, shown, cost, facts.bb), cost, atLeast: unsure };
 }
 
 /** Never more than the gap of a play that is worth less. What the player is charged for that one can be only a part of it. */
 function within(gap: Gap, limit: Gap): Gap {
-  const grade = GRADE_ORDER[Math.min(...[gap, limit].map((g) => GRADE_ORDER.indexOf(g.grade)))];
-  return gap.cost > limit.cost ? { grade, cost: limit.cost, atLeast: limit.cost > 0 } : { ...gap, grade };
+  const word = GAP_WORDS[Math.min(...[gap, limit].map((g) => GAP_WORDS.indexOf(g.word)))];
+  return gap.cost > limit.cost ? { word, cost: limit.cost, atLeast: limit.cost > 0 } : { ...gap, word };
 }
 
 const oneOf = (items: readonly string[]): string => (items.length < 2 ? items.join() : `${items.slice(0, -1).join(', ')} or ${items[items.length - 1]}`);
@@ -102,13 +115,13 @@ export function movesOf(decision: ReviewedDecision, level: Level, units: AmountU
   };
   const isSize = ({ index }: Play): boolean => optionClass(facts.options[index]) === 'aggressive' && !facts.options[index].allIn;
   const isSameMove = (a: Play, b: Play): boolean =>
-    a === b || (isSize(a) && isSize(b) && gap(a).grade === gap(b).grade && isAsGood(facts, facts.options[a.index], facts.options[b.index]));
+    a === b || (isSize(a) && isSize(b) && gap(a).word === gap(b).word && isAsGood(facts, facts.options[a.index], facts.options[b.index]));
   const move = (label: Move['label'], plays: readonly Play[], howFar: Gap | null): Move => {
     const sorted = [...plays].sort((a, b) => facts.options[a.index].action.to - facts.options[b.index].action.to);
     return { label, name: nameOf(sorted, facts, units), plays: sorted, mine: plays.some((p) => p.mine), gap: howFar };
   };
 
-  const all = byWorth(playsOf({ facts, verdict: { best: basis.best } }, units));
+  const all = byWorth(playsOf(basis, units));
   // Whoever folds although checking is free gives up for nothing. Nobody would advise that.
   const ranked = all.filter(({ quiet }) => !quiet || facts.toCall > 0);
   const first = ranked.filter((play) => isSameMove(play, ranked[0]));
@@ -130,27 +143,19 @@ export function movesOf(decision: ReviewedDecision, level: Level, units: AmountU
 /** Does the row of what the player did tell what that has cost, so that nothing else has to? */
 export const tellsCost = (moves: readonly Move[], level: Level): boolean => level !== 'beginner' && moves.some(({ mine, gap }) => mine && gap !== null && gap.cost > 0);
 
-const GAP_WORDS: Readonly<Record<Grade, string>> = {
-  best: 'just as good',
-  good: 'almost as good',
-  inaccuracy: 'a little worse',
-  mistake: 'worse',
-  blunder: 'much worse',
-};
-
 /** How far every move is behind: "a little worse" for beginners, "−0.8 bb" for the others. */
 export function gapTexts(moves: readonly Move[], level: Level, units: AmountUnits): readonly (string | null)[] {
   const style = averageStyle(moves.map(({ gap }) => gap?.cost ?? 0), units);
   return moves.map(({ gap }) => {
     if (!gap) return null;
-    if (level === 'beginner') return GAP_WORDS[gap.grade];
-    if (gap.cost === 0) return gap.grade === 'best' ? 'same' : GAP_WORDS[gap.grade];
+    if (level === 'beginner') return gap.word;
+    if (gap.cost === 0) return gap.word === 'just as good' ? 'same' : gap.word;
     return `${gap.atLeast ? 'at least ' : ''}${formatAverageWithUnit(-gap.cost, units, style)}`;
   });
 }
 
-function spokenGap({ grade, cost, atLeast }: Gap, level: Level, units: AmountUnits): string {
-  if (level === 'beginner' || cost === 0) return GAP_WORDS[grade];
+function spokenGap({ word, cost, atLeast }: Gap, level: Level, units: AmountUnits): string {
+  if (level === 'beginner' || cost === 0) return word;
   const amount = formatAverageWithUnit(cost, units).replace(/ bb$/, cost === units.bb ? ' big blind' : ' big blinds');
   return `${atLeast ? 'at least ' : ''}${amount} behind`;
 }

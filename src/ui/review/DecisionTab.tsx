@@ -5,11 +5,12 @@ import type { AmountUnits } from '@/poker/format';
 import { Button, EyeIcon, Section, Term } from '@/ui/kit';
 import { Chances, shownPrice } from './Chances';
 import { Figures } from './Figures';
-import { MoveRows } from './MoveRows';
+import { Balanced, MoveRows } from './MoveRows';
 import { tellsCost } from './moves';
 import { playsOf } from './plays';
 import { Mix } from './PlayBars';
 import { PlayTable } from './PlayTable';
+import { isRightAgainstThem } from './reads';
 import { ReadSection } from './ReadSection';
 import { useMoves } from './useMoves';
 import { VerdictHead } from './Verdict';
@@ -35,6 +36,7 @@ export function DecisionTab({ decision, units, onRetry }: DecisionTabProps) {
   const plays = useMemo(() => playsOf(decision, units), [decision, units]);
   const { moves, level } = useMoves(decision, units);
   const habits = habitNote(decision);
+  const whoFor = reads && decision.verdict.read ? <WhoFor who={reads.who} /> : isRightAgainstThem(decision) && <Balanced />;
   return (
     <div className="rv-tab rv-columns">
       <div className="rv-column">
@@ -42,7 +44,7 @@ export function DecisionTab({ decision, units, onRetry }: DecisionTabProps) {
           <h2>
             <VerdictHead decision={decision} units={units} cost={!tellsCost(moves, level)} />
           </h2>
-          <MoveRows moves={moves} level={level} units={units} caption={reads && decision.verdict.read && <WhoFor who={reads.who} />} />
+          <MoveRows moves={moves} level={level} units={units} caption={whoFor} />
           <p className="rv-situation">{situation(facts, units)}</p>
           <p className="rv-body">{text.body}</p>
         </div>

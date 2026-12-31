@@ -450,7 +450,7 @@ export const BETTING: readonly Template[] = [
     praises: true,
     when: (s) =>
       canBet(s) && s.had >= 0.45 && s.had < 0.85 && equityWhenCalled(s) < 0.6 && s.had - equityWhenCalled(s) >= 0.08,
-    headline: () => 'Medium hand: keep it small',
+    headline: () => 'Medium hand: check',
     body: (s) => {
       const change = `${chance(s)} becomes ${winsWhenCalled(s)} when called`;
       return equityWhenCalled(s) < 0.5

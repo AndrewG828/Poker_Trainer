@@ -73,12 +73,12 @@
 .rv-card .ch-price { gap: 5px; }
 .rv-card .ch-price-track { margin-block: 3px; }
 .rv-card :is(.ch-price-words, .rv-win) { font: var(--type-foot); }
-/* The win chance of a bet joins the words over the bar, so the box of the bar steps aside. */
-.rv-card .rv-chances[data-kind="bet"] { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 5px 12px; }
+/* The win chance of a bet joins the words over the bar, so the box of the bar steps aside. Where it does not fit beside them, it gets a line of its own. */
+.rv-card .rv-chances[data-kind="bet"] { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; }
 .rv-card .rv-chances[data-kind="bet"] > .ch-price { display: contents; }
-.rv-card .rv-chances[data-kind="bet"] .ch-price-words { justify-content: flex-start; }
+.rv-card .rv-chances[data-kind="bet"] .ch-price-words { flex: 1 0 auto; justify-content: flex-start; }
 .rv-card .rv-chances[data-kind="bet"] > .rv-win { order: 0; white-space: nowrap; }
-.rv-card .rv-chances[data-kind="bet"] .ch-price-track { order: 1; grid-column: 1 / -1; }
+.rv-card .rv-chances[data-kind="bet"] .ch-price-track { order: 1; flex: 1 0 100%; }
 .rv-card .rv-chances[data-kind="bet"] .ch-price-note { display: none; }
 :is(.rv-card, .rv-hint) .ch-mix-bar { height: 20px; }
 :is(.rv-card, .rv-hint) .ch-mix-part { line-height: 20px; }
@@ -270,9 +270,6 @@
 }
 @container rv-card (max-width: 299px) {
   .rv-moves > dl { column-gap: 8px; }
-  .rv-card .rv-chances[data-kind="bet"] { grid-template-columns: minmax(0, 1fr); }
-  .rv-card .rv-chances[data-kind="bet"] .ch-price-words { justify-content: space-between; }
-  .rv-card .rv-chances[data-kind="bet"] > .rv-win { order: 2; }
   .rv-win > span { display: inline; }
 }
 /* low phones: the board has to stay in sight */

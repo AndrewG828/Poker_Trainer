@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, MouseEvent, ReactNode } from 'react';
 import { chosenOption } from '@/coach/facts';
+import { isDoubtful } from '@/coach/outcome';
 import type { HandReview, Outcome, ReviewedDecision } from '@/coach/types';
 import { formatAmountWithUnit } from '@/poker/format';
 import type { AmountUnits } from '@/poker/format';
@@ -9,13 +10,13 @@ import { Button, GradeBadge, Pill, Popover, Sheet } from '@/ui/kit';
 import { asPlayed } from './causes';
 import { Chances, ChancesLine } from './Chances';
 import { describe, Dot, onDotKeys, verdictOf } from './Dot';
-import { MoveRows } from './MoveRows';
+import { Balanced, MoveRows } from './MoveRows';
 import { spokenMoves, tellsCost } from './moves';
 import { Pager } from './Pager';
 import { Mix } from './PlayBars';
 import { playsOf } from './plays';
 import { ReadLine } from './ReadLine';
-import { gainOf } from './reads';
+import { gainOf, isRightAgainstThem } from './reads';
 import type { ReviewCardProps } from './types';
 import { useMoves } from './useMoves';
 import type { Moves } from './useMoves';
@@ -37,12 +38,10 @@ export function ReviewCard(props: ReviewCardProps) {
 function Card({ review, bb, onAll, onRetry, onNext, onClose }: ReviewCardProps) {
   const { decisions, focus, outcome } = review;
   const units = useUnits(bb);
-  const start = Math.max(0, focus);
-  const first = decisions.at(start);
-  /** One line is all a hand without mistakes needs, unless it still had something to teach about these players. */
-  const isBrief = !first || (decisions.every((d) => d.verdict.free) && gainOf(first) === null);
+  const opening = openingOf(review);
+  const start = opening ?? Math.max(0, focus);
   /** The decision on show. Null: the hand in one line. */
-  const [at, setAt] = useState<number | null>(isBrief ? null : start);
+  const [at, setAt] = useState<number | null>(opening);
   const shown = at === null ? undefined : decisions[at];
   const subject = shown ?? subjectOf(review);
   const moves = useMoves(subject, units);
@@ -121,6 +120,18 @@ function subjectOf({ decisions, focus }: HandReview): ReviewedDecision | undefin
   return last && chosenOption(last.facts)?.action.kind === 'fold' ? last : (decisions[focus] ?? last);
 }
 
+/**
+ * The decision to open. Null for a hand without mistakes, which needs only one line,
+ * unless one of its decisions needs a word: about these players, or because another play looks better.
+ */
+function openingOf(review: HandReview): number | null {
+  const { decisions, focus } = review;
+  if (decisions.some((d) => !d.verdict.free)) return Math.max(0, focus);
+  const hasGain = (d: ReviewedDecision | undefined): boolean => d !== undefined && gainOf(d) !== null;
+  const open = hasGain(decisions[focus]) ? focus : decisions.findIndex((d) => isDoubtful(d) || (d === subjectOf(review) && hasGain(d)));
+  return open < 0 ? null : open;
+}
+
 interface BriefProps {
   readonly outcome: Outcome;
   readonly subject: ReviewedDecision | undefined;
@@ -156,7 +167,7 @@ function Page({ decision, units, onOpen }: PageProps) {
   const readLine = <ReadLine decision={decision} units={units} isCaption={read && moves.length > 0} onOpen={onOpen} />;
   return (
     <>
-      <MoveRows moves={moves} level={level} units={units} caption={read && readLine} />
+      <MoveRows moves={moves} level={level} units={units} caption={read ? readLine : isRightAgainstThem(decision) && <Balanced />} />
       <p className="rv-text">{decision.text.body}</p>
       {(!read || moves.length === 0) && readLine}
       <Chances decision={read ? asPlayed(decision, plays) : decision} />

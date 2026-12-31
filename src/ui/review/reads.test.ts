@@ -5,9 +5,9 @@ import type { ReviewedDecision } from '@/coach/types';
 import type { AmountUnits } from '@/poker/format';
 import { playsOf } from './plays';
 import type { Play } from './plays';
-import { compareReal, gainOf, realPlays, scaleOf } from './reads';
+import { compareReal, gainOf, isRightAgainstThem, realPlays, scaleOf } from './reads';
 import type { RealPlay } from './reads';
-import { againstOtis, goodRead, missed } from './testing';
+import { againstOtis, followed, goodRead, hintAgainstOtis, missed } from './testing';
 
 const BB: AmountUnits = { units: 'bb', bb: 100 };
 const real = (d: ReviewedDecision) => realPlays(d, playsOf(d, BB));
@@ -55,6 +55,21 @@ describe('gainOf', () => {
     expect(gainOf({ ...goodRead(), facts: { ...facts, reads } })).toBe(0);
     expect(gainOf(missed(1, { gainBb: 0 }))).toBeNull();
     expect(gainOf({ ...goodRead(), reads: undefined })).toBeNull();
+  });
+});
+
+describe('after a hint against these players that was followed', () => {
+  it('there is the same advice with the same gain, although balanced play prefers another play', () => {
+    const [hint, review] = [hintAgainstOtis(), followed()];
+    expect(hint.reads?.gainBb).toBeCloseTo(1.9);
+    expect(review.verdict).toMatchObject({ free: true, best: 1 });
+    expect(isRightAgainstThem(review)).toBe(true);
+    expect(gainOf(review)).toBeCloseTo(190);
+    expect(review.reads?.headline).toBe(hint.reads?.headline);
+  });
+
+  it('there is none of it where the player did something else, or what balanced play recommends', () => {
+    expect([missed(), missed(1, { best: 1, gainBb: 0 }), goodRead()].map(isRightAgainstThem)).toEqual([false, false, false]);
   });
 });
 

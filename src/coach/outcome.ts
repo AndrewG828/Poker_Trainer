@@ -99,7 +99,8 @@ function missed({ decisions, units }: Pick<Story, 'decisions' | 'units'>): { rea
   return top?.reads ? { who: top.reads.who, more: `about ${average(missedBy(top) * top.facts.bb, top.facts.bb, units)} more` } : null;
 }
 
-const isDoubtful = (d: ReviewedDecision): boolean => looksWorse(d.facts, d.verdict) || isDoubtfulRead(d);
+/** Another play looks better, but the numbers are too rough to call this one a mistake. */
+export const isDoubtful = (d: ReviewedDecision): boolean => looksWorse(d.facts, d.verdict) || isDoubtfulRead(d);
 
 const kindOf = (facts: DecisionFacts): string | undefined => chosenOption(facts)?.action.kind;
 

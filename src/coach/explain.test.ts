@@ -51,6 +51,10 @@ describe('reasons', () => {
 /* ------------------------------------------------------------------ */
 
 describe('the language', () => {
+  it('names the check where "it" could be the bet beside it', () => {
+    expect(explained(CASES.find(({ id }) => id === 'POT_CONTROL')!.facts).headline).toBe('Medium hand: check');
+  });
+
   it.each(LEVELS)('is right in the solved examples and in the cases of the tests (%s)', (level) => {
     for (const facts of EVERYTHING) expect(faults(explained(facts, level), level)).toEqual([]);
   });

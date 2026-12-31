@@ -54,3 +54,10 @@ export const goodRead = (): ReviewedDecision => {
     reads: { ...NOTE, gainBb: 0 },
   };
 };
+
+/** Where balanced play makes the large bet now and then, but not as often as the small one. */
+const BOTH_SIZES = [option('check', { ev: 400, freq: 0.1 }), option('bet', { to: 400, ev: 560, freq: 0.7 }), option('bet', { to: 900, ev: 490, freq: 0.2, response: { fold: 0.45 } }), option('bet', { to: 9700, allIn: true, ev: -200, response: { fold: 0.7, equityWhenCalled: 0.1 } })];
+
+/** What the player reads before the decision, and after doing what it says. */
+export const hintAgainstOtis = (): ReviewedDecision => reviewDecision(againstOtis(-1, { options: BOTH_SIZES }), 'standard');
+export const followed = (): ReviewedDecision => reviewDecision(againstOtis(2, { options: BOTH_SIZES }), 'standard');
