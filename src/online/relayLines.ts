@@ -243,15 +243,19 @@ export function relayLines(relay: URL, options: Partial<Patience> = {}, host = r
   };
 }
 
-/** Null when this page has no way to connect devices. */
-export async function findLines(options: Partial<Patience> = {}): Promise<Lines | null> {
+function readAnswer(text: string): Partial<RelayAnswer> {
   try {
-    if (window.tableLines) return await window.tableLines;
-    const relay = new URL('./online', location.href);
-    const answer = await fetch(relay, { cache: 'no-store', signal: AbortSignal.timeout(options.relay ?? PATIENCE.relay) });
-    const { relay: version, host } = (await answer.json()) as RelayAnswer;
-    return version === 1 ? relayLines(relay, options, host) : null;
+    return (JSON.parse(text) as RelayAnswer | null) ?? {};
   } catch {
-    return null;
+    return {};
   }
+}
+
+/** Null when this page has no way to connect devices. Rejects when nobody answers, which can be different in a moment. */
+export async function findLines(options: Partial<Patience> = {}): Promise<Lines | null> {
+  if (window.tableLines) return window.tableLines.catch(() => null);
+  const relay = new URL('./online', location.href);
+  const answer = await fetch(relay, { cache: 'no-store', signal: AbortSignal.timeout(options.relay ?? PATIENCE.relay) });
+  const { relay: version, host } = readAnswer(await answer.text());
+  return version === 1 ? relayLines(relay, options, host) : null;
 }

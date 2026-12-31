@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FriendsSetup } from '@/online/protocol';
 import { company, friend } from './testing';
-import { canDeal, filling, interruption, listed, placeOf, TROUBLES } from './words';
+import { canDeal, filling, interruption, listed, placeOf, TROUBLES, whoIsHere } from './words';
 
 const [ann, sam] = company().people;
 const setup = (players: number, bots: FriendsSetup['bots']): FriendsSetup => ({ players, bots, depth: 100, hints: false });
@@ -30,6 +30,13 @@ describe('words for a table with friends', () => {
     expect(canDeal(company({ people: alone, setup: setup(2, 'gto') }))).toBe(true);
     expect(canDeal(company({ setup: setup(2, 'none') }))).toBe(true);
     expect(canDeal(company({ people: [ann, { ...sam, place: 'gone' }], setup: setup(2, 'none') }))).toBe(false);
+  });
+
+  it('names everybody who has come, and nobody who only waits or is gone', () => {
+    const others = [friend('Kim'), friend('Bo', { place: 'gone' }), friend('Lu', { place: 'waiting' }), friend('Otis', { isBot: true })];
+    expect(whoIsHere(company())).toBe('Ann is at the table');
+    expect(whoIsHere(company({ people: [ann, sam, ...others] }))).toBe('Ann and Kim are at the table');
+    expect(whoIsHere(company({ people: [sam] }))).toBe('');
   });
 
   it('puts the own line before the one of the dealer', () => {

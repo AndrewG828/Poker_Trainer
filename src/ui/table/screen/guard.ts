@@ -27,9 +27,9 @@ export function createGuard(now: () => number = () => performance.now()): Guard 
   };
 }
 
-/** For buttons that arrive together with the component. */
-export function useGuard(): Guard {
+/** For buttons that arrive together with the component, or with every new value of `buttons`. */
+export function useGuard(buttons?: string): Guard {
   const [guard] = useState(() => createGuard());
-  useLayoutEffect(() => guard.changed(), [guard]);
+  useLayoutEffect(() => guard.changed(), [guard, buttons]);
   return guard;
 }

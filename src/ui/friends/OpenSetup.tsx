@@ -25,7 +25,7 @@ export function OpenSetup({ setup: { players, depth, bots, hints }, onChange }: 
       </ControlRow>
       <ToggleRow
         title="Help during a hand"
-        subtitle={hints ? 'Everybody can ask for hints and sees verdicts at once.' : 'The coach speaks when the hand is over.'}
+        subtitle={hints ? 'Everybody can ask for hints, and turn on verdicts in the settings.' : 'The coach speaks when the hand is over.'}
         checked={hints}
         onChange={(next) => onChange({ hints: next })}
       />

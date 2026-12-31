@@ -130,7 +130,7 @@ it('goes home from a table that was closed in another tab, and says why', async 
 describe('a table with friends', () => {
   const tabs = () => document.querySelector('.k-tabbar');
   const tell = (now: Partial<FriendsState>) => act(() => friends.set({ ...friends.get(), ...now }));
-  const friends = createStore<FriendsState>({ canConnect: true, stage: 'none', code: null, isHost: false, invitation: null, trouble: null, session: null, left: null });
+  const friends = createStore<FriendsState>({ canConnect: true, stage: 'none', code: null, isHost: false, invitation: null, trouble: null, session: null, left: null, parted: null });
   beforeEach(() => follow(friends as unknown as Friends));
   afterEach(() => tell({ stage: 'none', trouble: null, left: null }));
 

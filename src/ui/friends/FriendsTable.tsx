@@ -5,6 +5,7 @@ import { OpenTable } from '@/ui/table/screen/OpenTable';
 import { useWakeLock } from '@/ui/table/screen/useWakeLock';
 import { SessionContext } from '@/ui/table/session';
 import { friends } from './live';
+import { useFocusKept } from './useFocusKept';
 import { WaitingRoom } from './WaitingRoom';
 import '@/ui/table/screen/table.css';
 
@@ -22,6 +23,7 @@ export function FriendsTable({ session, onLeave }: FriendsTableProps) {
   if (isWaiting && !hasWaited) setWaited(true);
   const together = useMemo(() => ({ leave: onLeave, comeBack: session.comeBack, deal: friends.deal }), [session, onLeave]);
   useWakeLock();
+  useFocusKept(isWaiting);
 
   if (!company || !setup) return null;
   if (isWaiting) return <WaitingRoom company={company} onLeave={onLeave} />;

@@ -4,7 +4,7 @@ import { createSlot, localText } from '@/store/storage';
 import { isCount, isFlag, isInteger, isRecord, isScript, isText, isTime, listOf, orNull, shape, type Guard } from '@/store/validate';
 import type { Book } from './dealer';
 import type { PeerId } from './link';
-import { cleanName, isSetup, type FriendsSetup } from './protocol';
+import { cleanName, isSetup, SEAT_KEPT_MS, type FriendsSetup } from './protocol';
 
 export interface SavedTable {
   readonly code: string;
@@ -12,6 +12,8 @@ export interface SavedTable {
   readonly host: PeerId;
   /** Only on that device. */
   readonly book: Book | null;
+  /** When this device was there last. */
+  readonly seenAt: number;
 }
 
 export interface SavedFriends {
@@ -62,7 +64,10 @@ const isBook: Guard<Book> = (value): value is Book => {
   return hand.script.config.seats.length === hand.seats.length && (replay(hand.script).over || hand.seats.every(({ id, chair }) => chairs[chair]?.id === id));
 };
 
-const isTable = shape<SavedTable>({ code: (value): value is string => isText(value) && isCode(value), host: isText, book: orNull(isBook) });
+const isTable = shape<SavedTable>({ code: (value): value is string => isText(value) && isCode(value), host: isText, book: orNull(isBook), seenAt: isTime });
+
+/** Whoever deals finds their table again at any time. The others only as long as their seat is kept. */
+const isStillThere = ({ book, seenAt }: SavedTable): boolean => book !== null || Date.now() - seenAt < SEAT_KEPT_MS;
 
 const slot = createSlot<SavedFriends>(localText, {
   key: 'friends',
@@ -81,7 +86,10 @@ const slot = createSlot<SavedFriends>(localText, {
 /** Nothing is stored before the player has sat down with friends for the first time. */
 let stranger: SavedFriends | null = null;
 
-export const loadFriends = (): SavedFriends => slot.read() ?? (stranger ??= { key: newKey(), name: '', setup: FIRST_SETUP, table: null });
+export function loadFriends(): SavedFriends {
+  const saved = slot.read() ?? (stranger ??= { key: newKey(), name: '', setup: FIRST_SETUP, table: null });
+  return saved.table && !isStillThere(saved.table) ? { ...saved, table: null } : saved;
+}
 
 export const saveFriends = (change: Partial<SavedFriends>): void => slot.write({ ...loadFriends(), ...change });
 

@@ -60,7 +60,7 @@ function Panel({ dock, state, units, verdict, isSkipping, onSkip, ...over }: Pan
       return <WaitPanel dock={dock} units={units} status={statusLine(state, written(units))} verdict={verdict} />;
     case 'watch':
       if (dock.chance) return <ChancePanel chance={dock.chance} />;
-      return <WatchPanel dock={dock} status={statusLine(state, written(units))} verdict={verdict} isSkipping={isSkipping} onSkip={onSkip} />;
+      return <WatchPanel dock={dock} status={statusLine(state, written(units), isSkipping)} verdict={verdict} isSkipping={isSkipping} onSkip={onSkip} />;
     case 'over':
       return <OverPanel dock={dock} units={units} isPractice={state.practice !== null} dealtAt={state.company?.nextAt} {...over} />;
     case 'away':

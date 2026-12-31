@@ -305,7 +305,7 @@ describe('an open table', () => {
 });
 
 describe('a table with friends', () => {
-  const left = () => store('friends', { key: '0'.repeat(32), name: 'Sam', setup: null, table: { code: 'KXY42', host: 'ann', book: null } });
+  const left = () => store('friends', { key: '0'.repeat(32), name: 'Sam', setup: null, table: { code: 'KXY42', host: 'ann', book: null, seenAt: Date.now() } });
   const has = (name: RegExp) => [...document.querySelectorAll('button')].some((el) => name.test(el.textContent ?? ''));
 
   it('is one tap away, also on the first visit', async () => {

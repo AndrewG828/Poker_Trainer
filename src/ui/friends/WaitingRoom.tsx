@@ -7,7 +7,7 @@ import { Invite } from './Invite';
 import { LeaveFriends } from './LeaveFriends';
 import { friends } from './live';
 import { People } from './People';
-import { canDeal, filling, hostOf, interruption, listed, meIn } from './words';
+import { canDeal, filling, hostOf, interruption, listed, meIn, whoIsHere } from './words';
 
 interface WaitingRoomProps {
   readonly company: Company;
@@ -37,7 +37,10 @@ export function WaitingRoom({ company, onLeave }: WaitingRoomProps) {
       overlay={
         <>
           <div className="fr-edge" />
-          <div className="fr-dock">{isHost && me?.place !== 'next' ? <Deal company={company} /> : <p role="status">{waitingWords(company)}</p>}</div>
+          <div className="fr-dock">{isHost && me?.place !== 'next' ? <Deal company={company} /> : <p role="status">{me && waitingWords(company)}</p>}</div>
+          <p className="sr-only" role="status">
+            {whoIsHere(company)}
+          </p>
         </>
       }
     >
@@ -53,7 +56,7 @@ export function WaitingRoom({ company, onLeave }: WaitingRoomProps) {
 }
 
 function Deal({ company }: Pick<WaitingRoomProps, 'company'>) {
-  const isPossible = canDeal(company);
+  const isPossible = company.isConnected && canDeal(company);
   const start = () => {
     sound.unlock();
     friends.deal();

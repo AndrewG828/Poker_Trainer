@@ -7,7 +7,7 @@ import { sampleSession } from '@/store/testing';
 import { createWallet, NEW_WALLET } from '@/store/wallet';
 import { followOtherTabs } from './followOtherTabs';
 
-const { toast } = vi.hoisted(() => ({ toast: vi.fn() }));
+const toast = vi.hoisted(() => vi.fn<(text: string) => void>());
 vi.mock('@/ui/kit', async () => ({ ...(await import('@/ui/kit/router')), toast }));
 
 const reload = vi.fn();
@@ -27,10 +27,16 @@ const look = (state: DocumentVisibilityState) => {
   document.dispatchEvent(new Event('visibilitychange'));
 };
 
-beforeEach(() => {
+const told = () => toast.mock.calls.map(([text]) => text);
+
+function open() {
   const table = sampleSession({ startedAt: ++startedAt });
   buyIn(table.stacks[0]);
   saveSession(table);
+}
+
+beforeEach(() => {
+  open();
   location.hash = '#table';
   stop = followOtherTabs(reload);
 });
@@ -44,15 +50,19 @@ afterEach(() => {
 it('leaves the table that was closed in another tab, and says so once', () => {
   elsewhere((wallet) => wallet.close());
   expect(location.hash).toBe('#play');
-  expect(toast).toHaveBeenCalledOnce();
+  expect(told()).toEqual([expect.stringContaining('this table is closed')]);
   expect(reload).not.toHaveBeenCalled();
 });
 
-it('stays on every other page', () => {
-  location.hash = '#ranges';
-  elsewhere((wallet) => wallet.close());
-  expect(location.hash).toBe('#ranges');
-  expect(toast).toHaveBeenCalledOnce();
+it('stays on every other page, and does not speak of the table that is open there', () => {
+  for (const page of ['#ranges', '#friends/KXY42']) {
+    toast.mockClear();
+    open();
+    location.hash = page;
+    elsewhere((wallet) => wallet.close());
+    expect(location.hash).toBe(page);
+    expect(told()).toEqual([expect.stringContaining('Your table for one was closed')]);
+  }
 });
 
 it('waits with the message until somebody looks', () => {

@@ -61,6 +61,12 @@ export function filling(company: Company): string {
   return free === 1 ? 'One seat is still free.' : `${free} seats are still free.`;
 }
 
+/** "Ann and Sam are at the table". Empty while nobody else is there. */
+export function whoIsHere({ people }: Company): string {
+  const names = people.filter((person) => isFriend(person) && !person.isMe && person.place !== 'gone').map(({ name }) => name);
+  return names.length === 0 ? '' : `${listed(names, names.length)} ${names.length === 1 ? 'is' : 'are'} at the table`;
+}
+
 /** Two are enough, and one of them may be a bot. */
 export function canDeal(company: Company): boolean {
   const here = company.people.filter((person) => isFriend(person) && (person.place === 'seated' || person.place === 'next')).length;

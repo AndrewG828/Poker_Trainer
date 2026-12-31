@@ -16,7 +16,7 @@ import { pickBots, ROSTER } from '@/store/bots';
 import type { HandScript } from '@/store/types';
 import type { PeerId } from './link';
 import { blindsOf, publicHand } from './masked';
-import { actionFor, BIG_BLIND, readPlayerNews, tableNews, type Dealt, type FriendsSetup, type PersonNews, type PlayerNews, type TableNews } from './protocol';
+import { actionFor, BIG_BLIND, readPlayerNews, SEAT_KEPT_MS, tableNews, type Dealt, type FriendsSetup, type PersonNews, type PlayerNews, type TableNews } from './protocol';
 
 /** For somebody who is there. Their own device gives up a good deal earlier, so this is for one that has fallen asleep. */
 export const PATIENCE_MS = 100_000;
@@ -24,8 +24,6 @@ export const PATIENCE_MS = 100_000;
 export const LOST_MS = 15_000;
 /** From the first player who wants the next hand until it is dealt for everybody. */
 export const READING_MS = 45_000;
-/** After this long without a connection a seat is free again. */
-export const SEAT_KEPT_MS = 10 * 60_000;
 /** A timer that comes this late means that the device was asleep. */
 const OVERSLEPT_MS = 2000;
 
@@ -397,7 +395,7 @@ export function createDealer({ me, book: start, brain, clock, rng, tell, keep }:
     },
 
     deal() {
-      if (isRunning()) return;
+      if (isRunning() || isCut) return;
       isAskedToDeal = true;
       run();
     },

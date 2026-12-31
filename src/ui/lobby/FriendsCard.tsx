@@ -7,7 +7,7 @@ import { goToFriends, leaveFriends } from './start';
 
 /** The table with friends that is open, or that was left. It comes before every other table: people are waiting there. */
 export function FriendsCard() {
-  const { stage, code, isHost, left } = useStore(friendsTable);
+  const { stage, code, isHost, left, trouble } = useStore(friendsTable);
   const isOwn = isHost || (stage === 'none' && loadFriends().table?.book != null);
   const [isAsked, setAsked] = useState(false);
   const isOpen = stage !== 'none';
@@ -33,7 +33,7 @@ export function FriendsCard() {
       <div className="l-saved-text">
         <h2>Your table with friends</h2>
         <p className="l-friends-note">
-          {name && <b className="num">{name}</b>} {isOpen ? 'It stays open.' : 'You can go back to it.'}
+          {name && <b className="num">{name}</b>} {isOpen ? 'It stays open.' : trouble === 'in-use' ? 'It is open in another tab.' : 'You can go back to it.'}
         </p>
       </div>
       <div className="l-friends-ways">

@@ -16,7 +16,7 @@ export function DataSettings({ onRestored }: { readonly onRestored: () => void }
   const foldOf = (name: NonNullable<typeof open>) => ({ open: open === name, onToggle: () => setOpen((now) => (now === name ? null : name)) });
   const close = () => setOpen(null);
   return (
-    <Section title="Your data" className="s-data" footer="Everything stays in this browser. Nothing is sent anywhere.">
+    <Section title="Your data" className="s-data" footer="Everything stays in this browser. Only at a table with friends the others see your name, your chips and what you do.">
       {isLost && (
         <div className="s-warning" role="note">
           <WarningIcon />

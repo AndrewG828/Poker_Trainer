@@ -13,6 +13,8 @@ import { announcement, chancesOf, resultLine, spoken, statusLine, written } from
 const BB: AmountUnits = { units: 'bb', bb: 200 };
 const MONEY: AmountUnits = { units: 'money', bb: 200 };
 const THREE = [20_000, 20_000, 20_000];
+const [ann, sam] = company().people;
+const AWAY = [ann, { ...sam, place: 'away' as const }];
 
 const resultOf = (stacks: readonly number[], line: string, options?: DealOptions) => {
   const { config, events } = playHand(stacks, line, options);
@@ -63,6 +65,25 @@ describe('statusLine', () => {
     expect(line(hand, { bots: [{ ...otis, id: 'bot-1' }], company: company() })).toBe('Bot 1 is thinking');
   });
 
+  it('names a person who is waited for also when only the result is wanted, and never pretends to play while the line is cut', () => {
+    const skipping = (hand: Parameters<typeof sessionWith>[0], more: Parameters<typeof sessionWith>[1]) => statusLine(sessionWith(hand, more), written(BB), true);
+    const hand = playHand(FOUR, '600', { button: 1 });
+    expect(skipping(hand, { bots: people, company: company() })).toBe('Waiting for Bot 1');
+    expect(skipping(hand, { bots: [{ ...otis, id: 'bot-1' }], company: company() })).toBe('Playing it out');
+    expect(skipping(hand, { company: company({ isHostHere: false }) })).toBe('Ann has lost the connection. The table waits.');
+  });
+
+  it('says what the table has done for the player, unless something else matters more', () => {
+    const hand = playHand(FOUR, '600', { button: 1 });
+    const played = (more: Parameters<typeof company>[0], at = hand) => line(at, { bots: people, company: company({ playedFor: 'fold', ...more }) });
+    expect(played({})).toBe('No answer in time: folded for you');
+    expect(played({ playedFor: 'check' })).toBe('No answer in time: checked for you');
+    expect(played({ isConnected: false })).toBe('Connecting again…');
+    expect(played({}, playHand(FOUR, '', { button: 1 }))).toBe('Your turn');
+    expect(played({}, playHand(FOUR, '600 f f f', { button: 1 }))).toBe('You win 2.5 bb');
+    expect(played({ people: AWAY })).toBe('Waiting for Bot 1');
+  });
+
   it('says first what holds the table up', () => {
     const hand = playHand(FOUR, '600', { button: 1 });
     expect(line(hand, { company: company({ isConnected: false }) })).toBe('Connecting again…');
@@ -86,6 +107,19 @@ describe('announcement', () => {
   it('says that the line is cut, and the turn once more when it is back', () => {
     const turn = (isConnected: boolean) => announcement(sessionWith(playHand(THREE, 'c c x | 600 f'), { company: company({ isConnected }) }), spoken(BB), false);
     expect([turn(false), turn(true)]).toEqual(['Connecting again…', 'Your turn, 3 big blinds to call']);
+  });
+
+  it('says what the table has done for the player, but not while they are away', () => {
+    const heard = (more: Parameters<typeof company>[0]) => announcement(sessionWith(playHand(THREE, 'c c x | x x x |'), { company: company(more) }), spoken(BB), false);
+    expect(heard({ playedFor: 'check' })).toBe('No answer came in time, so the table checked for you');
+    expect(heard({ playedFor: 'check', people: AWAY })).toBe('');
+  });
+
+  it('says whom the next hand waits for once the player is ready', () => {
+    const heard = (more: Parameters<typeof company>[0]) => announcement(sessionWith(playHand(THREE, '600 f f'), { company: company(more) }), spoken(BB), true);
+    expect(heard({ waitingFor: ['Ann', 'Cleo'] })).toBe('You win 2.5 big blinds');
+    expect(heard({ isReady: true, waitingFor: ['Ann', 'Cleo'] })).toBe('Waiting for Ann and Cleo');
+    expect(heard({ isReady: true })).toBe('The next hand is coming');
   });
 
   it('says that it is the player’s turn and what it costs', () => {

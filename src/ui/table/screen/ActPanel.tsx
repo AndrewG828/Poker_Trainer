@@ -18,6 +18,7 @@ import { MainRow } from './MainRow';
 import { keepFocus, usePress, type PressedBy } from './press';
 import { isAllIn } from './sizes';
 import { useCommands } from './useCommands';
+import { bringFocusToDock } from './useKeptFocus';
 
 interface ActPanelProps {
   readonly dock: ActDock;
@@ -53,6 +54,7 @@ export function ActPanel({ dock, units }: ActPanelProps) {
     if (!response) return false;
     if ('play' in response) session.act(response.play);
     else change(response.change);
+    if (by === 'key' && 'change' in response && response.change.t === 'ask') bringFocusToDock();
     setPressedBy(by);
     return true;
   };

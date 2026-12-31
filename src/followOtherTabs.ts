@@ -19,8 +19,10 @@ export function followOtherTabs(reload = freshPage): () => void {
   const stops = [
     isOutdated.subscribe(reload),
     closedElsewhere.subscribe(() => {
-      if (parseRoute(location.hash).screen === 'table') navigate('play', { replace: true });
-      whenVisible(() => toast('You went on in another tab, so this table is closed. Your bankroll is up to date.', { ms: 6000 }));
+      const isAtTheTable = parseRoute(location.hash).screen === 'table';
+      if (isAtTheTable) navigate('play', { replace: true });
+      const news = isAtTheTable ? 'You went on in another tab, so this table is closed.' : 'Your table for one was closed in another tab.';
+      whenVisible(() => toast(`${news} Your bankroll is up to date.`, { ms: 6000 }));
     }),
   ];
   return () => stops.forEach((stop) => stop());

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Friends } from './friends';
 import { KEY_IN_USE, type Lines } from './link';
-import type { FriendsSetup } from './protocol';
+import { SEAT_KEPT_MS, type FriendsSetup } from './protocol';
 import { Room, seededRng, settle, StandIn, VirtualClock } from './testing';
 
 const SETUP: FriendsSetup = { players: 3, depth: 100, bots: 'none', hints: false };
@@ -10,16 +10,16 @@ interface Device {
   readonly friends: Friends;
   readonly park: ReturnType<typeof vi.fn>;
   /** The page is loaded again: all that is left is what was stored. */
-  reload(): Device;
+  reload(way?: () => Promise<Lines | null>): Device;
 }
 
 /** A device with storage of its own. */
 async function device(clock: VirtualClock, find: () => Promise<Lines | null>): Promise<Device> {
   vi.resetModules();
   const { createFriends } = await import('./friends');
-  const visit = (): Device => {
+  const visit = (way: typeof find = find): Device => {
     const park = vi.fn();
-    return { park, friends: createFriends({ brain: new StandIn(clock), solo: { park }, find, clock, rng: seededRng(1) }), reload: visit };
+    return { park, friends: createFriends({ brain: new StandIn(clock), solo: { park }, find: way, clock, rng: seededRng(1) }), reload: visit };
   };
   return visit();
 }
@@ -136,6 +136,85 @@ describe('tables with friends', () => {
     expect(again.friends.get()).toMatchObject({ stage: 'none', trouble: null, left: code });
     again.friends.leave();
     expect(again.friends.get().left).toBeNull();
+  });
+
+  it('end for everybody even if the host only comes back to end them', async () => {
+    const { room, ann, bob, code } = await twoAtATable();
+    ann.friends.get().session!.dispose();
+    room.cut(room.ids()[0]);
+    const again = ann.reload();
+    again.friends.leave();
+    expect(again.friends.get()).toMatchObject({ stage: 'none', left: null, parted: { code, isHost: true } });
+    await settle();
+    expect(bob.friends.get()).toMatchObject({ stage: 'none', trouble: 'closed', left: null });
+  });
+
+  it('hear of a guest who gives up the seat without coming back, or for another table', async () => {
+    const { room, ann, bob, code } = await twoAtATable();
+    bob.friends.get().session!.dispose();
+    room.cut(room.ids()[1]);
+    const again = bob.reload();
+    await again.friends.open('Bob', SETUP);
+    await settle();
+    expect(again.friends.get()).toMatchObject({ stage: 'open', isHost: true, trouble: null });
+    expect(again.friends.get().left).not.toBe(code);
+    expect(names(ann)).toEqual(['Ann']);
+  });
+
+  it('stay where they are when another tab still plays there', async () => {
+    const { clock, ann, code } = await twoAtATable();
+    ann.friends.get().session!.dispose();
+    const lines: Lines = { invitation: () => null, connect: () => Promise.reject(new Error(KEY_IN_USE)) };
+    const tab = ann.reload(() => Promise.resolve(lines));
+    tab.friends.leave();
+    expect(tab.friends.get().left).toBeNull();
+    await clock.pass(100);
+    expect(tab.friends.get()).toMatchObject({ stage: 'none', trouble: 'in-use', left: code });
+  });
+
+  it('are forgotten by a guest once the seat is gone, but not by the host', async () => {
+    const { clock, ann, bob, code } = await twoAtATable();
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() });
+    try {
+      const pass = async (ms: number) => {
+        vi.setSystemTime(Date.now() + ms);
+        await clock.pass(ms);
+      };
+      for (let i = 0; i < 12; i++) await pass(60_000);
+      expect([ann, bob].map((one) => one.reload().friends.get().left)).toEqual([code, code]);
+      vi.setSystemTime(Date.now() + SEAT_KEPT_MS + 1000);
+      expect([ann, bob].map((one) => one.reload().friends.get().left)).toEqual([code, null]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('know which one the player has left on purpose, until the next', async () => {
+    const { ann, bob, code } = await twoAtATable();
+    expect(bob.friends.get().parted).toBeNull();
+    bob.friends.leave();
+    expect(bob.friends.get().parted).toEqual({ code, isHost: false });
+    await bob.friends.join('Bob', code);
+    expect(bob.friends.get().parted).toBeNull();
+    ann.friends.leave();
+    await settle();
+    expect(ann.friends.get().parted).toEqual({ code, isHost: true });
+    expect(bob.friends.get()).toMatchObject({ trouble: 'closed', parted: { code, isHost: false } });
+    bob.friends.forgetTrouble();
+    expect(bob.friends.get().trouble).toBeNull();
+  });
+
+  it('are not said to be impossible only because nobody answers right now', async () => {
+    const [clock, room] = [new VirtualClock(), new Room()];
+    const find = vi.fn<() => Promise<Lines | null>>().mockRejectedValue(new TypeError('Failed to fetch'));
+    const one = await device(clock, find);
+    await one.friends.look();
+    expect(one.friends.get()).toMatchObject({ canConnect: null, trouble: null });
+    await one.friends.open('Ann', SETUP);
+    expect(one.friends.get()).toMatchObject({ canConnect: null, stage: 'none', trouble: 'no-way' });
+    find.mockResolvedValue(room.lines);
+    await one.friends.open('Ann', SETUP);
+    expect(one.friends.get()).toMatchObject({ canConnect: true, stage: 'open', trouble: null });
   });
 
   it('say why there is none', async () => {

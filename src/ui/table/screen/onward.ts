@@ -16,6 +16,8 @@ export function onwardIn(company: Company): Onward {
   if (me?.place === 'next') return { kind: 'wait', words: 'You are in from the next hand', canHurry: false };
   if (!company.isReady) return { kind: 'next' };
   const { waitingFor } = company;
-  if (waitingFor.length > 0) return { kind: 'wait', words: `Waiting for ${listed(waitingFor, 2)}`, canHurry: me?.isHost ?? false };
-  return { kind: 'wait', words: canDeal(company) ? 'The next hand is coming' : 'Waiting for the others to come back', canHurry: false };
+  if (waitingFor.length > 0) return { kind: 'wait', words: `Waiting for ${listed(waitingFor, 2)}`, canHurry: company.isConnected && (me?.isHost ?? false) };
+  return { kind: 'wait', words: canDeal(company) ? 'The next hand is coming' : isAlone(company) ? 'Waiting for a friend to join' : 'Waiting for the others to come back', canHurry: false };
 }
+
+const isAlone = ({ people }: Company): boolean => people.every(({ isMe, isBot }) => isMe || isBot);

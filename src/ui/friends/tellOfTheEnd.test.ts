@@ -8,7 +8,7 @@ import { tellOfTheEnd } from './tellOfTheEnd';
 const toast = vi.hoisted(() => vi.fn<(text: string) => void>());
 vi.mock('@/ui/kit', async () => ({ parseRoute: (await import('@/ui/kit/router')).parseRoute, toast }));
 
-const OPEN: FriendsState = { canConnect: true, stage: 'open', code: 'KXY42', isHost: false, invitation: null, trouble: null, session: null, left: 'KXY42' };
+const OPEN: FriendsState = { canConnect: true, stage: 'open', code: 'KXY42', isHost: false, invitation: null, trouble: null, session: null, left: 'KXY42', parted: null };
 const friends = createStore(OPEN);
 follow(friends as unknown as Friends);
 let stop = () => {};

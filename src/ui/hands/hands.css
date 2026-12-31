@@ -77,14 +77,16 @@
   .hh-board { grid-area: board; }
   .hh-words > * { font: var(--type-sub); color: var(--text-2); white-space: nowrap; }
   .hh-verdict { grid-area: verdict; }
-  .hh-seat { display: block; grid-area: seat; height: auto; }
+  .hh-seat { grid-area: seat; height: 20px; }
+  .hh-friends { display: block; margin-block: 3px; }
+  .hh-with { display: none; }
   .hh-row[data-quiet] .hh-players { display: inline; }
   .hh-seat::before { display: none; }
   .hh-time { display: block; grid-area: time; justify-self: end; }
   .hh-net { justify-self: end; }
 }
 @media (min-width: 1000px) {
-  .hh-row, .hh-row[data-quiet] { grid-template: "mark verdict hole board seat ending time net" auto / 24px 160px 48px 100px 128px minmax(0, 1fr) 76px 104px; }
+  .hh-row, .hh-row[data-quiet] { grid-template: "mark verdict hole board seat ending time net" auto / 24px 160px 48px 100px 140px minmax(0, 1fr) 76px 104px; }
   .hh-ending { display: block; grid-area: ending; }
 }
 

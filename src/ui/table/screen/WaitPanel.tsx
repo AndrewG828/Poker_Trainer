@@ -48,7 +48,7 @@ export function WaitPanel({ dock: { price, queued }, units, status, verdict }: W
 
 interface WatchPanelProps extends Pick<WaitPanelProps, 'status' | 'verdict'> {
   readonly dock: WatchDock;
-  /** The result has been asked for, but the bots still have to think it through. */
+  /** The result has been asked for, but others still have to act. */
   readonly isSkipping: boolean;
   readonly onSkip: () => void;
 }
@@ -59,7 +59,7 @@ export function WatchPanel({ dock: { folded }, status, verdict, isSkipping, onSk
   if (!folded) return <StatusRow status={status} verdict={verdict} isAlone />;
   return (
     <>
-      <StatusRow status={isSkipping ? 'Playing it out' : status} verdict={verdict} />
+      <StatusRow status={status} verdict={verdict} />
       <MainRow label="What next">
         <DockButton size="lg" className="dock-wide" shortcut="Space" loading={isSkipping} guard={guard} onPress={onSkip}>
           Skip to result

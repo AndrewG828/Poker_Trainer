@@ -28,5 +28,6 @@ export const company = (more: Partial<Company> = {}): Company => ({
   waitingFor: [],
   nextAt: null,
   turnEndsAt: null,
+  playedFor: null,
   ...more,
 });

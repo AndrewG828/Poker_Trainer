@@ -26,11 +26,15 @@ import { onwardIn } from './onward';
 import { liveVerdict } from './review';
 import { SeatSheet } from './SeatSheet';
 import { TopBar } from './TopBar';
+import { useCallToTurn } from './useCallToTurn';
 import { useCommands } from './useCommands';
+import { useCovered } from './useCovered';
 import { useKeptFocus } from './useKeptFocus';
 import { useLast } from './useLast';
 import { useMakeRoom } from './useMakeRoom';
 import { useMoveOver } from './useMoveOver';
+import { useNextHandNotice } from './useNextHandNotice';
+import { useOpponent } from './useOpponent';
 import { useReading } from './useReading';
 import { useSlideOut } from './useSlideOut';
 import { announcement, spoken } from './words';
@@ -71,8 +75,10 @@ export function OpenTable({ state, setup, together }: OpenTableProps) {
   const units = useMemo(() => ({ units: unit, bb: setup.bb }), [unit, setup.bb]);
   const table = useMemo(() => view ?? emptyTable(setup, bots), [view, setup, bots]);
 
-  const reading = useReading(state, autoReview);
-  const [seat, setSeat] = useState<number | null>(null);
+  /** At a table with friends the player says it once, and then waits for the others. */
+  const way = company ? onwardIn(company).kind : 'next';
+  const reading = useReading(state, way === 'away' ? 'off' : autoReview, useCovered());
+  const opponent = useOpponent(bots);
   /** The hand in which the player has asked to leave. Once it is over there is nothing left to ask. */
   const [leavingIn, setLeavingIn] = useState<string | null>(null);
   const [isParting, setParting] = useState(false);
@@ -94,12 +100,16 @@ export function OpenTable({ state, setup, together }: OpenTableProps) {
   useKeptFocus();
   useMakeRoom(place, isHintOpen ? '.rv-hint' : reading.isCardOpen ? '.rv-card' : null);
 
+  useNextHandNotice(company?.nextAt ?? null, reading.isCardOpen || reading.sheet !== null);
+  useCallToTurn(company !== null && phase === 'your-turn', () => {
+    opponent.close();
+    setPeopleOpen(false);
+  });
+
   const isRunning = hand !== null && !hand.over && !practice;
   const isLeaving = isRunning && leavingIn === hand.config.id;
 
-  const isReading = reading.isBusy || reading.isCardOpen || seat !== null || isLeaving || isParting || arePeopleOpen;
-  /** At a table with friends the player says it once, and then waits for the others. */
-  const way = company ? onwardIn(company).kind : 'next';
+  const isReading = reading.isBusy || reading.isCardOpen || opponent.isOpen || isLeaving || isParting || arePeopleOpen;
   const hasMore = reviewing !== null && autoReview !== 'off';
   const nextIn = autoNext && phase === 'over' && !practice && !isReading && way === 'next' ? (hasMore ? PATIENCE_MS : AUTO_NEXT_MS) : undefined;
   useEffect(() => {
@@ -139,7 +149,7 @@ export function OpenTable({ state, setup, together }: OpenTableProps) {
 
   useCommands(({ do: command }) => {
     if (command === 'hint' && phase === 'your-turn') toggleHint();
-    else if (command === 'next' && (phase === 'playing' || phase === 'thinking')) skip();
+    else if (command === 'next' && way !== 'away' && (phase === 'playing' || phase === 'thinking')) skip();
     else if (command === 'back' && isHintOpen) toggleHint();
     else if (command === 'back' && reading.isCardOpen) reading.setCard(false);
     else return false;
@@ -157,7 +167,6 @@ export function OpenTable({ state, setup, together }: OpenTableProps) {
   const areSeatsCovered = (isHintOpen && !isRoomy) || (isDockCovered && !isReviewBeside);
   const lastHint = useLast(hint);
   const lastReview = useLast(review);
-  const lastSeat = useLast(seat);
   return (
     <div ref={place} className="ts" data-empty={!view || undefined} data-reading={reading.isCardOpen || undefined} data-hint={isHintOpen || undefined} data-felt={practice ? practiceFelt(felt) : undefined}>
       <TopBar
@@ -170,7 +179,7 @@ export function OpenTable({ state, setup, together }: OpenTableProps) {
         onPeople={() => setPeopleOpen(true)}
       />
       <div className="ts-stage" onClick={onFelt}>
-        <Felt view={table} bots={bots} pace={view && view !== rushed ? pace : null} replay={state.queued !== null} chances={runout} onSeat={(at) => at !== HERO && setSeat(at)} isCovered={areSeatsCovered} />
+        <Felt view={table} bots={bots} pace={view && view !== rushed ? pace : null} replay={state.queued !== null} chances={runout} onSeat={(at) => at !== HERO && opponent.open(at - 1)} isCovered={areSeatsCovered} />
       </div>
       <Dock
         state={state}
@@ -185,7 +194,7 @@ export function OpenTable({ state, setup, together }: OpenTableProps) {
         onDecision={openReview}
         onNext={goOn}
         onDeal={together?.deal}
-        onBack={together?.comeBack}
+        onBack={phase === 'over' ? goOn : together?.comeBack}
         onEndPractice={() => session.endPractice()}
         onRebuy={topUp}
         onLeave={leave}
@@ -208,16 +217,16 @@ export function OpenTable({ state, setup, together }: OpenTableProps) {
       {lastReview && hand && (
         <ReviewSheet open={reading.sheet !== null} onClose={() => reading.setSheet(null)} review={lastReview} config={hand.config} start={reading.sheet ?? 0} aboutThem={reading.aboutThem} onRetry={retry} />
       )}
-      {lastSeat !== null && (
+      {opponent.at >= 0 && (
         <SeatSheet
-          open={seat !== null}
-          onClose={() => setSeat(null)}
-          bot={bots[lastSeat - 1]}
-          seat={table.seats[lastSeat]}
-          seen={seen[bots[lastSeat - 1].id]}
+          open={opponent.isOpen}
+          onClose={opponent.close}
+          bot={bots[opponent.at]}
+          seat={table.seats[opponent.at + 1]}
+          seen={seen[bots[opponent.at].id]}
           players={table.seats.length}
           units={units}
-          friend={company?.people.find(({ id }) => id === bots[lastSeat - 1].id)}
+          friend={company?.people.find(({ id }) => id === bots[opponent.at].id)}
         />
       )}
       {hand && <LeaveSheet open={isLeaving} hand={hand} units={units} onClose={() => setLeavingIn(null)} onLeave={leave} />}

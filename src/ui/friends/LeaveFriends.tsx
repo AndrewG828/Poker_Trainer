@@ -1,6 +1,6 @@
 import type { Company } from '@/game/types';
 import { Button, Sheet } from '@/ui/kit';
-import { hostOf, meIn } from './words';
+import { meIn } from './words';
 
 interface LeaveFriendsProps {
   readonly open: boolean;
@@ -27,7 +27,7 @@ export function LeaveFriends({ open, company, onClose, onLeave }: LeaveFriendsPr
         </>
       }
     >
-      <p className="t-body t-2">{isHost ? 'You have opened this table, so it ends for everybody.' : `${hostOf(company)?.name ?? 'The others'} and the others play on, and your chips are gone. With the code you can come back for new ones.`}</p>
+      <p className="t-body t-2">{isHost ? 'You have opened this table, so it ends for everybody.' : 'The table stays open, and your chips are gone. With the code you can come back for new ones.'}</p>
     </Sheet>
   );
 }

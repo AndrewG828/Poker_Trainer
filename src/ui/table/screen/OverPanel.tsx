@@ -40,7 +40,7 @@ export function OverPanel({ dock, units, isPractice, isWaiting, autoNext, dealtA
   const { marks, isReviewing, rebuy, onward } = dock;
   const hasNext = rebuy === null;
   const goOn = onward?.kind === 'wait' ? null : onward?.kind === 'away' ? onBack : hasNext ? onNext : isPractice ? onEndPractice : null;
-  const guard = useGuard();
+  const guard = useGuard(onward?.kind === 'wait' && onward.canHurry ? 'hurry' : onward?.kind);
   const light = useLight(dealtAt ?? null);
   const canReview = isReviewing || marks.some(({ decision }) => decision);
   useCommands((command, pressedAt) => {

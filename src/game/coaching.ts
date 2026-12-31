@@ -10,7 +10,7 @@ import { reviewDecision, reviewHand } from '@/coach/review';
 import { summarize } from '@/coach/summary';
 import type { HandReview, HandSummary } from '@/coach/types';
 import { HERO } from '@/poker/rules';
-import { scriptOf } from '@/poker/script';
+import { scriptOf, stateAt } from '@/poker/script';
 import type { HandState } from '@/poker/types';
 import { saveHand, updateReview } from '@/store/history';
 import { settings } from '@/store/settings';
@@ -22,8 +22,8 @@ interface Finished {
   readonly hand: HandState;
   readonly time: number;
   /**
-   * As far as the player has really played it. Whoever leaves the table folds,
-   * but that says nothing about their play.
+   * As far as the player has really played it. Whoever leaves the table folds, and
+   * so does a player who is not there, but that says nothing about their play.
    */
   readonly decided: HandState;
 }
@@ -35,6 +35,8 @@ function wording(): readonly [Settings['level'], Settings['units']] {
 }
 
 export const decisionsIn = ({ events }: HandState): number => events.filter((e) => e.t === 'action' && e.seat === HERO).length;
+
+export const beforeLastDecision = (hand: HandState): HandState => stateAt(scriptOf(hand), decisionsIn(hand) - 1);
 
 export class Coaching {
   live: SessionState['live'] = [];
@@ -102,11 +104,12 @@ export class Coaching {
    * words for the level and the unit of today. Only what an all-in was worth is not stored: then,
    * or if the review was never finished, `examine` has to ask for it once more.
    */
-  recall(hand: HandState, { summary, review }: HandRecord): void {
-    const finished = { hand, time: summary.time, decided: hand };
+  recall(hand: HandState, { summary, review, leftEarly }: HandRecord): void {
+    const decided = leftEarly ? beforeLastDecision(hand) : hand;
+    const finished = { hand, time: summary.time, decided };
     this.finished = finished;
     this.isAmongFriends = summary.friends ?? false;
-    if (!review || review.allInLuck !== null || review.decisions.length < decisionsIn(hand)) return;
+    if (!review || review.allInLuck !== null || review.decisions.length < decisionsIn(decided)) return;
     this.conclude(finished, { handId: this.id, decisions: review.decisions.map(({ facts }) => facts), luck: review.luck, allInEv: null });
   }
 

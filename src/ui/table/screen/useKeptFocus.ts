@@ -6,6 +6,12 @@ const placeToGoOn = (): HTMLElement | null => find('.dock:not([inert]) .dock-pan
 
 const isGone = (el: Element): boolean => !el.isConnected || el.closest('[inert]') !== null;
 
+/** Enter belongs to the button that was reached with Tab. A question in the dock is answered with it, so the focus has to be there. */
+export function bringFocusToDock(): void {
+  const held = document.activeElement;
+  if (held?.matches(':focus-visible') && !held.closest('.dock')) placeToGoOn()?.focus({ preventScroll: true });
+}
+
 export function useKeptFocus(): void {
   useEffect(() => {
     let held: Element | null = null;

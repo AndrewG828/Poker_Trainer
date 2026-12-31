@@ -1,10 +1,11 @@
 /** The sentences of the table: the quiet line in the dock, and what a screen reader hears from it. */
-import type { SessionState } from '@/game/types';
+import type { Company, SessionState } from '@/game/types';
 import { formatAmountWithUnit, formatBb, formatPercent, type AmountUnits } from '@/poker/format';
 import { HERO } from '@/poker/rules';
 import type { Cents, HandCategory, HandValue, TableView } from '@/poker/types';
-import { interruption } from '@/ui/friends/words';
+import { interruption, meIn } from '@/ui/friends/words';
 import type { WatchDock } from './dockModel';
+import { onwardIn } from './onward';
 
 /** How an amount is put: "11 bb" in the dock, "11 big blinds" for the ear. */
 type Say = (amount: Cents) => string;
@@ -58,18 +59,26 @@ export function resultLine({ seats, winners }: TableView, say: Say): string | nu
 
 const NEXT_CARDS = ['Flop', 'Turn', 'River', 'Showdown'] as const;
 
+const PLAYED = { fold: 'folded', check: 'checked' } as const;
+
+function playedFor(company: Company | null): 'folded' | 'checked' | null {
+  const isBack = company !== null && meIn(company)?.place !== 'away';
+  return isBack && company.playedFor ? PLAYED[company.playedFor] : null;
+}
+
 /** What is going on while the player has nothing to decide. */
-export function statusLine({ view, hand, bots, company }: Pick<SessionState, 'view' | 'hand' | 'bots' | 'company'>, say: Say): string {
+export function statusLine({ view, hand, bots, company }: Pick<SessionState, 'view' | 'hand' | 'bots' | 'company'>, say: Say, isSkipping = false): string {
   if (!view || !hand) return '';
   const cut = company && interruption(company);
   if (cut) return cut;
   const result = resultLine(view, say);
   if (result) return result;
   if (view.toAct === HERO) return 'Your turn';
-  if (view.toAct > 0) {
-    const { name } = view.seats[view.toAct];
-    return bots[view.toAct - 1]?.person ? `Waiting for ${name}` : `${name} is thinking`;
-  }
+  const played = playedFor(company);
+  if (played && !isSkipping) return `No answer in time: ${played} for you`;
+  if (bots[view.toAct - 1]?.person) return `Waiting for ${view.seats[view.toAct].name}`;
+  if (isSkipping) return 'Playing it out';
+  if (view.toAct > 0) return `${view.seats[view.toAct].name} is thinking`;
   const live = view.seats.filter(({ folded }) => !folded).length;
   return live > 1 ? NEXT_CARDS[view.street] : '';
 }
@@ -94,5 +103,9 @@ export function announcement({ phase, view, legal, practice, company }: Pick<Ses
     return `${practice ? 'Practice. ' : ''}Your turn, ${price}`;
   }
   const isOver = phase === 'over' || phase === 'broke';
+  const played = playedFor(company);
+  if (!isOver && played) return `No answer came in time, so the table ${played} for you`;
+  const onward = isOver && company ? onwardIn(company) : null;
+  if (onward?.kind === 'wait') return onward.words;
   return [isOver && hasJumped && resultLine(view, say), phase === 'broke' && 'You are out of chips'].filter(Boolean).join('. ');
 }

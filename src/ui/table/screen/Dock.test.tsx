@@ -185,6 +185,26 @@ describe('the focus of the keyboard', () => {
   });
 });
 
+describe('a question that is answered with Enter', () => {
+  it('takes the focus from a button elsewhere that was reached with Tab', async () => {
+    const gear = document.body.appendChild(document.createElement('button'));
+    vi.spyOn(gear, 'matches').mockImplementation((selector) => selector === ':focus-visible' || Element.prototype.matches.call(gear, selector));
+    await show(FACING);
+    act(() => gear.focus());
+    await key('a');
+    expect(said()).toContain('Press again');
+    expect(place()).toBe('Your move');
+    await key('Enter');
+    expect(played).toEqual(['raise']);
+  });
+
+  it('leaves the focus alone when a finger has asked', async () => {
+    await show(FREE);
+    await touch(button(/^Fold/));
+    expect(document.activeElement).toBe(document.body);
+  });
+});
+
 describe('after practice', () => {
   const choices = () => [...document.querySelectorAll('.dock-panel:not([data-leaving]) [aria-label="What next"] button .k-btn-label')].map(({ textContent }) => textContent);
 
@@ -224,6 +244,31 @@ describe('a table with friends', () => {
     expect(button(/^Deal now/).textContent).toContain('Waiting for Ann');
     await pressByScreenReader(/^Deal now/);
     expect(played).toEqual(['deal']);
+  });
+
+  it('does not take the second half of a double tap for "Deal now"', async () => {
+    const people = [{ ...ann, isHost: false }, { ...sam, isHost: true }];
+    await show(together({ people, waitingFor: ['Ann'] }));
+    const tapAgainAfter = async (ms: number) => {
+      played.length = 0;
+      await show(together({ people, waitingFor: ['Ann'] }));
+      act(() => root.render(<Page state={together({ people, isReady: true, waitingFor: ['Ann'] })} isCovered={false} />));
+      await wait(ms);
+      await pressByScreenReader(/^Deal now/);
+    };
+    for (const ms of [120, 320, 550]) {
+      await tapAgainAfter(ms);
+      expect(played).toEqual([]);
+    }
+    await tapAgainAfter(650);
+    expect(played).toEqual(['deal']);
+  });
+
+  it('offers no "Deal now" while the line is cut', async () => {
+    const people = [{ ...ann, isHost: false }, { ...sam, isHost: true }];
+    await show(together({ people, isReady: true, waitingFor: ['Ann'], isConnected: false }));
+    expect(panel()).toContain('Waiting for Ann');
+    expect(panel()).not.toContain('Deal now');
   });
 
   it('asks somebody who was away whether they are back, in every phase', async () => {

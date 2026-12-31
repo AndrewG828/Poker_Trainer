@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { CSSProperties } from 'react';
+import { callOverSheets } from './useCallToTurn';
 
 /** Until then nobody has to think about the time. */
 const SHOWN_MS = 20_000;
@@ -24,6 +25,10 @@ function useSecondsLeft(endsAt: number | null): number | null {
 /** The end of the time for a decision, on the upper edge of the dock. It lies over everything there, so nothing makes room for it. */
 export function TurnClock({ endsAt }: { readonly endsAt: number | null }) {
   const left = useSecondsLeft(endsAt);
+  const isShown = left !== null;
+  useEffect(() => {
+    if (isShown) callOverSheets(`Your turn: ${left} seconds left`);
+  }, [isShown]);
   return (
     <>
       {left !== null && (

@@ -9,6 +9,7 @@ import { Door } from './Door';
 import { FriendsTable } from './FriendsTable';
 import { friends } from './live';
 import { Note } from './Note';
+import { useFocusKept } from './useFocusKept';
 import './friends.css';
 
 const stay = (code: string | null): void => navigate({ screen: 'friends', id: code }, { replace: true });
@@ -21,17 +22,28 @@ export default function FriendsScreen() {
   const asked = linked !== null && isCode(linked) ? linked : null;
   const [isFromDoor, setFromDoor] = useState(false);
 
-  useEffect(() => void friends.look(), []);
+  useEffect(() => {
+    void friends.look();
+    return friends.forgetTrouble;
+  }, []);
+  useFocusKept(stage);
   useEffect(() => {
     if (screen === 'friends' && stage === 'open' && asked === null) stay(code);
   }, [screen, stage, code, asked]);
   useEffect(() => {
-    const { stage: now, left: own } = friends.get();
-    if (asked === null || now !== 'none') return;
-    const { name } = loadFriends();
-    setFromDoor(false);
-    if (own === asked) void friends.resume();
-    else if (own === null && name) void friends.join(name, asked);
+    const follow = () => {
+      const { stage: now, left: own, parted } = friends.get();
+      if (asked === null || now !== 'none') return;
+      if (parted?.code === asked) return parted.isHost ? stay(null) : undefined;
+      const { name } = loadFriends();
+      setFromDoor(false);
+      if (own === asked) void friends.resume();
+      else if (own === null && name) void friends.join(name, asked);
+    };
+    const tryAgain = () => friends.get().trouble === 'no-way' && follow();
+    follow();
+    window.addEventListener('online', tryAgain);
+    return () => window.removeEventListener('online', tryAgain);
   }, [asked]);
   useEffect(() => {
     // The address of a table that is over must not lead there again.
@@ -84,7 +96,7 @@ export default function FriendsScreen() {
       </Way>
     );
   }
-  if (canConnect === false) {
+  if (canConnect === false && !left) {
     return (
       <Way>
         <Note trouble="no-lines">
@@ -95,18 +107,22 @@ export default function FriendsScreen() {
   }
   if (left && stage === 'none') {
     const isOwn = loadFriends().table?.book != null;
+    const back = (
+      <Button key="back" variant={wantsOther && !isOwn ? undefined : 'primary'} size="lg" block onClick={goOn}>
+        {trouble && !wantsOther ? 'Try again' : 'Go back to it'}
+      </Button>
+    );
+    const other = wantsOther && (
+      <Button key="other" variant={isOwn ? undefined : 'primary'} size="lg" block onClick={() => join(loadFriends().name, asked)}>
+        Leave it and join {asked}
+      </Button>
+    );
     return (
       <Way>
         {trouble && <Note trouble={trouble} />}
-        <Choice title={`Your table ${left}`} text={isOwn ? 'You have opened it, and it goes on as soon as you are back.' : 'Your seat is kept for a while.'}>
-          <Button variant="primary" size="lg" block onClick={goOn}>
-            {trouble && !wantsOther ? 'Try again' : 'Go back to it'}
-          </Button>
-          {wantsOther ? (
-            <Button size="lg" block onClick={() => join(loadFriends().name, asked)}>
-              Leave it and join {asked}
-            </Button>
-          ) : (
+        <Choice title={`Your table ${left}`} text={isOwn ? `You have opened it, and it goes on as soon as you are back.${wantsOther ? ' If you leave, it ends for everybody.' : ''}` : 'Your seat is kept for a while.'}>
+          {isOwn ? [back, other] : [other, back]}
+          {!wantsOther && trouble !== 'in-use' && (
             <Button size="lg" block onClick={leave}>
               {isOwn ? 'End it' : 'Leave it'}
             </Button>

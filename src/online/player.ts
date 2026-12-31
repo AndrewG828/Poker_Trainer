@@ -5,12 +5,13 @@
  */
 import type { Brain } from '@/brain/types';
 import type { Clock } from '@/game/clock';
-import { Coaching } from '@/game/coaching';
+import { beforeLastDecision, Coaching } from '@/game/coaching';
 import { checkOrFold, LiveHand, type Dealer } from '@/game/liveHand';
 import { CLOSED, createPaces } from '@/game/session';
 import { observed, profilesOf } from '@/game/table';
 import type { Company, Friend, Session, SessionState } from '@/game/types';
 import type { Rng } from '@/poker/cards';
+import { HERO } from '@/poker/rules';
 import { scriptOf } from '@/poker/script';
 import type { Action, HandState } from '@/poker/types';
 import { ROSTER } from '@/store/bots';
@@ -57,6 +58,10 @@ interface Game {
   /** The hand as far as the dealer has told it, often ahead of what is on screen. */
   known: HandState;
   waiting: ((hand: HandState) => void) | null;
+  /** How many actions had been played when the hand came here. Who has decided those is not known. */
+  readonly begunAt: number;
+  /** The action the clock has answered with. */
+  timedOut: number | null;
 }
 
 const botOf = ({ id, name, face, isBot }: HandNews['seats'][number]): Bot => {
@@ -123,6 +128,7 @@ export function createPlayer({ me, host, code, name, brain, clock, rng, send }: 
       waitingFor: isBetweenHands ? (waitedFor.length > 0 ? waitedFor : lost).map((person) => person.name) : [],
       nextAt: now.nextIn === null ? null : heardAt + now.nextIn,
       turnEndsAt,
+      playedFor: game && playedFor(game, game.live.hand),
     };
   }
 
@@ -198,6 +204,7 @@ export function createPlayer({ me, host, code, name, brain, clock, rng, send }: 
     const left = turnEndsAt - clock.now();
     if (left > 0) return left;
     say({ isAway: true });
+    game!.timedOut = actionsOf(game!.live.hand).length;
     game!.live.act(checkOrFold(game!.live.hand));
     turnEndsAt = null;
     return 0;
@@ -235,7 +242,7 @@ export function createPlayer({ me, host, code, name, brain, clock, rng, send }: 
     const others = news.seats.map((_, i) => botOf(news.seats[(seat + i) % news.seats.length])).slice(1);
     const coaching = new Coaching(hand.config.id, null, [], brain, run);
     const begun = isFromStart ? (handFor({ ...news, actions: [], board: [], shown: [] }, seat, hand.config.seats[0].hole) ?? hand) : hand;
-    const own: Game = { live: new LiveHand(begun, isFromStart ? 'dealing' : 'at-rest', services()), coaching, others, known: hand, waiting: null };
+    const own: Game = { live: new LiveHand(begun, isFromStart ? 'dealing' : 'at-rest', services()), coaching, others, known: hand, waiting: null, begunAt: actionsOf(hand).length, timedOut: null };
 
     function services(): ConstructorParameters<typeof LiveHand>[2] {
       const dealer: Dealer = {
@@ -266,14 +273,29 @@ export function createPlayer({ me, host, code, name, brain, clock, rng, send }: 
     own.live.askNext();
   }
 
-  function onAction({ coaching, others }: Game, hand: HandState, isByHero: boolean): void {
-    brain.syncCoach(hand, profilesOf(others));
-    if (hand.over) finish(coaching, others, hand);
-    else if (isByHero && table?.setup.hints) coaching.judge(hand);
+  /** What the table has done in the player's place, if they have not decided anything since. */
+  function playedFor({ begunAt, timedOut }: Game, hand: HandState): Company['playedFor'] {
+    const actions = hand.events.filter((event) => event.t === 'action');
+    const last = actions.findLastIndex(({ seat }) => seat === HERO);
+    if (last < begunAt) return null;
+    const { action } = actions[last];
+    if (action.kind !== 'fold' && action.kind !== 'check') return null;
+    const move = mine.move?.hand === hand.config.id ? mine.move : null;
+    if (move && move.index > last) return null;
+    const isOwn = move?.index === last && move.word === wordFor(action) && timedOut !== last;
+    return isOwn ? null : action.kind;
   }
 
-  function finish(coaching: Coaching, others: readonly Bot[], hand: HandState): void {
-    coaching.finish(hand, clock.date(), hand);
+  function onAction(own: Game, hand: HandState, isByHero: boolean): void {
+    const { coaching, others } = own;
+    if (hand.over) return finish(coaching, others, hand, playedFor(own, hand) === 'fold' ? beforeLastDecision(hand) : hand);
+    brain.syncCoach(hand, profilesOf(others));
+    if (isByHero && table?.setup.hints && !playedFor(own, hand)) coaching.judge(hand);
+  }
+
+  function finish(coaching: Coaching, others: readonly Bot[], hand: HandState, decided = hand): void {
+    brain.syncCoach(decided, profilesOf(others));
+    coaching.finish(hand, clock.date(), decided);
     coaching.keep(others, true);
     void coaching.examine();
   }

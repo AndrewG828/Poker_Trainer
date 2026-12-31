@@ -70,6 +70,8 @@ export interface Company {
   /** When the next hand is dealt whoever is ready, and when the player's time for this decision is over, as `performance.now()`. */
   readonly nextAt: number | null;
   readonly turnEndsAt: number | null;
+  /** What the table has done in the player's place in this hand, because no answer came in time. */
+  readonly playedFor: 'fold' | 'check' | null;
 }
 
 export interface SessionState {

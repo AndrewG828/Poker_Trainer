@@ -117,17 +117,24 @@ describe('findLines', () => {
     ['shows the page for every address', (_, response) => response.setHeader('Content-Type', 'text/html').end('<!doctype html><title>Poker</title>')],
     ['has some other JSON there', (_, response) => response.end('{"status":"online"}')],
     ['has an empty JSON there', (_, response) => response.end('null')],
-    ['never answers', () => {}],
-    ['stops in the middle', (_, response) => response.write('{"relay"')],
   ])('finds none where the host %s', async (_, answer) => {
     await shut();
     await open(answer);
     expect(await findLines(QUICK)).toBeNull();
   });
 
-  it('finds none without a connection', async () => {
+  it.each<[string, RequestListener]>([
+    ['never answers', () => {}],
+    ['stops in the middle', (_, response) => response.write('{"relay"')],
+  ])('does not know where the host %s', async (_, answer) => {
     await shut();
-    expect(await findLines(QUICK)).toBeNull();
+    await open(answer);
+    await expect(findLines(QUICK)).rejects.toThrow();
+  });
+
+  it('does not know without a connection', async () => {
+    await shut();
+    await expect(findLines(QUICK)).rejects.toThrow();
   });
 
   it('takes the lines the page around it brings', async () => {

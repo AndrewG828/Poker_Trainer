@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import type { Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SessionState } from '@/game/types';
+import { newBook } from '@/online/dealer';
 import type { FriendsState } from '@/online/friends';
 import { FIRST_SETUP, saveFriends } from '@/online/saved';
 import { createStore } from '@/store/createStore';
@@ -12,7 +13,7 @@ import { navigate } from '@/ui/kit';
 import FriendsScreen from './FriendsScreen';
 import { company, friend } from './testing';
 
-const game = vi.hoisted(() => ({ store: null as unknown, look: vi.fn(), open: vi.fn(), join: vi.fn(), resume: vi.fn(), leave: vi.fn(), deal: vi.fn(), remove: vi.fn() }));
+const game = vi.hoisted(() => ({ store: null as unknown, look: vi.fn(), open: vi.fn(), join: vi.fn(), resume: vi.fn(), leave: vi.fn(), forgetTrouble: vi.fn(), deal: vi.fn(), remove: vi.fn() }));
 vi.mock('@/game/app', async () => {
   const { createStore: create } = await import('@/store/createStore');
   const store = create({ stage: 'none' });
@@ -22,7 +23,7 @@ vi.mock('@/game/app', async () => {
 vi.mock('@/game/sound', () => ({ sound: { unlock: () => {}, play: () => {} } }));
 vi.mock('@/ui/table/screen/OpenTable', () => ({ OpenTable: () => <p>The table</p> }));
 
-const NONE: FriendsState = { canConnect: null, stage: 'none', code: null, isHost: false, invitation: null, trouble: null, session: null, left: null };
+const NONE: FriendsState = { canConnect: null, stage: 'none', code: null, isHost: false, invitation: null, trouble: null, session: null, left: null, parted: null };
 const friends = game.store as Store<FriendsState>;
 
 let root: Root;
@@ -136,6 +137,57 @@ describe('the way to a table', () => {
     expect([game.resume, game.join].some((way) => way.mock.calls.length > 0)).toBe(false);
     await press('Leave it and join KXY42');
     expect(game.join).toHaveBeenCalledWith('Sam', 'KXY42');
+  });
+
+  it('offers the other table first to a guest, and tells the host what leaving means', async () => {
+    const buttons = () => labels().filter((label) => /Go back to it|join/.test(label));
+    saveFriends({ name: 'Sam', table: { code: 'ABCDE', host: 'ann', book: null, seenAt: Date.now() } });
+    friends.set({ ...NONE, left: 'ABCDE' });
+    await visit('#friends/KXY42');
+    expect(buttons()).toEqual(['Leave it and join KXY42', 'Go back to it']);
+    expect(text()).not.toContain('it ends for everybody');
+    saveFriends({ table: { code: 'ABCDE', host: 'me', book: newBook(FIRST_SETUP, 0), seenAt: 0 } });
+    await tell({ canConnect: true });
+    expect(buttons()).toEqual(['Go back to it', 'Leave it and join KXY42']);
+    expect(text()).toContain('it ends for everybody');
+  });
+
+  it('does not lead back by the address alone to a table the player has left', async () => {
+    saveFriends({ name: 'Sam' });
+    friends.set({ ...NONE, parted: { code: 'KXY42', isHost: false } });
+    await visit('#friends/KXY42');
+    expect(game.join).not.toHaveBeenCalled();
+    await press('Join the table');
+    expect(game.join).toHaveBeenCalledWith('Sam', 'KXY42');
+    friends.set({ ...NONE, parted: { code: 'ABCDE', isHost: true } });
+    await act(async () => navigate({ screen: 'friends', id: 'ABCDE' }));
+    expect(location.hash).toBe('#friends');
+    expect(game.join).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the seat in view without a network, and goes back to it as soon as there is one', async () => {
+    saveFriends({ name: 'Sam' });
+    friends.set({ ...NONE, left: 'KXY42', canConnect: false });
+    await visit('#friends/KXY42');
+    expect(text()).toContain('Your table KXY42');
+    await act(async () => window.dispatchEvent(new Event('online')));
+    expect(game.resume).toHaveBeenCalledTimes(1);
+    await tell({ trouble: 'no-way' });
+    await act(async () => window.dispatchEvent(new Event('online')));
+    expect(game.resume).toHaveBeenCalledTimes(2);
+  });
+
+  it('cannot end a table that another tab has open', async () => {
+    friends.set({ ...NONE, left: 'KXY42', trouble: 'in-use' });
+    await visit('#friends');
+    expect(text()).toContain('Open in another tab');
+    expect(labels().filter((label) => /End it|Leave it/.test(label))).toEqual([]);
+  });
+
+  it('says what went wrong once, and not again on the next visit', async () => {
+    await visit('#friends');
+    await act(async () => root.render(null));
+    expect(game.forgetTrouble).toHaveBeenCalledTimes(1);
   });
 
   it('offers no dead buttons where devices cannot be connected', async () => {

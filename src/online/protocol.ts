@@ -27,6 +27,9 @@ export interface FriendsSetup {
 /** The chips are only for this table, so there is nothing to choose. */
 export const BIG_BLIND: Cents = 200;
 
+/** After this long without a connection a seat is free again. */
+export const SEAT_KEPT_MS = 10 * 60_000;
+
 export type Place =
   /** Has a seat, and is dealt in. */
   | 'seated'
@@ -104,6 +107,8 @@ export interface PlayerNews {
 }
 
 export const tableNews = (news: Omit<TableNews, 'v'>): TableNews => ({ v: VERSION, ...news });
+/** The last news of a table, from whoever has opened it. */
+export const closedNews = (setup: FriendsSetup): TableNews => tableNews({ setup, people: [], hand: null, ready: [], nextIn: null, removed: [], isClosed: true });
 export const playerNews = (news: Omit<PlayerNews, 'v'>): PlayerNews => ({ v: VERSION, ...news });
 
 /* ---- actions as words ---- */

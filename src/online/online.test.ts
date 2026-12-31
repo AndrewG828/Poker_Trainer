@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { decisionsIn } from '@/game/coaching';
 import type { Session } from '@/game/types';
 import { actionFor } from '@/game/testing';
 import { act, createHand, legal } from '@/poker/rules';
@@ -124,6 +125,7 @@ class Friends {
 }
 
 const cardsOf = (session: Session): readonly Card[] => session.get().hand!.config.seats[0].hole;
+const ownActions = (session: Session): number => decisionsIn(session.get().hand!);
 const placeOf = (session: Session, name: string): string | undefined => session.get().company!.people.find((p) => p.name === name)?.place;
 
 beforeEach(async () => {
@@ -434,6 +436,36 @@ describe('a table with friends', () => {
     await table.clock.pass(LOST_MS + 200);
     expect(table.book.handNumber).toBe(3);
     expect(table.book.hand!.seats.map(({ id }) => id)).not.toContain('bob');
+  });
+
+  it.each(['a raise that never arrived', 'the clock'])('folds for somebody because of %s, says so, and does not call it their play', async (why) => {
+    const table = new Friends();
+    const [ann, bob] = [table.player('Ann'), table.join('Bob')];
+    await settle();
+    table.dealer.deal();
+    const isMissed = () => table.asked === bob && ownActions(bob) > 0 && bob.get().legal!.toCall > 0;
+    await table.rest();
+    for (let i = 0; i < 20 && !isMissed(); i++, await table.rest()) {
+      const player = table.asked!;
+      const { check, call, raise } = player.get().legal!;
+      player.act(player === ann && raise ? { kind: raise.kind, to: raise.min } : (check ?? call)!);
+      await settle();
+    }
+    expect(isMissed()).toBe(true);
+    const own = ownActions(bob);
+    if (why === 'the clock') await table.clock.pass(TURN_MS + 1000);
+    else {
+      table.room.cut('bob');
+      bob.act({ kind: 'raise', to: bob.get().legal!.raise!.min });
+      await table.clock.pass(LOST_MS + 1000);
+      expect(bob.get().company!.playedFor).toBeNull();
+      table.room.mend('bob');
+    }
+    await table.clock.until(() => bob.get().phase === 'over' && bob.get().review !== null);
+    expect(ownActions(bob)).toBe(own + 1);
+    expect(bob.get().company!.playedFor).toBe('fold');
+    expect(bob.get().review!.decisions.map(({ facts }) => facts.index)).toEqual(Array.from({ length: own }, (_, i) => i));
+    expect(ann.get().company!.playedFor).toBeNull();
   });
 
   it('brings somebody back who had let a turn pass as soon as they ask for the next hand', async () => {

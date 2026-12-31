@@ -39,7 +39,7 @@ export function NameField({ value, onChange, isMissing, enter, onEnter, ref }: N
         onKeyDown={onKeyDown}
       />
       <span id="fr-name-note" className="fr-field-note" role={isMissing ? 'alert' : undefined}>
-        {isMissing ? 'Enter a name first, so that the others know you.' : 'The others see it at the table.'}
+        {isMissing ? 'Enter a name first.' : 'The others see it at the table.'}
       </span>
     </label>
   );

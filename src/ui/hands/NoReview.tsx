@@ -3,12 +3,17 @@ import type { HandRecord } from '@/store/types';
 import { Button, ProgressRing, Spinner } from '@/ui/kit';
 import { analyse, useAnalysis } from './analysis';
 
+function whyNothing({ leftEarly, summary }: HandRecord): string {
+  if (!leftEarly) return 'The hand was over before it was your turn.';
+  return summary.friends ? 'You did not answer in time, so the table folded for you.' : 'You left the table before you decided anything.';
+}
+
 /** In the place of the review: nothing to say about this hand, or nobody has looked at it yet. */
 export function NoReview({ record }: { readonly record: HandRecord }) {
   const { id, reviewed, decisions } = record.summary;
   const analysis = useAnalysis(id);
   if (record.review || (reviewed && decisions.length === 0)) {
-    return <Note title="Nothing to decide">{record.leftEarly ? 'You left the table before you decided anything.' : 'The hand was over before it was your turn.'}</Note>;
+    return <Note title="Nothing to decide">{whyNothing(record)}</Note>;
   }
 
   const start = () => void analyse(record);
