@@ -16,12 +16,15 @@ export type ToRelay =
   | { readonly kind: 'tell'; readonly shared: unknown; readonly secrets?: Readonly<Record<PeerId, unknown>> }
   | { readonly kind: 'ping' };
 
+/** Of two things that somebody told, the one with the higher `at` is newer, whichever relay it comes from. */
+export type StampedNews = News & { readonly at: number };
+
 export type FromRelay =
   /** `longest` is how many bytes a message to the relay may have. */
-  | { readonly kind: 'joined'; readonly me: PeerId; readonly present: readonly PeerId[]; readonly news: readonly News[]; readonly longest: number }
+  | { readonly kind: 'joined'; readonly me: PeerId; readonly present: readonly PeerId[]; readonly news: readonly StampedNews[]; readonly longest: number }
   | { readonly kind: 'refused'; readonly why: string }
   | { readonly kind: 'present'; readonly present: readonly PeerId[] }
-  | ({ readonly kind: 'news' } & News)
+  | ({ readonly kind: 'news' } & StampedNews)
   /** The page should open another connection, which takes the place of this one: because the host will soon cut it, or to get to the relay where the others are. */
   | { readonly kind: 'renew' }
   | { readonly kind: 'pong' };
@@ -141,9 +144,9 @@ function written(shared: unknown, secrets: Readonly<Record<PeerId, unknown>>): O
 }
 
 /** The only place where a secret goes out. */
-function newsFor(listener: PeerId, from: PeerId, { shared, secrets }: Told): string {
+function newsFor(listener: PeerId, from: PeerId, { shared, secrets, at }: Told): string {
   const secret = secrets.find(([id]) => id === listener)?.[1];
-  return `{"kind":"news","from":"${from}","shared":${shared}${secret === undefined ? '' : `,"secret":${secret}`}}`;
+  return `{"kind":"news","from":"${from}","at":${at},"shared":${shared}${secret === undefined ? '' : `,"secret":${secret}`}}`;
 }
 
 const idOf = (key: string): PeerId => createHash('sha256').update(`poker-trainer ${key}`).digest('hex').slice(0, 32);
@@ -298,7 +301,7 @@ export function attachRelay(server: EventEmitter & { address?(): AddressInfo | s
   const sharingOf = (table: Table): Sharing =>
     share({
       me,
-      key: `poker-trainer/1/${table.code}`,
+      key: `poker-trainer/2/${table.code}`,
       shelf: () => shelf!,
       known: () => Object.fromEntries([...table.members].map(([id, { place, told }]) => [id, { place, told }])),
       learn: (members) => learn(table, members),

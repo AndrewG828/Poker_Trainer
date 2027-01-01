@@ -70,7 +70,7 @@ describe('statusLine', () => {
     const hand = playHand(FOUR, '600', { button: 1 });
     expect(skipping(hand, { bots: people, company: company() })).toBe('Waiting for Bot 1');
     expect(skipping(hand, { bots: [{ ...otis, id: 'bot-1' }], company: company() })).toBe('Playing it out');
-    expect(skipping(hand, { company: company({ isHostHere: false }) })).toBe('Ann has lost the connection. The table waits.');
+    expect(skipping(hand, { company: company({ isHostHere: false }) })).toBe('Ann is not connected. The table waits until they open or tap the page.');
   });
 
   it('says what the table has done for the player, unless something else matters more', () => {
@@ -87,7 +87,7 @@ describe('statusLine', () => {
   it('says first what holds the table up', () => {
     const hand = playHand(FOUR, '600', { button: 1 });
     expect(line(hand, { company: company({ isConnected: false }) })).toBe('Connecting again…');
-    expect(line(hand, { company: company({ isHostHere: false }) })).toBe('Ann has lost the connection. The table waits.');
+    expect(line(hand, { company: company({ isHostHere: false }) })).toBe('Ann is not connected. The table waits until they open or tap the page.');
   });
 });
 

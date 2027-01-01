@@ -14,7 +14,7 @@ export const TROUBLES: Readonly<Record<Trouble, Message>> = {
     text: 'This page has no server for them. Start the app with npm start on one computer and open its address on all devices.',
   },
   'no-way': { title: 'No connection', text: 'The table could not be reached. Check your network and try again.' },
-  nobody: { title: 'Nobody deals at this table', text: 'Check the code. Whoever opened the table has to keep the page open.' },
+  nobody: { title: 'Nobody deals at this table', text: 'Check the code. Whoever opened the table has to keep the page open, and tap it after a long break.' },
   'in-use': { title: 'Open in another tab', text: 'You already sit at this table in another tab. Go on there, or close it and try again.' },
   closed: { title: 'The table is closed', text: 'Whoever opened it has ended it. Hands you have played are in your history.' },
   removed: { title: 'You are off the table', text: 'Whoever opened it has taken you off. Hands you have played are in your history.' },
@@ -34,7 +34,7 @@ export const meIn = ({ people }: Company): Friend | undefined => people.find(({ 
 export function interruption(company: Company): string | null {
   if (company.isAsleep) return 'Paused after a long break. Tap to go on.';
   if (!company.isConnected) return 'Connecting again…';
-  if (!company.isHostHere) return `${hostOf(company)?.name ?? 'The dealer'} has lost the connection. The table waits.`;
+  if (!company.isHostHere) return `${hostOf(company)?.name ?? 'The dealer'} is not connected. The table waits until they open or tap the page.`;
   return null;
 }
 

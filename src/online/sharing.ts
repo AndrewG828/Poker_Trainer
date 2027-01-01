@@ -41,9 +41,15 @@ export interface Known {
   readonly told: Told | null;
 }
 
+/** What a relay writes about itself. `beat` counts how often. One that no longer counts up is gone, even if it has not said so. */
+interface Sign {
+  readonly beat: number;
+  /** One that is new waits for the others to say what they know. */
+  readonly is: 'new' | 'here' | 'gone';
+}
+
 interface Sheet {
-  /** How often each relay has written. One that no longer counts up is gone. */
-  readonly relays: Readonly<Record<RelayId, number>>;
+  readonly relays: Readonly<Record<RelayId, Sign>>;
   readonly members: Readonly<Record<PeerId, Known>>;
 }
 
@@ -78,10 +84,10 @@ const GOODBYES = 6;
 export const stampAfter = (before: number): number => Math.max(Date.now(), before + 1);
 
 interface Other {
-  beat: number;
-  heardAt: number;
+  readonly sign: Sign;
+  readonly heardAt: number;
   /** Whether it has written since this relay knows it. */
-  hasSpoken: boolean;
+  readonly hasSpoken: boolean;
 }
 
 interface SharingOptions {
@@ -118,6 +124,7 @@ export function share({ me, key, shelf, known, learn, pace: change }: SharingOpt
   let writtenAt = -Infinity;
   let newsAt = -Infinity;
   let isFirstLook = true;
+  let isNew = true;
   let isHurried = false;
   let isOn = false;
   let looking: Promise<void> | null = null;
@@ -126,7 +133,9 @@ export function share({ me, key, shelf, known, learn, pace: change }: SharingOpt
   let meet = (): void => {};
 
   const isSilent = ({ heardAt, hasSpoken }: Other) => performance.now() - heardAt > (hasSpoken ? pace.silence : pace.firstSilence);
-  const company = () => [...others].filter(([, other]) => !isSilent(other));
+  const isThere = (other: Other) => other.sign.is !== 'gone' && !isSilent(other);
+  const company = () => [...others].filter(([, other]) => isThere(other));
+  const signsOf = (there: ReturnType<typeof company>): Sheet['relays'] => Object.fromEntries(there.map(([id, { sign }]) => [id, sign]));
 
   /** Null when the shelf is out of order, or does not answer in time. */
   const inTime = <T>(work: Promise<T>): Promise<T | null> => {
@@ -147,14 +156,14 @@ export function share({ me, key, shelf, known, learn, pace: change }: SharingOpt
 
   /** True when one has come that waits for an answer. */
   const countOthers = ({ relays }: Sheet): boolean => {
-    const [now, before] = [performance.now(), others.size];
-    for (const [id, count] of Object.entries(relays)) {
-      const other = others.get(id);
-      if (id === me || other?.beat === count) continue;
-      others.set(id, { beat: count, heardAt: now, hasSpoken: !isFirstLook });
+    const now = performance.now();
+    let hasCome = false;
+    for (const [id, sign] of Object.entries(relays)) {
+      // What one relay writes can bring back an older sign of another.
+      if (id === me || sign.beat <= (others.get(id)?.sign.beat ?? 0)) continue;
+      others.set(id, { sign, heardAt: now, hasSpoken: !isFirstLook });
+      hasCome ||= sign.is === 'new';
     }
-    const hasCome = others.size > before;
-    // One that is still on the sheet would count as a new one.
     for (const [id, other] of others) if (!(id in relays) && isSilent(other)) others.delete(id);
     isFirstLook = false;
     return hasCome;
@@ -167,16 +176,21 @@ export function share({ me, key, shelf, known, learn, pace: change }: SharingOpt
     if (Object.entries(sheet.members).some(([id, one]) => isNewer(one, before[id]))) newsAt = performance.now();
     learn(sheet.members);
     const there = company();
-    if (there.every(([, { hasSpoken }]) => hasSpoken)) meet();
+    if (there.every(([, { hasSpoken }]) => hasSpoken)) {
+      isNew = false;
+      meet();
+    }
     if (!isOn) return;
     const [all, age] = [known(), performance.now() - writtenAt];
-    const isOutOfDate = there.length > 0
-      ? hasCome || sheet.relays[me] !== beat || age > pace.beat || Object.entries(all).some(([id, one]) => isNewer(one, sheet.members[id]))
-      : sheet.relays[me] === undefined || age > pace.refresh || Object.keys(sheet.relays).length > 1 || Object.keys(sheet.members).length > 0;
+    const isOutOfDate =
+      sheet.relays[me]?.beat !== beat ||
+      (there.length > 0
+        ? hasCome || age > pace.beat || Object.entries(all).some(([id, one]) => isNewer(one, sheet.members[id]))
+        : age > pace.refresh || Object.keys(sheet.relays).length > 1 || Object.keys(sheet.members).length > 0);
     if (!isOutOfDate) return;
     beat++;
     // Alone, a relay keeps to itself what it knows: nobody is there to read it, and it would soon be old.
-    await write({ ...Object.fromEntries(there.map(([id, other]) => [id, other.beat])), [me]: beat }, there.length > 0 ? all : {});
+    await write({ ...signsOf(there), [me]: { beat, is: isNew ? 'new' : 'here' } }, there.length > 0 ? all : {});
   };
 
   /** What is known has to outlast this relay, for those who come back to another one. */
@@ -187,8 +201,10 @@ export function share({ me, key, shelf, known, learn, pace: change }: SharingOpt
       countOthers(sheet);
       learn(sheet.members);
       const all = known();
-      if (sheet.relays[me] === undefined && !Object.entries(all).some(([id, one]) => isNewer(one, sheet.members[id]))) return;
-      await write(Object.fromEntries(company().map(([id, other]) => [id, other.beat])), all);
+      const isSaid = attempt > 0 && (sheet.relays[me]?.is ?? 'gone') === 'gone';
+      if (isOn || (isSaid && !Object.entries(all).some(([id, one]) => isNewer(one, sheet.members[id])))) return;
+      beat++;
+      await write({ ...signsOf(company()), [me]: { beat, is: 'gone' } }, all);
       await new Promise((resolve) => setTimeout(resolve, pace.busy));
     }
   };
@@ -196,7 +212,7 @@ export function share({ me, key, shelf, known, learn, pace: change }: SharingOpt
   const wait = () => {
     clearTimeout(timer);
     const isBusy = performance.now() - newsAt < pace.calm;
-    const ms = isHurried ? pace.hurry : company().length === 0 ? pace.alone : isBusy ? pace.busy : pace.together;
+    const ms = isHurried ? pace.hurry : isNew || (isBusy && company().length > 0) ? pace.busy : company().length > 0 ? pace.together : pace.alone;
     // Two that always look at the same time would write over each other every time.
     timer = setTimeout(go, ms * (0.75 + Math.random() / 2));
   };
@@ -212,7 +228,7 @@ export function share({ me, key, shelf, known, learn, pace: change }: SharingOpt
   return {
     start() {
       if (isOn) return met;
-      isOn = isFirstLook = true;
+      isOn = isFirstLook = isNew = true;
       others.clear();
       met = new Promise((resolve) => (meet = resolve));
       // One that is still under way goes on by itself.
@@ -221,7 +237,7 @@ export function share({ me, key, shelf, known, learn, pace: change }: SharingOpt
     },
     hears(relay) {
       const other = others.get(relay);
-      return other !== undefined && other.hasSpoken && !isSilent(other);
+      return other !== undefined && other.hasSpoken && isThere(other);
     },
     touch() {
       if (!isOn || isHurried || company().length === 0) return;

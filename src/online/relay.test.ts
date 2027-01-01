@@ -105,8 +105,8 @@ describe('what is told', () => {
     const [anna, ben, cleo] = [await join('anna'), await join('ben'), await join('cleo')];
     const elsewhere = await join('dora', { code: 'OTHER' });
     anna.tell({ street: 'flop' }, { [ben.me]: 'two aces', [cleo.me]: ['two', 'kings'], nobody: 'two queens' });
-    expect(await ben.next('news')).toEqual({ kind: 'news', from: anna.me, shared: { street: 'flop' }, secret: 'two aces' });
-    expect(await cleo.next('news')).toEqual({ kind: 'news', from: anna.me, shared: { street: 'flop' }, secret: ['two', 'kings'] });
+    expect(await ben.next('news')).toEqual({ kind: 'news', at: expect.any(Number), from: anna.me, shared: { street: 'flop' }, secret: 'two aces' });
+    expect(await cleo.next('news')).toEqual({ kind: 'news', at: expect.any(Number), from: anna.me, shared: { street: 'flop' }, secret: ['two', 'kings'] });
     await Promise.all([anna.settled(), elsewhere.settled()]);
     expect(ben.texts.join()).not.toMatch(/kings|queens/);
     expect(cleo.texts.join()).not.toMatch(/aces|queens/);
@@ -122,9 +122,9 @@ describe('what is told', () => {
     anna.tell('new', { [ben.me]: 'for ben' });
     await anna.settled();
     const cleo = await join('cleo');
-    expect((await cleo.next('joined')).news).toEqual([{ kind: 'news', from: anna.me, shared: 'new' }]);
+    expect((await cleo.next('joined')).news).toEqual([{ kind: 'news', at: expect.any(Number), from: anna.me, shared: 'new' }]);
     const again = await join('ben');
-    expect((await again.next('joined')).news).toEqual([{ kind: 'news', from: anna.me, shared: 'new', secret: 'for ben' }]);
+    expect((await again.next('joined')).news).toEqual([{ kind: 'news', at: expect.any(Number), from: anna.me, shared: 'new', secret: 'for ben' }]);
     expect(cleo.texts.join()).not.toContain('for ben');
     expect(cleo.texts.join() + again.texts.join()).not.toContain('old');
   });

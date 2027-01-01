@@ -424,6 +424,31 @@ describe('a connection that the host will cut', () => {
     expect([ups, sockets.length]).toEqual([[], 3]);
   });
 
+  it('comes back when the new one is given up just after it has taken the place', async () => {
+    const [anna, ben] = await pair({ hiccup: 1000, attempt: 60, firstPause: 10, longestPause: 5000, beat: 5000, answer: 5000 });
+    const heard = listen(ben);
+    sockets[0].emit('message', '{"kind":"renew"}');
+    sockets[2].onmessage = () => {};
+    const { onclose } = sockets[0];
+    sockets[0].onclose = (event) => setTimeout(() => onclose?.call(sockets[0], event), 120);
+    await rest(200);
+    anna.tell('back again');
+    await soon(() => expect(heard.last()?.shared).toBe('back again'));
+    await soon(() => expect(anna.present.get()).toEqual(names(anna, ben)));
+  });
+
+  it('can lead to a relay that is behind, and nothing older is heard after something newer', async () => {
+    const [anna, ben] = await pair();
+    const heard = listen(anna);
+    ben.tell('the turn');
+    await soon(() => expect(heard.last()?.shared).toBe('the turn'));
+    const late = { kind: 'news', from: ben.me, shared: 'the flop', at: Date.now() - 1000 };
+    sockets[0].emit('message', JSON.stringify(late));
+    expect(heard.last()?.shared).toBe('the turn');
+    sockets[0].emit('message', JSON.stringify({ ...late, shared: 'the river', at: Date.now() + 1000 }));
+    expect(heard.last()?.shared).toBe('the river');
+  });
+
   it('takes both along when the player leaves in between', async () => {
     const [anna, ben] = await pair();
     sockets[0].emit('message', '{"kind":"renew"}');

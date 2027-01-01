@@ -41,7 +41,7 @@ describe('words for a table with friends', () => {
 
   it('puts the own line before the one of the dealer', () => {
     expect(interruption(company())).toBeNull();
-    expect(interruption(company({ isHostHere: false }))).toBe('Ann has lost the connection. The table waits.');
+    expect(interruption(company({ isHostHere: false }))).toBe('Ann is not connected. The table waits until they open or tap the page.');
     expect(interruption(company({ isHostHere: false, isConnected: false }))).toBe('Connecting again…');
   });
 

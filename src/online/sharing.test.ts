@@ -143,11 +143,11 @@ describe('a table at two relays', () => {
     const ben = await join(1, 'ben');
     // Everything is there from the first moment, so that nobody seems to be missing.
     expect(ben.seen).toEqual([names(anna, ben, cleo)]);
-    expect(ben.latest(anna)).toEqual({ kind: 'news', from: anna.me, shared: 'hello' });
+    expect(ben.latest(anna)).toEqual({ kind: 'news', at: expect.any(Number), from: anna.me, shared: 'hello' });
     await sees(anna, ben, cleo);
     ben.tell('raise', { [anna.me]: 'psst' });
-    await soon(() => expect(anna.latest(ben)).toEqual({ kind: 'news', from: ben.me, shared: 'raise', secret: 'psst' }));
-    await soon(() => expect(cleo.latest(ben)).toEqual({ kind: 'news', from: ben.me, shared: 'raise' }));
+    await soon(() => expect(anna.latest(ben)).toEqual({ kind: 'news', at: expect.any(Number), from: ben.me, shared: 'raise', secret: 'psst' }));
+    await soon(() => expect(cleo.latest(ben)).toEqual({ kind: 'news', at: expect.any(Number), from: ben.me, shared: 'raise' }));
     anna.tell('call', { [ben.me]: 'for ben', [cleo.me]: 'for cleo' });
     await soon(() => expect(ben.latest(anna)).toMatchObject({ shared: 'call', secret: 'for ben' }));
     ben.socket.close();
@@ -166,6 +166,21 @@ describe('a table at two relays', () => {
     await pause(100);
     expect(anna.seen.slice(1)).toEqual([names(anna, ben)]);
     expect(again.seen).toEqual([names(anna, ben)]);
+  });
+
+  it.each([0, 60, 200])('hears at once of the others when somebody comes back to one that was left %i ms ago', async (gap) => {
+    await build(2, { pace: { ...QUICK, silence: 3000, firstSilence: 2000, beat: 1500 } });
+    const anna = await join(0, 'anna');
+    const first = await join(1, 'ben');
+    await sees(anna, first);
+    first.socket.close();
+    await sees(anna);
+    await pause(gap);
+    const startedAt = performance.now();
+    const again = await join(1, 'ben', 'another page');
+    expect(performance.now() - startedAt).toBeLessThan(700);
+    expect(again.seen).toEqual([names(anna, again)]);
+    await sees(anna, again);
   });
 
   it('keeps somebody who comes back to the other one after the first has gone down', async () => {

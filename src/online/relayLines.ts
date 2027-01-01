@@ -1,7 +1,7 @@
 /** The way to a table through the relay that runs beside the page (see relay.ts). A static host has none. */
 import { createStore, shallowEqual } from '@/store/createStore';
 import type { Lines, Link, News, PeerId } from './link';
-import type { FromRelay, RelayAnswer, ToRelay } from './relay';
+import type { FromRelay, RelayAnswer, StampedNews, ToRelay } from './relay';
 
 const REPLACED: typeof import('./relay').REPLACED = 4000;
 const QUIET: typeof import('./relay').QUIET = 4002;
@@ -54,7 +54,7 @@ function openLink(address: string, hello: string, patience: Patience, resolve: (
   const isUp = createStore(false);
   const isTold = createStore(true);
   const isAsleep = createStore(false);
-  const latest = new Map<PeerId, News>();
+  const latest = new Map<PeerId, { readonly news: News; readonly at: number }>();
   const ears = new Set<Ear>();
   const timers = { attempt: createTimer(), retry: createTimer(), renewal: createTimer(), retirement: createTimer(), hiccup: createTimer(), beat: createTimer(), answer: createTimer(), breath: createTimer() };
 
@@ -64,6 +64,7 @@ function openLink(address: string, hello: string, patience: Patience, resolve: (
   let next: WebSocket | null = null;
   /** The one whose place was taken. The relay closes it as soon as it knows. */
   let last: WebSocket | null = null;
+  let newest: WebSocket | null = null;
   let isJoined = false;
   let isOver = false;
   let longest = 0;
@@ -128,6 +129,7 @@ function openLink(address: string, hello: string, patience: Patience, resolve: (
 
   const open = (): WebSocket => {
     const line = new WebSocket(address);
+    newest = line;
     line.onopen = () => line.send(hello);
     line.onmessage = ({ data }) => {
       const message = JSON.parse(data) as FromRelay;
@@ -138,7 +140,8 @@ function openLink(address: string, hello: string, patience: Patience, resolve: (
       if (line === next) giveUpRenewal();
       if (line !== socket) return;
       if (next) loseOne();
-      else if (code === REPLACED) end();
+      // Otherwise it was replaced by a renewal of its own, which did not come through.
+      else if (code === REPLACED && line === newest) end();
       else if (code === QUIET) fallAsleep();
       else fail(NO_WAY);
     };
@@ -233,9 +236,11 @@ function openLink(address: string, hello: string, patience: Patience, resolve: (
     }
   };
 
-  const hear = ({ from, shared, secret }: News) => {
+  const hear = ({ from, shared, secret, at }: StampedNews) => {
+    // Another relay may not have heard the latest yet.
+    if (at < (latest.get(from)?.at ?? 0)) return;
     const news = { from, shared, secret };
-    latest.set(from, news);
+    latest.set(from, { news, at });
     for (const ear of [...ears]) tellEar(ear, news);
   };
 
@@ -256,7 +261,7 @@ function openLink(address: string, hello: string, patience: Patience, resolve: (
     hear(listener) {
       const ear = { listener };
       if (!isOver) ears.add(ear);
-      for (const news of [...latest.values()]) tellEar(ear, news);
+      for (const { news } of [...latest.values()]) tellEar(ear, news);
       return () => {
         ears.delete(ear);
       };
