@@ -50,7 +50,7 @@ Friends who are somewhere else need an address that leads to this computer from 
 
 `npm run build` writes a static site to `dist/`. It works from any folder, so every static host will do, for everything but tables with friends: those need something that passes the messages on.
 
-[Vercel](https://vercel.com) does that too, and its free plan is enough. Import the repository there and every push to `main` goes live, tables with friends included, with nothing to set up. The free plan covers roughly 180 hours of open tables a month, and if they are used up, Vercel can pause the site until the next month. So a table where nothing has happened for 20 minutes is disconnected, and comes back with the next tap.
+[Vercel](https://vercel.com) does that too, and its free plan is enough. Import the repository there and every push to `main` goes live, tables with friends included, with nothing to set up. The free plan covers roughly 100 to 180 hours a month in which somebody is at a table with friends. Playing alone costs nothing of that. A table where nothing has happened for 20 minutes is disconnected to save hours, and comes back with the next tap. If the hours are used up, Vercel can pause everything in the account, other sites included, for about 30 days, and you may have to ask its support to end that. *Usage* in your Vercel dashboard shows how much is left.
 
 Anywhere else, tables with friends need `npm start` or another place that runs Node.js. On an iPhone, open the site in Safari and choose *Share → Add to Home Screen* to get it full screen. From a host with https, it opens without a connection as well after the first visit.
 

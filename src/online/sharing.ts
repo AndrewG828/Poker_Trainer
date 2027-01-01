@@ -47,23 +47,26 @@ interface Sheet {
   readonly members: Readonly<Record<PeerId, Known>>;
 }
 
+/** Every look and every writing down counts against what a host gives for free in a month. */
 const PACE = {
   /** Between two looks at the sheet while no other relay is there. */
   alone: 1000,
-  together: 500,
+  together: 1000,
   /** The same while something is going on, and for how long that lasts after the last news. */
-  busy: 200,
-  calm: 3000,
+  busy: 300,
+  calm: 1500,
   /** Between two looks when there is something new to say. */
   hurry: 40,
   /** A relay in company writes at least this often, to show that it is still there. */
-  beat: 2000,
+  beat: 4500,
   /** One that is alone does it for the shelf, which forgets what nobody touches. */
   refresh: 180_000,
   /** After so much silence a relay counts as gone. */
-  silence: 7000,
+  silence: 12_000,
   /** The same for one that was on the sheet before this one came. It may have been gone for long. */
-  firstSilence: 2500,
+  firstSilence: 3000,
+  /** The shelf itself has this long for an answer. */
+  answer: 3000,
 };
 
 export type Pace = typeof PACE;
@@ -128,7 +131,7 @@ export function share({ me, key, shelf, known, learn, pace: change }: SharingOpt
   /** Null when the shelf is out of order, or does not answer in time. */
   const inTime = <T>(work: Promise<T>): Promise<T | null> => {
     let patience: ReturnType<typeof setTimeout> | undefined;
-    const tooLate = new Promise<null>((resolve) => (patience = setTimeout(() => resolve(null), pace.silence / 2)));
+    const tooLate = new Promise<null>((resolve) => (patience = setTimeout(() => resolve(null), pace.answer)));
     return Promise.race([work.catch(() => null), tooLate]).finally(() => clearTimeout(patience));
   };
 

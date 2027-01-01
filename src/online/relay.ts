@@ -8,7 +8,7 @@ import type { Duplex } from 'node:stream';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { isOnlyHere, networkAddress } from './address.ts';
 import { KEY_IN_USE, type News, type PeerId } from './link.ts';
-import { share, stampAfter, type Known, type Pace, type Place, type Shelf, type Sharing, type Told } from './sharing.ts';
+import { share, stampAfter, type Known, type Pace, type Place, type RelayId, type Shelf, type Sharing, type Told } from './sharing.ts';
 
 export type ToRelay =
   /** `page` is another one after every load, so that a page can take the place of its own lost connection and of no other. */
@@ -22,7 +22,7 @@ export type FromRelay =
   | { readonly kind: 'refused'; readonly why: string }
   | { readonly kind: 'present'; readonly present: readonly PeerId[] }
   | ({ readonly kind: 'news' } & News)
-  /** This connection will soon be cut. The page should open another one, which takes its place. */
+  /** The page should open another connection, which takes the place of this one: because the host will soon cut it, or to get to the relay where the others are. */
   | { readonly kind: 'renew' }
   | { readonly kind: 'pong' };
 
@@ -60,6 +60,8 @@ export interface RelayOptions {
   readonly quietMs?: number;
   /** What this relay shares with others that run beside it. Asked for anew with every connection, for it may belong to one. */
   readonly openShelf?: () => Shelf;
+  /** This long a relay waits before it asks once more those who are not where the others are. The longest wait, after many in vain. */
+  readonly gatherMs?: number;
   readonly pace?: Partial<Pace>;
 }
 
@@ -86,6 +88,9 @@ interface Table {
   sharing: Sharing | null;
   /** What the others have last heard of who is there. */
   announced: string;
+  /** When to ask those here to come to the others, and how long to wait after that. */
+  gatherAt: number;
+  gatherPause: number;
 }
 
 interface Seat {
@@ -155,8 +160,8 @@ function isFromOwnPage({ headers }: IncomingMessage): boolean {
 const hostnameOf = ({ headers }: IncomingMessage): string => (URL.canParse(`http://${headers.host}`) ? new URL(`http://${headers.host}`).hostname : '');
 
 /** `server` is the one the page comes from. All its other connections stay as they are. */
-export function attachRelay(server: EventEmitter & { address?(): AddressInfo | string | null }, { beatMs = 5000, answerMs = 2000, keepMs = 600_000, lifeMs = Infinity, quietMs = Infinity, openShelf, pace }: RelayOptions = {}): Relay {
-  const me = randomUUID();
+export function attachRelay(server: EventEmitter & { address?(): AddressInfo | string | null }, { beatMs = 5000, answerMs = 2000, keepMs = 600_000, lifeMs = Infinity, quietMs = Infinity, openShelf, gatherMs = 300_000, pace }: RelayOptions = {}): Relay {
+  const me: RelayId = randomUUID();
   const tables = new Map<string, Table>();
   const lines = new Set<Line>();
   let shelf: Shelf | null = null;
@@ -178,6 +183,26 @@ export function attachRelay(server: EventEmitter & { address?(): AddressInfo | s
     if (present.join() === table.announced) return;
     table.announced = present.join();
     for (const { line } of table.members.values()) if (line && line !== except) send(line, { kind: 'present', present });
+  };
+
+  /** The relay where most of them are. */
+  const homeOf = (table: Table): RelayId => {
+    const crowds = new Map([[me, 0]]);
+    for (const member of table.members.values()) if (isPresent(table, member)) crowds.set(member.place.relay, (crowds.get(member.place.relay) ?? 0) + 1);
+    const most = Math.max(...crowds.values());
+    return [...crowds.keys()].filter((relay) => crowds.get(relay) === most).sort()[0];
+  };
+
+  /** A new connection may lead to any relay. A table that is at one alone hardly needs the shelf, and hears everything at once. */
+  const gather = (table: Table, now: number) => {
+    if (homeOf(table) === me) {
+      table.gatherPause = beatMs;
+      table.gatherAt = now + beatMs;
+    } else if (now >= table.gatherAt) {
+      table.gatherPause = Math.min(gatherMs, table.gatherPause * 2);
+      table.gatherAt = now + table.gatherPause;
+      for (const line of table.lines) if (line.seat) send(line, { kind: 'renew' });
+    }
   };
 
   const lastNewsAt = ({ members }: Table): number => Math.max(...[...members.values()].flatMap(({ place, told }) => [place.since, told?.since ?? 0]));
@@ -283,7 +308,7 @@ export function attachRelay(server: EventEmitter & { address?(): AddressInfo | s
   const tableFor = (code: string): Table | null => {
     const found = tables.get(code);
     if (found || tables.size >= TABLES) return found ?? null;
-    const table: Table = { code, members: new Map(), lines: new Set(), sharing: null, announced: '' };
+    const table: Table = { code, members: new Map(), lines: new Set(), sharing: null, announced: '', gatherAt: performance.now() + beatMs, gatherPause: beatMs };
     if (openShelf) table.sharing = sharingOf(table);
     tables.set(code, table);
     return table;
@@ -409,6 +434,7 @@ export function attachRelay(server: EventEmitter & { address?(): AddressInfo | s
     }
     for (const table of tables.values()) {
       if (table.members.size > 0 && Date.now() - lastNewsAt(table) > quietMs) for (const line of [...table.lines]) if (line.seat) hangUp(line, QUIET);
+      gather(table, now);
       for (const member of table.members.values()) {
         if (isPresent(table, member)) member.hereAt = now;
         else if (member.hereAt < now - keepMs) table.members.delete(member.id);

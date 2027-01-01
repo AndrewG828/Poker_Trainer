@@ -7,7 +7,7 @@ import { KEY_IN_USE, type News, type PeerId } from './link';
 import { attachRelay, QUIET, REPLACED, type FromRelay, type Relay, type RelayOptions } from './relay';
 import type { Pace, Shelf } from './sharing';
 
-const QUICK: Partial<Pace> = { alone: 40, together: 20, busy: 8, calm: 50, hurry: 3, beat: 60, refresh: 400, silence: 250, firstSilence: 120 };
+const QUICK: Partial<Pace> = { alone: 40, together: 20, busy: 8, calm: 50, hurry: 3, beat: 60, refresh: 400, silence: 250, firstSilence: 120, answer: 100 };
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const soon = (check: () => void) => vi.waitFor(check, { interval: 3, timeout: 3000 });
@@ -73,7 +73,7 @@ class Guest {
   code: number | null = null;
   me: PeerId = '';
   why = '';
-  isAskedToRenew = false;
+  renewals = 0;
 
   constructor(
     house: number,
@@ -97,7 +97,11 @@ class Guest {
     if (message.kind === 'joined' || message.kind === 'present') this.seen.push(message.present);
     if (message.kind === 'news') this.news.push(message);
     if (message.kind === 'refused') this.why = message.why;
-    if (message.kind === 'renew') this.isAskedToRenew = true;
+    if (message.kind === 'renew') this.renewals++;
+  }
+
+  get isAskedToRenew() {
+    return this.renewals > 0;
   }
 
   tell(shared: unknown, secrets?: Record<PeerId, unknown>) {
@@ -218,6 +222,43 @@ it('asks for a new connection before the host cuts the old one', async () => {
   expect(anna.isAskedToRenew).toBe(false);
   await soon(() => expect(anna.isAskedToRenew).toBe(true));
   expect(anna.code).toBeNull();
+});
+
+describe('friends at several relays', () => {
+  /** Does what the page does, and the host sends it wherever it likes. */
+  async function wander(guest: Guest, house: () => number): Promise<Guest> {
+    while (!guest.isAskedToRenew) await pause(5);
+    const next = await join(house(), guest.key, guest.page);
+    await soon(() => expect(guest.code).toBe(REPLACED));
+    return next;
+  }
+
+  it('come to the one where most of them are, and then hardly anything is written down', async () => {
+    await build(3, { beatMs: 80 });
+    const [anna, ben] = [await join(0, 'anna'), await join(0, 'ben')];
+    let [cleo, dora] = await Promise.all([join(1, 'cleo'), join(2, 'dora')]);
+    for (const guest of [anna, ben, cleo, dora]) await sees(guest, anna, ben, cleo, dora);
+    let tries = 0;
+    [cleo, dora] = await Promise.all([wander(cleo, () => 2), wander(dora, () => 0)]);
+    cleo = await wander(cleo, () => [1, 0][Math.min(1, tries++)]);
+    if (tries === 1) cleo = await wander(cleo, () => 0);
+    for (const guest of [anna, ben, cleo, dora]) await sees(guest, anna, ben, cleo, dora);
+    await pause(400);
+    const before = shelf.writes;
+    await pause(400);
+    expect(shelf.writes - before).toBeLessThanOrEqual(1);
+    expect([anna, ben, cleo, dora].map(({ isAskedToRenew, code }) => [isAskedToRenew, code])).toEqual(Array(4).fill([false, null]));
+  });
+
+  it('are asked less and less often when it is in vain', async () => {
+    await build(2, { gatherMs: 400 });
+    const guests = [await join(0, 'anna'), await join(1, 'ben')];
+    await pause(1500);
+    const [home, away] = guests.sort((a, b) => a.renewals - b.renewals);
+    expect(home.renewals).toBe(0);
+    expect(away.renewals).toBeGreaterThanOrEqual(3);
+    expect(away.renewals).toBeLessThanOrEqual(5);
+  });
 });
 
 describe('a quiet table', () => {
