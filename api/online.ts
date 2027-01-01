@@ -12,15 +12,14 @@ const KEEP_MINUTES = 10;
 function openShelf(): Shelf {
   const inRequest = AsyncLocalStorage.snapshot();
   const cache = getCache();
-  const hold = <T>(start: () => Promise<T>): Promise<T> =>
-    inRequest(() => {
-      const work = start();
-      waitUntil(work);
-      return work;
-    });
   return {
-    get: (key) => hold(() => cache.get(key)),
-    set: (key, value) => hold(() => cache.set(key, value, { ttl: KEEP_MINUTES * 60 })),
+    get: (key) => inRequest(() => cache.get(key)),
+    set: (key, value) => inRequest(() => cache.set(key, value, { ttl: KEEP_MINUTES * 60 })),
+    hold(work) {
+      // The one that has just ended, and the latest.
+      waitUntil(work);
+      inRequest(() => waitUntil(work));
+    },
   };
 }
 

@@ -11,6 +11,8 @@ export interface Shelf {
   /** Null when there is nothing, or when that cannot be found out. */
   get(key: string): Promise<unknown>;
   set(key: string, value: unknown): Promise<unknown>;
+  /** Keeps the relay awake until this is done, where the host puts it to sleep as soon as nobody is connected. */
+  hold?(work: Promise<void>): void;
 }
 
 export type RelayId = string;
@@ -48,7 +50,10 @@ interface Sheet {
 const PACE = {
   /** Between two looks at the sheet while no other relay is there. */
   alone: 1000,
-  together: 250,
+  together: 500,
+  /** The same while something is going on, and for how long that lasts after the last news. */
+  busy: 200,
+  calm: 3000,
   /** Between two looks when there is something new to say. */
   hurry: 40,
   /** A relay in company writes at least this often, to show that it is still there. */
@@ -62,6 +67,9 @@ const PACE = {
 };
 
 export type Pace = typeof PACE;
+
+/** How often a relay that goes says so, if others write over it. */
+const GOODBYES = 6;
 
 /** Later than `before`, whatever the clock of this relay says. */
 export const stampAfter = (before: number): number => Math.max(Date.now(), before + 1);
@@ -85,8 +93,8 @@ interface SharingOptions {
 }
 
 export interface Sharing {
-  /** Comes when all the other relays have said what they know, or have been silent for too long. */
-  readonly met: Promise<void>;
+  /** Somebody is connected to this relay. Comes when all the others have said what they know, or have been silent for too long. */
+  start(): Promise<void>;
   /** Whether another relay is there. */
   hears(relay: RelayId): boolean;
   /** Something is new here. */
@@ -105,49 +113,62 @@ export function share({ me, key, shelf, known, learn, pace: change }: SharingOpt
   const others = new Map<RelayId, Other>();
   let beat = 0;
   let writtenAt = -Infinity;
+  let newsAt = -Infinity;
   let isFirstLook = true;
-  let isLooking = false;
   let isHurried = false;
-  let isOver = false;
+  let isOn = false;
+  let looking: Promise<void> | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let met = Promise.resolve();
   let meet = (): void => {};
-  const met = new Promise<void>((resolve) => (meet = resolve));
 
   const isSilent = ({ heardAt, hasSpoken }: Other) => performance.now() - heardAt > (hasSpoken ? pace.silence : pace.firstSilence);
   const company = () => [...others].filter(([, other]) => !isSilent(other));
 
+  /** Null when the shelf is out of order, or does not answer in time. */
+  const inTime = <T>(work: Promise<T>): Promise<T | null> => {
+    let patience: ReturnType<typeof setTimeout> | undefined;
+    const tooLate = new Promise<null>((resolve) => (patience = setTimeout(() => resolve(null), pace.silence / 2)));
+    return Promise.race([work.catch(() => null), tooLate]).finally(() => clearTimeout(patience));
+  };
+
   const read = async (): Promise<Sheet> => {
-    const sheet = await shelf().get(key).catch(() => null);
+    const sheet = await inTime(shelf().get(key));
     return isSheet(sheet) ? sheet : EMPTY;
   };
 
   const write = async (relays: Sheet['relays'], members: Sheet['members']): Promise<void> => {
     writtenAt = performance.now();
-    await shelf().set(key, { relays, members } satisfies Sheet).catch(() => {});
+    await inTime(shelf().set(key, { relays, members } satisfies Sheet));
   };
 
-  const countOthers = ({ relays }: Sheet) => {
-    const now = performance.now();
+  /** True when one has come that waits for an answer. */
+  const countOthers = ({ relays }: Sheet): boolean => {
+    const [now, before] = [performance.now(), others.size];
     for (const [id, count] of Object.entries(relays)) {
       const other = others.get(id);
       if (id === me || other?.beat === count) continue;
       others.set(id, { beat: count, heardAt: now, hasSpoken: !isFirstLook });
     }
+    const hasCome = others.size > before;
     // One that is still on the sheet would count as a new one.
     for (const [id, other] of others) if (!(id in relays) && isSilent(other)) others.delete(id);
     isFirstLook = false;
+    return hasCome;
   };
 
   const look = async (): Promise<void> => {
     const sheet = await read();
-    countOthers(sheet);
+    const hasCome = countOthers(sheet);
+    const before = known();
+    if (Object.entries(sheet.members).some(([id, one]) => isNewer(one, before[id]))) newsAt = performance.now();
     learn(sheet.members);
     const there = company();
     if (there.every(([, { hasSpoken }]) => hasSpoken)) meet();
-    if (isOver) return;
+    if (!isOn) return;
     const [all, age] = [known(), performance.now() - writtenAt];
     const isOutOfDate = there.length > 0
-      ? sheet.relays[me] !== beat || age > pace.beat || Object.entries(all).some(([id, one]) => isNewer(one, sheet.members[id]))
+      ? hasCome || sheet.relays[me] !== beat || age > pace.beat || Object.entries(all).some(([id, one]) => isNewer(one, sheet.members[id]))
       : sheet.relays[me] === undefined || age > pace.refresh || Object.keys(sheet.relays).length > 1 || Object.keys(sheet.members).length > 0;
     if (!isOutOfDate) return;
     beat++;
@@ -157,44 +178,61 @@ export function share({ me, key, shelf, known, learn, pace: change }: SharingOpt
 
   /** What is known has to outlast this relay, for those who come back to another one. */
   const sayGoodbye = async (): Promise<void> => {
-    countOthers(await read());
-    await write(Object.fromEntries(company().map(([id, other]) => [id, other.beat])), known());
+    await looking;
+    for (let attempt = 0; attempt < GOODBYES && !isOn; attempt++) {
+      const sheet = await read();
+      countOthers(sheet);
+      learn(sheet.members);
+      const all = known();
+      if (sheet.relays[me] === undefined && !Object.entries(all).some(([id, one]) => isNewer(one, sheet.members[id]))) return;
+      await write(Object.fromEntries(company().map(([id, other]) => [id, other.beat])), all);
+      await new Promise((resolve) => setTimeout(resolve, pace.busy));
+    }
   };
 
   const wait = () => {
     clearTimeout(timer);
-    const ms = isHurried ? pace.hurry : company().length > 0 ? pace.together : pace.alone;
+    const isBusy = performance.now() - newsAt < pace.calm;
+    const ms = isHurried ? pace.hurry : company().length === 0 ? pace.alone : isBusy ? pace.busy : pace.together;
     // Two that always look at the same time would write over each other every time.
-    timer = setTimeout(() => void go(), ms * (0.75 + Math.random() / 2));
+    timer = setTimeout(go, ms * (0.75 + Math.random() / 2));
   };
 
-  const go = async (): Promise<void> => {
-    [isLooking, isHurried] = [true, false];
-    await look();
-    isLooking = false;
-    if (isOver) await sayGoodbye();
-    else wait();
+  const go = () => {
+    isHurried = false;
+    looking = look().then(() => {
+      looking = null;
+      if (isOn) wait();
+    });
   };
-
-  void go();
 
   return {
-    met,
+    start() {
+      if (isOn) return met;
+      isOn = isFirstLook = true;
+      others.clear();
+      met = new Promise((resolve) => (meet = resolve));
+      // One that is still under way goes on by itself.
+      if (!looking) go();
+      return met;
+    },
     hears(relay) {
       const other = others.get(relay);
       return other !== undefined && other.hasSpoken && !isSilent(other);
     },
     touch() {
-      if (isOver || isHurried || company().length === 0) return;
+      if (!isOn || isHurried || company().length === 0) return;
       isHurried = true;
-      if (!isLooking) wait();
+      newsAt = performance.now();
+      if (!looking) wait();
     },
     stop() {
-      if (isOver) return;
-      isOver = true;
+      if (!isOn) return;
+      isOn = false;
       clearTimeout(timer);
       meet();
-      if (!isLooking) void sayGoodbye();
+      const goodbye = sayGoodbye();
+      shelf().hold?.(goodbye);
     },
   };
 }

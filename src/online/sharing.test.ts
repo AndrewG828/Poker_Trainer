@@ -7,7 +7,7 @@ import { KEY_IN_USE, type News, type PeerId } from './link';
 import { attachRelay, QUIET, REPLACED, type FromRelay, type Relay, type RelayOptions } from './relay';
 import type { Pace, Shelf } from './sharing';
 
-const QUICK: Partial<Pace> = { alone: 40, together: 12, hurry: 3, beat: 60, refresh: 400, silence: 250, firstSilence: 120 };
+const QUICK: Partial<Pace> = { alone: 40, together: 20, busy: 8, calm: 50, hurry: 3, beat: 60, refresh: 400, silence: 250, firstSilence: 120 };
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const soon = (check: () => void) => vi.waitFor(check, { interval: 3, timeout: 3000 });
@@ -51,8 +51,8 @@ const frozen = new Set<number>();
 
 function shelfFor(house: number): Shelf {
   const own = shelf;
-  const orNever = async <T>(work: Promise<T>) => (frozen.has(house) ? new Promise<never>(() => {}) : work);
-  return { get: (key) => orNever(own.get(key)), set: (key, value) => orNever(own.set(key, value)) };
+  const orNever = <T>(work: () => Promise<T>) => (frozen.has(house) ? new Promise<never>(() => {}) : work());
+  return { get: (key) => orNever(() => own.get(key)), set: (key, value) => orNever(() => own.set(key, value)) };
 }
 
 async function build(count: number, options: RelayOptions = {}) {
@@ -222,7 +222,7 @@ it('asks for a new connection before the host cuts the old one', async () => {
 
 describe('a quiet table', () => {
   it('is put down, even if its connections are renewed again and again', async () => {
-    await build(2, { quietMs: 400, beatMs: 50 });
+    await build(2, { quietMs: 400, beatMs: 100 });
     let [anna, ben] = [await join(0, 'anna'), await join(1, 'ben')];
     anna.tell('your turn');
     const startedAt = performance.now();
@@ -265,9 +265,10 @@ describe('the shelf', () => {
     expect([...shelf.sheets.values()].join()).not.toContain(anna.me);
   });
 
-  it('can be out of order, and then each relay goes on alone', async () => {
+  it.each(['fails', 'never answers'])('can be out of order, and then each relay goes on alone: it %s', async (how) => {
     await build(1);
-    shelf.isBroken = true;
+    if (how === 'fails') shelf.isBroken = true;
+    else frozen.add(0);
     const [anna, ben] = [await join(0, 'anna'), await join(0, 'ben')];
     await sees(anna, ben);
     anna.tell('hello');

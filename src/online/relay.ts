@@ -194,7 +194,6 @@ export function attachRelay(server: EventEmitter & { address?(): AddressInfo | s
     table.lines.delete(line);
     if (table.lines.size > 0) return;
     table.sharing?.stop();
-    table.sharing = null;
     if (table.members.size === 0) tables.delete(table.code);
   };
 
@@ -271,19 +270,8 @@ export function attachRelay(server: EventEmitter & { address?(): AddressInfo | s
     announce(table);
   };
 
-  const tableFor = (code: string): Table | null => {
-    const found = tables.get(code);
-    if (found || tables.size >= TABLES) return found ?? null;
-    const table: Table = { code, members: new Map(), lines: new Set(), sharing: null, announced: '' };
-    tables.set(code, table);
-    return table;
-  };
-
-  const enter = (line: Line, table: Table) => {
-    line.table = table;
-    table.lines.add(line);
-    if (!openShelf || table.sharing) return;
-    table.sharing = share({
+  const sharingOf = (table: Table): Sharing =>
+    share({
       me,
       key: `poker-trainer/1/${table.code}`,
       shelf: () => shelf!,
@@ -291,6 +279,14 @@ export function attachRelay(server: EventEmitter & { address?(): AddressInfo | s
       learn: (members) => learn(table, members),
       pace,
     });
+
+  const tableFor = (code: string): Table | null => {
+    const found = tables.get(code);
+    if (found || tables.size >= TABLES) return found ?? null;
+    const table: Table = { code, members: new Map(), lines: new Set(), sharing: null, announced: '' };
+    if (openShelf) table.sharing = sharingOf(table);
+    tables.set(code, table);
+    return table;
   };
 
   const sitDown = (line: Line, table: Table, id: PeerId) => {
@@ -334,8 +330,9 @@ export function attachRelay(server: EventEmitter & { address?(): AddressInfo | s
   const join = async (line: Line, code: string, id: PeerId) => {
     const table = tableFor(code);
     if (!table) return refuse(line, 'There are too many tables right now.');
-    enter(line, table);
-    await table.sharing?.met;
+    line.table = table;
+    table.lines.add(line);
+    await table.sharing?.start();
     if (!(await isFree(table, id, line.page))) return refuse(line, KEY_IN_USE);
     if (line.table !== table || line.socket.readyState !== line.socket.OPEN) return;
     if (!table.members.has(id) && !makeRoom(table)) refuse(line, 'This table is full.');
@@ -411,7 +408,7 @@ export function attachRelay(server: EventEmitter & { address?(): AddressInfo | s
       }
     }
     for (const table of tables.values()) {
-      if (table.members.size > 0 && Date.now() - lastNewsAt(table) > quietMs) for (const line of [...table.lines]) hangUp(line, QUIET);
+      if (table.members.size > 0 && Date.now() - lastNewsAt(table) > quietMs) for (const line of [...table.lines]) if (line.seat) hangUp(line, QUIET);
       for (const member of table.members.values()) {
         if (isPresent(table, member)) member.hereAt = now;
         else if (member.hereAt < now - keepMs) table.members.delete(member.id);
