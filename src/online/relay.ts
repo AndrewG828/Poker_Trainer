@@ -1,5 +1,5 @@
 /** Passes on what the devices at a table tell each other. It runs beside the page (see relayPlugin.ts) and knows nothing about poker. */
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { EventEmitter } from 'node:events';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -8,6 +8,7 @@ import type { Duplex } from 'node:stream';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { isOnlyHere, networkAddress } from './address.ts';
 import { KEY_IN_USE, type News, type PeerId } from './link.ts';
+import { share, stampAfter, type Known, type Pace, type Place, type Shelf, type Sharing, type Told } from './sharing.ts';
 
 export type ToRelay =
   /** `page` is another one after every load, so that a page can take the place of its own lost connection and of no other. */
@@ -21,6 +22,8 @@ export type FromRelay =
   | { readonly kind: 'refused'; readonly why: string }
   | { readonly kind: 'present'; readonly present: readonly PeerId[] }
   | ({ readonly kind: 'news' } & News)
+  /** This connection will soon be cut. The page should open another one, which takes its place. */
+  | { readonly kind: 'renew' }
   | { readonly kind: 'pong' };
 
 /** What a page hears that asks for a relay. `host` is where other devices find it, when the page was opened under a name that only works here. */
@@ -32,6 +35,8 @@ export interface RelayAnswer {
 /** How a connection ends when the same page has opened another one. */
 export const REPLACED = 4000;
 const REFUSED = 4001;
+/** How all connections to a table end where nothing has happened for a long time. */
+export const QUIET = 4002;
 const MALFORMED = 1008;
 
 const LONGEST_MESSAGE = 32 * 1024;
@@ -49,6 +54,13 @@ export interface RelayOptions {
   readonly answerMs?: number;
   /** This long the relay remembers what somebody told who has gone. */
   readonly keepMs?: number;
+  /** After this long a connection has to be renewed, where the host would cut it. */
+  readonly lifeMs?: number;
+  /** After this long without news a table is disconnected, where connections cost something. */
+  readonly quietMs?: number;
+  /** What this relay shares with others that run beside it. Asked for anew with every connection, for it may belong to one. */
+  readonly openShelf?: () => Shelf;
+  readonly pace?: Partial<Pace>;
 }
 
 export interface Relay {
@@ -57,22 +69,23 @@ export interface Relay {
   close(): void;
 }
 
-/** What somebody told last, as JSON. */
-interface Told {
-  readonly shared: string;
-  readonly secrets: ReadonlyMap<PeerId, string>;
-}
-
 interface Member {
   readonly id: PeerId;
+  /** Null while this one is gone, or connected to another relay. */
   line: Line | null;
+  place: Place;
   told: Told | null;
-  goneAt: number;
+  hereAt: number;
 }
 
 interface Table {
   readonly code: string;
   readonly members: Map<PeerId, Member>;
+  /** Everybody who is connected to this relay, or about to be. */
+  readonly lines: Set<Line>;
+  sharing: Sharing | null;
+  /** What the others have last heard of who is there. */
+  announced: string;
 }
 
 interface Seat {
@@ -82,9 +95,12 @@ interface Seat {
 
 interface Line {
   readonly socket: WebSocket;
+  readonly since: number;
   page: string;
+  table: Table | null;
   seat: Seat | null;
   hasAsked: boolean;
+  isOld: boolean;
   missedBeats: number;
 }
 
@@ -108,11 +124,11 @@ function parse(text: string): ToRelay | null {
 }
 
 /** Null when it is nested too deeply to be written down again. */
-function written(shared: unknown, secrets: Readonly<Record<PeerId, unknown>>): Told | null {
+function written(shared: unknown, secrets: Readonly<Record<PeerId, unknown>>): Omit<Told, 'at' | 'since'> | null {
   try {
     return {
       shared: JSON.stringify(shared ?? null),
-      secrets: new Map(Object.entries(secrets).map(([id, secret]) => [id, JSON.stringify(secret)])),
+      secrets: Object.entries(secrets).map(([id, secret]) => [id, JSON.stringify(secret)]),
     };
   } catch {
     return null;
@@ -121,7 +137,7 @@ function written(shared: unknown, secrets: Readonly<Record<PeerId, unknown>>): T
 
 /** The only place where a secret goes out. */
 function newsFor(listener: PeerId, from: PeerId, { shared, secrets }: Told): string {
-  const secret = secrets.get(listener);
+  const secret = secrets.find(([id]) => id === listener)?.[1];
   return `{"kind":"news","from":"${from}","shared":${shared}${secret === undefined ? '' : `,"secret":${secret}`}}`;
 }
 
@@ -139,9 +155,11 @@ function isFromOwnPage({ headers }: IncomingMessage): boolean {
 const hostnameOf = ({ headers }: IncomingMessage): string => (URL.canParse(`http://${headers.host}`) ? new URL(`http://${headers.host}`).hostname : '');
 
 /** `server` is the one the page comes from. All its other connections stay as they are. */
-export function attachRelay(server: EventEmitter & { address?(): AddressInfo | string | null }, { beatMs = 5000, answerMs = 2000, keepMs = 600_000 }: RelayOptions = {}): Relay {
+export function attachRelay(server: EventEmitter & { address?(): AddressInfo | string | null }, { beatMs = 5000, answerMs = 2000, keepMs = 600_000, lifeMs = Infinity, quietMs = Infinity, openShelf, pace }: RelayOptions = {}): Relay {
+  const me = randomUUID();
   const tables = new Map<string, Table>();
   const lines = new Set<Line>();
+  let shelf: Shelf | null = null;
   const sockets = new WebSocketServer({ noServer: true, clientTracking: false, maxPayload: LONGEST_MESSAGE });
 
   const sendText = ({ socket }: Line, text: string) => {
@@ -150,27 +168,48 @@ export function attachRelay(server: EventEmitter & { address?(): AddressInfo | s
   };
   const send = (line: Line, message: FromRelay) => sendText(line, JSON.stringify(message));
 
+  const isPresent = ({ sharing }: Table, { line, place }: Member): boolean => line !== null || (place.isHere && place.relay !== me && (sharing?.hears(place.relay) ?? false));
+
   /** Always in the same order, so that nothing changes for the others when somebody is back at once. */
-  const presentAt = ({ members }: Table) => [...members.values()].flatMap(({ id, line }) => (line ? [id] : [])).sort();
+  const presentAt = (table: Table) => [...table.members.values()].flatMap((member) => (isPresent(table, member) ? [member.id] : [])).sort();
 
   const announce = (table: Table, except?: Line) => {
     const present = presentAt(table);
+    if (present.join() === table.announced) return;
+    table.announced = present.join();
     for (const { line } of table.members.values()) if (line && line !== except) send(line, { kind: 'present', present });
   };
 
-  const forget = (table: Table, member: Member) => {
-    table.members.delete(member.id);
+  const lastNewsAt = ({ members }: Table): number => Math.max(...[...members.values()].flatMap(({ place, told }) => [place.since, told?.since ?? 0]));
+
+  const passOn = (table: Table, member: Member, told: Told) => {
+    member.told = told;
+    for (const { id, line } of table.members.values()) if (line && id !== member.id) sendText(line, newsFor(id, member.id, told));
+  };
+
+  const leaveTable = (line: Line) => {
+    const { table } = line;
+    if (!table) return;
+    line.table = null;
+    table.lines.delete(line);
+    if (table.lines.size > 0) return;
+    table.sharing?.stop();
+    table.sharing = null;
     if (table.members.size === 0) tables.delete(table.code);
   };
 
   const standUp = (line: Line) => {
-    if (!line.seat) return;
-    const { table, member } = line.seat;
-    line.seat = null;
-    member.line = null;
-    member.goneAt = performance.now();
-    if (!member.told) forget(table, member);
-    announce(table);
+    if (line.seat) {
+      const { table, member } = line.seat;
+      line.seat = null;
+      member.line = null;
+      member.place = { ...member.place, isHere: false, at: stampAfter(member.place.at) };
+      member.hereAt = performance.now();
+      if (!member.told && !table.sharing) table.members.delete(member.id);
+      announce(table);
+      table.sharing?.touch();
+    }
+    leaveTable(line);
   };
 
   const hangUp = (line: Line, reason: number) => {
@@ -199,44 +238,108 @@ export function attachRelay(server: EventEmitter & { address?(): AddressInfo | s
   /** A table remembers those who have gone only as long as nobody needs the place. */
   const makeRoom = (table: Table): boolean => {
     if (table.members.size < MEMBERS) return true;
-    const [longestGone] = [...table.members.values()].filter((member) => !member.line).sort((a, b) => a.goneAt - b.goneAt);
+    const [longestGone] = [...table.members.values()].filter((member) => !isPresent(table, member)).sort((a, b) => a.hereAt - b.hereAt);
     if (longestGone) table.members.delete(longestGone.id);
     return longestGone !== undefined;
   };
 
+  /** Another relay has newer news of where somebody is. */
+  const move = (member: Member, place: Place) => {
+    const { line } = member;
+    if (line && !place.isHere) {
+      member.place = { ...member.place, at: stampAfter(place.at) };
+      return;
+    }
+    member.place = place;
+    member.hereAt = performance.now();
+    if (!line) return;
+    [line.seat, member.line] = [null, null];
+    if (line.page === place.page) line.socket.close(REPLACED);
+    else refuse(line, KEY_IN_USE);
+    leaveTable(line);
+  };
+
+  const learn = (table: Table, members: Readonly<Record<PeerId, Known>>) => {
+    for (const [id, { place, told }] of Object.entries(members)) {
+      let member = table.members.get(id);
+      if (!member) {
+        if (!makeRoom(table)) continue;
+        table.members.set(id, (member = { id, line: null, place, told: null, hereAt: performance.now() }));
+      } else if (place.at > member.place.at) move(member, place);
+      if (told && told.at > (member.told?.at ?? 0)) passOn(table, member, told);
+    }
+    announce(table);
+  };
+
+  const tableFor = (code: string): Table | null => {
+    const found = tables.get(code);
+    if (found || tables.size >= TABLES) return found ?? null;
+    const table: Table = { code, members: new Map(), lines: new Set(), sharing: null, announced: '' };
+    tables.set(code, table);
+    return table;
+  };
+
+  const enter = (line: Line, table: Table) => {
+    line.table = table;
+    table.lines.add(line);
+    if (!openShelf || table.sharing) return;
+    table.sharing = share({
+      me,
+      key: `poker-trainer/1/${table.code}`,
+      shelf: () => shelf!,
+      known: () => Object.fromEntries([...table.members].map(([id, { place, told }]) => [id, { place, told }])),
+      learn: (members) => learn(table, members),
+      pace,
+    });
+  };
+
   const sitDown = (line: Line, table: Table, id: PeerId) => {
-    const member = table.members.get(id) ?? { id, line: null, told: null, goneAt: 0 };
+    const gone: Place = { relay: me, page: line.page, isHere: false, at: 0, since: 0 };
+    const member = table.members.get(id) ?? { id, line: null, place: gone, told: null, hereAt: 0 };
     const before = member.line;
-    tables.set(table.code, table);
+    const since = isPresent(table, member) ? member.place.since : Date.now();
     table.members.set(id, member);
     member.line = line;
+    member.place = { relay: me, page: line.page, isHere: true, at: stampAfter(member.place.at), since };
     line.seat = { table, member };
+    const news = [...table.members.values()].flatMap((other) => (other !== member && other.told ? newsFor(id, other.id, other.told) : []));
+    sendText(line, `{"kind":"joined","me":"${id}","present":${JSON.stringify(presentAt(table))},"longest":${LONGEST_MESSAGE},"news":[${news.join()}]}`);
     if (before) {
       before.seat = null;
       before.socket.close(REPLACED);
+      leaveTable(before);
     }
-    const news = [...table.members.values()].flatMap((other) => (other !== member && other.told ? newsFor(id, other.id, other.told) : []));
-    sendText(line, `{"kind":"joined","me":"${id}","present":${JSON.stringify(presentAt(table))},"longest":${LONGEST_MESSAGE},"news":[${news.join()}]}`);
-    if (!before) announce(table, line);
+    announce(table, line);
+    table.sharing?.touch();
+  };
+
+  /** Whether the place of somebody can go to another page: because they are gone, or the connection is dead. */
+  const isFree = async (table: Table, id: PeerId, page: string): Promise<boolean> => {
+    for (const until = performance.now() + answerMs; ; ) {
+      const member = table.members.get(id);
+      if (!member || member.place.page === page || !isPresent(table, member)) return true;
+      const { line } = member;
+      if (!line) {
+        // The one at the other relay may have closed just now.
+        if (performance.now() > until) return false;
+        await new Promise((resolve) => setTimeout(resolve, answerMs / 20));
+      } else if (await isAlive(line)) return false;
+      else {
+        standUp(line);
+        line.socket.terminate();
+      }
+    }
   };
 
   const join = async (line: Line, code: string, id: PeerId) => {
-    const holder = () => tables.get(code)?.members.get(id)?.line;
-    for (let other = holder(); other && other.page !== line.page; other = holder()) {
-      if (await isAlive(other)) return refuse(line, KEY_IN_USE);
-      standUp(other);
-      other.socket.terminate();
-    }
-    if (line.socket.readyState !== line.socket.OPEN) return;
-    const table = tables.get(code) ?? { code, members: new Map<PeerId, Member>() };
-    if (!tables.has(code) && tables.size >= TABLES) refuse(line, 'There are too many tables right now.');
-    else if (!table.members.has(id) && !makeRoom(table)) refuse(line, 'This table is full.');
+    const table = tableFor(code);
+    if (!table) return refuse(line, 'There are too many tables right now.');
+    enter(line, table);
+    await table.sharing?.met;
+    if (!(await isFree(table, id, line.page))) return refuse(line, KEY_IN_USE);
+    if (line.table !== table || line.socket.readyState !== line.socket.OPEN) return;
+    if (!table.members.has(id) && !makeRoom(table)) refuse(line, 'This table is full.');
     else sitDown(line, table, id);
-  };
-
-  const tell = ({ table, member }: Seat, told: Told) => {
-    member.told = told;
-    for (const { id, line } of table.members.values()) if (line && id !== member.id) sendText(line, newsFor(id, member.id, told));
   };
 
   /** False when the message makes no sense at this point. */
@@ -253,12 +356,17 @@ export function attachRelay(server: EventEmitter & { address?(): AddressInfo | s
       return true;
     }
     const told = message?.kind === 'tell' && written(message.shared, message.secrets ?? {});
-    if (told) tell(line.seat, told);
-    return Boolean(told);
+    if (!told) return false;
+    const { table, member } = line.seat;
+    const since = told.shared === member.told?.shared ? member.told.since : Date.now();
+    passOn(table, member, { ...told, at: stampAfter(member.told?.at ?? 0), since });
+    table.sharing?.touch();
+    return true;
   };
 
   const welcome = (socket: WebSocket) => {
-    const line: Line = { socket, page: '', seat: null, hasAsked: false, missedBeats: 0 };
+    const line: Line = { socket, since: performance.now(), page: '', table: null, seat: null, hasAsked: false, isOld: false, missedBeats: 0 };
+    shelf = openShelf?.() ?? null;
     let allowance = MESSAGES_AT_ONCE;
     let countedAt = performance.now();
     /** Takes everything that arrives as a sign of life. False when there is nothing more to hear from this one. */
@@ -293,13 +401,22 @@ export function attachRelay(server: EventEmitter & { address?(): AddressInfo | s
   };
 
   const beat = setInterval(() => {
+    const now = performance.now();
     for (const line of lines) {
       if (line.missedBeats++ >= 2) line.socket.terminate();
       else if (line.seat) line.socket.ping();
+      if (line.seat && !line.isOld && now - line.since > lifeMs) {
+        line.isOld = true;
+        send(line, { kind: 'renew' });
+      }
     }
-    const before = performance.now() - keepMs;
     for (const table of tables.values()) {
-      for (const member of table.members.values()) if (!member.line && member.goneAt < before) forget(table, member);
+      if (table.members.size > 0 && Date.now() - lastNewsAt(table) > quietMs) for (const line of [...table.lines]) hangUp(line, QUIET);
+      for (const member of table.members.values()) {
+        if (isPresent(table, member)) member.hereAt = now;
+        else if (member.hereAt < now - keepMs) table.members.delete(member.id);
+      }
+      if (table.members.size === 0 && table.lines.size === 0) tables.delete(table.code);
     }
   }, beatMs);
   beat.unref();
@@ -313,7 +430,10 @@ export function attachRelay(server: EventEmitter & { address?(): AddressInfo | s
   const close = () => {
     clearInterval(beat);
     server.off('upgrade', onUpgrade).off('close', close);
-    for (const { socket } of lines) socket.terminate();
+    for (const line of lines) {
+      line.socket.terminate();
+      standUp(line);
+    }
   };
   server.on('upgrade', onUpgrade).on('close', close);
 

@@ -32,6 +32,7 @@ export const meIn = ({ people }: Company): Friend | undefined => people.find(({ 
 
 /** The one line that matters more than everything else while the table cannot go on. Null when it can. */
 export function interruption(company: Company): string | null {
+  if (company.isAsleep) return 'Paused after a long break. Tap to go on.';
   if (!company.isConnected) return 'Connecting again…';
   if (!company.isHostHere) return `${hostOf(company)?.name ?? 'The dealer'} has lost the connection. The table waits.`;
   return null;

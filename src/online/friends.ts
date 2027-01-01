@@ -237,9 +237,9 @@ export function createFriends({ brain, solo, find = findLines, clock = systemClo
     const look = (): void => {
       const [isUp, present] = [link.isUp.get(), link.present.get()];
       dealer?.see(isUp ? present : null);
-      player.see(isUp, host === link.me || present.includes(host));
+      player.see(isUp, host === link.me || present.includes(host), link.isAsleep.get());
     };
-    stops.push(link.isUp.subscribe(look), link.present.subscribe(look));
+    stops.push(link.isUp.subscribe(look), link.present.subscribe(look), link.isAsleep.subscribe(look));
     look();
     // What is heard right away can already be the end.
     const stopHearing = link.hear(({ from, shared, secret }) => {

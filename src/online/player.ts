@@ -43,8 +43,8 @@ interface PlayerOptions {
 export interface FriendsSession extends Session {
   /** What the dealer has told everybody, and this device alone. */
   hear(shared: unknown, secret: unknown): void;
-  /** Whether the others and the dealer can be reached. */
-  see(isUp: boolean, isHostHere: boolean): void;
+  /** Whether the others and the dealer can be reached, and if not, whether that is only because nobody has done anything for long. */
+  see(isUp: boolean, isHostHere: boolean, isAsleep: boolean): void;
   /** The player is there again after a turn has passed without them. */
   comeBack(): void;
   dispose(): void;
@@ -85,7 +85,7 @@ export function createPlayer({ me, host, code, name, brain, clock, rng, send }: 
   let table: TableNews | null = null;
   let heardAt = 0;
   let game: Game | null = null;
-  let link: Pick<Company, 'isConnected' | 'isHostHere'> = { isConnected: true, isHostHere: true };
+  let link: Pick<Company, 'isConnected' | 'isHostHere' | 'isAsleep'> = { isConnected: true, isHostHere: true, isAsleep: false };
   let mine: PlayerNews = playerNews({ name, move: null, ready: null, isAway: false, awake: clock.date(), isLeaving: false });
   let turnEndsAt: number | null = null;
   /** What is left of the time for this decision while the clock stands still. */
@@ -371,8 +371,8 @@ export function createPlayer({ me, host, code, name, brain, clock, rng, send }: 
       run();
     },
 
-    see(isConnected, isHostHere) {
-      link = { isConnected, isHostHere };
+    see(isConnected, isHostHere, isAsleep) {
+      link = { isConnected, isHostHere, isAsleep };
       run();
     },
 

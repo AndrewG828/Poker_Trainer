@@ -56,7 +56,7 @@ export function TopBar({ state, isHintOpen, onHint, onTopUp, onLeave, onEndPract
 
 /** The code, for whoever still wants to come, and who is here. When the line is cut it says so, at a place that is always in sight. */
 function CompanyPill({ company, onPeople }: { readonly company: Company; readonly onPeople: () => void }) {
-  const cut = !company.isConnected ? 'Connecting…' : !company.isHostHere ? 'The table waits' : null;
+  const cut = company.isAsleep ? 'Paused' : !company.isConnected ? 'Connecting…' : !company.isHostHere ? 'The table waits' : null;
   return (
     <Pill surface="glass" className="ts-pill ts-name ts-company" icon={cut ? <Spinner size={16} label="" /> : <PeopleIcon size={18} />} aria-label={`${cut ?? `Table ${company.code}`}. Who is here`} onClick={onPeople}>
       {cut ?? <span className="num">{company.code}</span>}

@@ -61,6 +61,8 @@ export interface Company {
   /** False while this device has lost the others, or while the one that deals is gone. Nothing can happen then. */
   readonly isConnected: boolean;
   readonly isHostHere: boolean;
+  /** The connection is down only because nobody has done anything for a long time. Any tap brings it back. */
+  readonly isAsleep: boolean;
   /** From the player's answer until the one that deals has taken it. */
   readonly isAnswering: boolean;
   /** The player has pressed "Next hand". */

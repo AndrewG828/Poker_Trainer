@@ -86,7 +86,7 @@ class Storm {
     this.players.get(id)?.stop();
     const player = createPlayer({ me: id, host: HOST, code: 'STORM', name: id, brain: new StandIn(this.clock), clock: this.clock, rng: this.rng, send });
     this.players.set(id, { player, link, stop: () => player.dispose() });
-    const look = (): void => player.see(link.isUp.get(), link.present.get().includes(HOST));
+    const look = (): void => player.see(link.isUp.get(), link.present.get().includes(HOST), link.isAsleep.get());
     link.present.subscribe(look);
     link.isUp.subscribe(look);
     look();

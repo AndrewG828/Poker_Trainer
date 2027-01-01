@@ -9,6 +9,7 @@ interface Member {
   readonly present: Store<readonly PeerId[]>;
   readonly isUp: Store<boolean>;
   readonly isTold: Store<boolean>;
+  readonly isAsleep: Store<boolean>;
   readonly ears: Set<(news: News) => void>;
   told: { readonly shared: unknown; readonly secrets: Readonly<Record<PeerId, unknown>> } | null;
 }
@@ -28,7 +29,7 @@ export class Room {
 
   join(id: PeerId): Link {
     const before = this.members.get(id);
-    const member: Member = { id, present: createStore<readonly PeerId[]>([id]), isUp: createStore(true), isTold: createStore(true), ears: new Set(), told: before?.told ?? null };
+    const member: Member = { id, present: createStore<readonly PeerId[]>([id]), isUp: createStore(true), isTold: createStore(true), isAsleep: createStore(false), ears: new Set(), told: before?.told ?? null };
     this.members.set(id, member);
     this.count();
     return {
@@ -36,6 +37,7 @@ export class Room {
       present: member.present,
       isUp: member.isUp,
       isTold: member.isTold,
+      isAsleep: member.isAsleep,
       tell: (shared, secrets = {}) => {
         member.told = { shared: copy(shared), secrets: copy(secrets) as Record<PeerId, unknown> };
         member.isTold.set(member.isUp.get());
@@ -64,8 +66,15 @@ export class Room {
     this.count();
   }
 
+  /** What happens where a quiet table costs something. */
+  lull(id: PeerId): void {
+    this.members.get(id)?.isAsleep.set(true);
+    this.cut(id);
+  }
+
   mend(id: PeerId): void {
     const member = this.members.get(id)!;
+    member.isAsleep.set(false);
     member.isUp.set(true);
     this.count();
     for (const other of this.members.values()) {

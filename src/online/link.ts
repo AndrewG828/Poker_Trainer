@@ -20,6 +20,8 @@ export interface Link {
   readonly isUp: Readable<boolean>;
   /** False until what was told last is on its way to the others. */
   readonly isTold: Readable<boolean>;
+  /** True when the connection was put down because nothing happened for a long time. It comes back as soon as the player does anything. */
+  readonly isAsleep: Readable<boolean>;
   /**
    * Tells the others how things stand: `shared` to all of them, and each secret to nobody but the one it is for. It takes
    * the place of what was told before. Whoever comes later hears the latest, and what lies in between may get lost, so

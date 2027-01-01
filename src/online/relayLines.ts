@@ -4,6 +4,10 @@ import type { Lines, Link, News, PeerId } from './link';
 import type { FromRelay, RelayAnswer, ToRelay } from './relay';
 
 const REPLACED: typeof import('./relay').REPLACED = 4000;
+const QUIET: typeof import('./relay').QUIET = 4002;
+
+/** What shows that somebody is back at a page that was quiet for long. */
+const SIGNS = ['pointerdown', 'keydown'] as const;
 
 /** Another one after every load of the page. */
 const PAGE = crypto.getRandomValues(new Uint32Array(4)).join('-');
@@ -49,12 +53,17 @@ function openLink(address: string, hello: string, patience: Patience, resolve: (
   const present = createStore<readonly PeerId[]>([]);
   const isUp = createStore(false);
   const isTold = createStore(true);
+  const isAsleep = createStore(false);
   const latest = new Map<PeerId, News>();
   const ears = new Set<Ear>();
-  const timers = { attempt: createTimer(), retry: createTimer(), hiccup: createTimer(), beat: createTimer(), answer: createTimer(), breath: createTimer() };
+  const timers = { attempt: createTimer(), retry: createTimer(), renewal: createTimer(), retirement: createTimer(), hiccup: createTimer(), beat: createTimer(), answer: createTimer(), breath: createTimer() };
 
   let link: Link | null = null;
   let socket: WebSocket | null = null;
+  /** The connection that is to take the place of this one. */
+  let next: WebSocket | null = null;
+  /** The one whose place was taken. The relay closes it as soon as it knows. */
+  let last: WebSocket | null = null;
   let isJoined = false;
   let isOver = false;
   let longest = 0;
@@ -75,14 +84,15 @@ function openLink(address: string, hello: string, patience: Patience, resolve: (
   };
 
   const hangUp = () => {
-    const last = socket;
-    socket = null;
+    const open = [socket, next, last];
+    socket = next = last = null;
+    timers.renewal.stop();
     timers.attempt.stop();
     timers.beat.stop();
     timers.answer.stop();
     if (isJoined) timers.hiccup.start(patience.hiccup, goDown);
     isJoined = false;
-    last?.close();
+    for (const line of open) line?.close();
   };
 
   const end = () => {
@@ -91,6 +101,7 @@ function openLink(address: string, hello: string, patience: Patience, resolve: (
     for (const timer of Object.values(timers)) timer.stop();
     document.removeEventListener('visibilitychange', onLook);
     window.removeEventListener('online', reconnect);
+    wakeUp();
     ears.clear();
     goDown();
   };
@@ -108,20 +119,76 @@ function openLink(address: string, hello: string, patience: Patience, resolve: (
 
   const attempt = () => {
     hangUp();
+    wakeUp();
     timers.retry.stop();
     triedAt = Date.now();
-    const line = new WebSocket(address);
-    socket = line;
+    socket = open();
     timers.attempt.start(patience.attempt, () => fail(NO_WAY));
+  };
+
+  const open = (): WebSocket => {
+    const line = new WebSocket(address);
     line.onopen = () => line.send(hello);
     line.onmessage = ({ data }) => {
-      if (line === socket) take(JSON.parse(data) as FromRelay);
+      const message = JSON.parse(data) as FromRelay;
+      if (line === next) takeOver(message);
+      if (line === socket) take(message);
     };
     line.onclose = ({ code }) => {
+      if (line === next) giveUpRenewal();
       if (line !== socket) return;
-      if (code === REPLACED) end();
+      if (next) loseOne();
+      else if (code === REPLACED) end();
+      else if (code === QUIET) fallAsleep();
       else fail(NO_WAY);
     };
+    return line;
+  };
+
+  /** Opens another connection while this one still works, so that nobody notices when this one is cut. */
+  const renew = () => {
+    if (next) return;
+    next = open();
+    timers.renewal.start(patience.attempt, giveUpRenewal);
+  };
+
+  const takeOver = (message: FromRelay) => {
+    if (message.kind !== 'joined') return giveUpRenewal();
+    last = socket;
+    socket = next;
+    next = null;
+    timers.renewal.stop();
+    timers.retirement.start(patience.attempt, () => last?.close());
+  };
+
+  const giveUpRenewal = () => {
+    const line = next;
+    next = null;
+    line?.close();
+    if (socket) timers.renewal.start(patience.longestPause, renew);
+    else fail(NO_WAY);
+  };
+
+  /** The old one is gone and the new one is not through yet. */
+  const loseOne = () => {
+    socket = null;
+    timers.beat.stop();
+    timers.answer.stop();
+    timers.hiccup.start(patience.hiccup, goDown);
+    isJoined = false;
+  };
+
+  const fallAsleep = () => {
+    hangUp();
+    timers.hiccup.stop();
+    isAsleep.set(true);
+    goDown();
+    for (const sign of SIGNS) window.addEventListener(sign, attempt);
+  };
+
+  const wakeUp = () => {
+    isAsleep.set(false);
+    for (const sign of SIGNS) window.removeEventListener(sign, attempt);
   };
 
   /** The page may have slept, or the network is another one. A connection that seems to be there often is not. */
@@ -177,6 +244,7 @@ function openLink(address: string, hello: string, patience: Patience, resolve: (
     present,
     isUp,
     isTold,
+    isAsleep,
     tell(shared, secrets) {
       if (isOver) return;
       const text = write({ kind: 'tell', shared, secrets });
@@ -226,6 +294,7 @@ function openLink(address: string, hello: string, patience: Patience, resolve: (
     else if (message.kind === 'refused') fail(message.why);
     else if (message.kind === 'present') setPresent(message.present);
     else if (message.kind === 'news') hear(message);
+    else if (message.kind === 'renew') renew();
   };
 
   attempt();

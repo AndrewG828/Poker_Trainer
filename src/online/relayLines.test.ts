@@ -5,7 +5,7 @@ import type { AddressInfo, Socket } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket as Client } from 'ws';
 import { KEY_IN_USE, type Lines, type Link, type News } from './link';
-import { attachRelay, type Relay } from './relay';
+import { attachRelay, type Relay, type RelayOptions } from './relay';
 import { findLines, relayLines, type Patience } from './relayLines';
 
 const QUICK: Partial<Patience> = { relay: 100, attempt: 500, firstPause: 15, longestPause: 60, hiccup: 80, beat: 40, answer: 60, breath: 5 };
@@ -369,6 +369,99 @@ describe('a lost connection', () => {
     expect([anna.isUp.get(), second.isUp.get()]).toEqual([false, true]);
     second.leave();
     await soon(() => expect(anna.isUp.get()).toBe(true));
+  });
+});
+
+/** The same address, and a relay with other rules. */
+function refit(options: RelayOptions) {
+  relay?.close();
+  relay = attachRelay(server, { answerMs: 50, beatMs: 20, ...options });
+}
+
+describe('a connection that the host will cut', () => {
+  it('is renewed before that, and nobody notices', async () => {
+    refit({ lifeMs: 100 });
+    const [anna, ben] = await pair({ hiccup: 0 });
+    const changes = [follow(anna.isUp), follow(anna.present), follow(ben.present)];
+    const heard = [listen(anna), listen(ben)];
+    for (let n = 1; n <= 40; n++) {
+      anna.tell(`anna ${n}`);
+      ben.tell(`ben ${n}`, { [anna.me]: n });
+      await rest(10);
+    }
+    await soon(() => expect(heard.map((one) => one.last()?.shared)).toEqual(['ben 40', 'anna 40']));
+    expect(sockets.length).toBeGreaterThanOrEqual(6);
+    expect(changes).toEqual([[], [], []]);
+    await soon(() => expect(sockets.filter(({ readyState }) => readyState === Client.OPEN)).toHaveLength(2));
+  });
+
+  it('works on when the new one does not come through, and is renewed later', async () => {
+    const [anna, ben] = await pair({ hiccup: 0, attempt: 60 });
+    const ups = follow(anna.isUp);
+    const heard = listen(anna);
+    const upgrade = server.listeners('upgrade')[0] as (...of: unknown[]) => void;
+    server.off('upgrade', upgrade);
+    server.on('upgrade', () => {});
+    sockets[0].emit('message', '{"kind":"renew"}');
+    await rest(100);
+    ben.tell('meanwhile');
+    await soon(() => expect(heard.last()?.shared).toBe('meanwhile'));
+    server.removeAllListeners('upgrade').on('upgrade', upgrade);
+    await soon(() => expect(sockets[0].readyState).toBe(Client.CLOSED));
+    ben.tell('and then');
+    await soon(() => expect(heard.last()?.shared).toBe('and then'));
+    expect(ups).toEqual([]);
+  });
+
+  it('can be cut while the new one is on its way', async () => {
+    const [anna, ben] = await pair({ hiccup: 1000 });
+    const ups = follow(anna.isUp);
+    const heard = listen(ben);
+    sockets[0].emit('message', '{"kind":"renew"}');
+    sockets[0].terminate();
+    anna.tell('still here');
+    await soon(() => expect(heard.last()?.shared).toBe('still here'));
+    expect([ups, sockets.length]).toEqual([[], 3]);
+  });
+
+  it('takes both along when the player leaves in between', async () => {
+    const [anna, ben] = await pair();
+    sockets[0].emit('message', '{"kind":"renew"}');
+    anna.leave();
+    await soon(() => expect(ben.present.get()).toEqual([ben.me]));
+    await rest(80);
+    expect([ben.present.get(), sockets.length]).toEqual([[ben.me], 3]);
+  });
+});
+
+describe('a table that was quiet for long', () => {
+  it('sleeps until the player does something', async () => {
+    refit({ quietMs: 150 });
+    const [anna, ben] = await pair({ hiccup: 1000 });
+    anna.tell('your turn');
+    const heard = listen(ben);
+    await soon(() => expect([anna.isAsleep.get(), anna.isUp.get(), anna.present.get()]).toEqual([true, false, [anna.me]]));
+    await rest(100);
+    expect(sockets).toHaveLength(2);
+    window.dispatchEvent(new Event('pointerdown'));
+    await soon(() => expect([anna.isAsleep.get(), anna.isUp.get()]).toEqual([false, true]));
+    look('visible');
+    await soon(() => expect(ben.isUp.get()).toBe(true));
+    await soon(() => expect(anna.present.get()).toEqual(names(anna, ben)));
+    expect(heard.last()?.shared).toBe('your turn');
+    window.dispatchEvent(new Event('pointerdown'));
+    await rest(40);
+    expect(sockets).toHaveLength(4);
+  });
+
+  it('can be left while it sleeps', async () => {
+    refit({ quietMs: 50 });
+    const anna = await join('anna');
+    await soon(() => expect(anna.isAsleep.get()).toBe(true));
+    anna.leave();
+    window.dispatchEvent(new Event('keydown'));
+    await rest(40);
+    expect([sockets.length, anna.isAsleep.get()]).toEqual([1, false]);
   });
 });
 

@@ -58,7 +58,7 @@ class Friends {
     link.hear(({ from, shared }) => dealer.hear(from, shared));
     const look = (): void => {
       dealer.see(link.isUp.get() ? link.present.get() : null);
-      player.see(link.isUp.get(), true);
+      player.see(link.isUp.get(), true, link.isAsleep.get());
     };
     link.present.subscribe(look);
     link.isUp.subscribe(look);
@@ -82,7 +82,7 @@ class Friends {
     const link = this.room.join(id);
     const player = this.playerAt(link, name);
     link.hear(({ from, shared, secret }) => from === 'host' && player.hear(shared, secret));
-    const look = (): void => player.see(link.isUp.get(), link.present.get().includes('host'));
+    const look = (): void => player.see(link.isUp.get(), link.present.get().includes('host'), link.isAsleep.get());
     link.present.subscribe(look);
     link.isUp.subscribe(look);
     look();

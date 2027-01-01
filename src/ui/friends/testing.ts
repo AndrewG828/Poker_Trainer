@@ -23,6 +23,7 @@ export const company = (more: Partial<Company> = {}): Company => ({
   hasBegun: true,
   isConnected: true,
   isHostHere: true,
+  isAsleep: false,
   isAnswering: false,
   isReady: false,
   waitingFor: [],

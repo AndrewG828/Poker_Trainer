@@ -58,12 +58,13 @@ export function WaitingRoom({ company, onLeave }: WaitingRoomProps) {
 function Deal({ company }: Pick<WaitingRoomProps, 'company'>) {
   const isPossible = company.isConnected && canDeal(company);
   const start = () => {
+    if (!isPossible) return;
     sound.unlock();
     friends.deal();
   };
   const note = interruption(company) ?? (isPossible ? null : 'Waiting for the first friend');
   return (
-    <Glass as="button" type="button" capsule prominent={isPossible} k={0.7} interactive className="fr-deal" disabled={!isPossible} onClick={start}>
+    <Glass as="button" type="button" capsule prominent={isPossible} k={0.7} interactive className="fr-deal" disabled={!isPossible && !company.isAsleep} onClick={start}>
       <span>Deal</span>
       {note && <small>{note}</small>}
     </Glass>
