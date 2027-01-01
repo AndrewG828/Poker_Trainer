@@ -6,7 +6,7 @@ import { comparedWithUsual, earnsMore } from './goodRead';
 import { betterAgainstThem, gainOverUsual, gapTolerance, IN_MIX, isClearlyBetter, looksWorse } from './grade';
 import { named, playersOf, say } from './people';
 import { average, doing } from './phrases';
-import { evenHeadline, headlineOf, sameAdvice } from './readHeadline';
+import { evenHeadline, headlineAfter, headlineOf, sameAdvice } from './readHeadline';
 import { asTheyPlay } from './reads';
 import { readSpot } from './spot';
 import type { Level, ReadNote, Verdict } from './types';
@@ -229,8 +229,12 @@ export function readNote(facts: DecisionFacts, verdict: Verdict, level: Level, u
   }
   if (!verdict.free) return null;
   if (verdict.read) return note(mine, 0, excused(comparedWithUsual(s)));
-  // The same words as in the hint that has advised it.
-  if (gainOverUsual(facts, verdict) > 0) return note(mine, 0, advice({ s, real, players, play: mine, other: verdict.best }));
+  if (gainOverUsual(facts, verdict) > 0) {
+    // The same reason as in the hint that has advised it.
+    const followed = { s, real, players, play: mine, other: verdict.best };
+    const { headline, body } = advice(followed);
+    return note(mine, 0, { headline: headlineAfter(followed, headline), body });
+  }
   if (verdict.trivial) return null;
   const other = alternativeTo(real, mine);
   return other < 0 ? null : note(mine, 0, same({ s, real, players, play: mine, other }));

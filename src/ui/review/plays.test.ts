@@ -87,10 +87,21 @@ describe('playsOf', () => {
     expect(byWorth(plays(river(0), 0)).map((p) => p.label)).toEqual(['Check', 'Bet 6', 'Bet 4', 'All-in 97']);
   });
 
+  it('leads with a good play that balanced play makes most of the time, although another is worth as much', () => {
+    const lead = (share: number, edge = false, ev = 800) =>
+      leadOf({ facts: river(1, { options: [option('check', { ev: 800, freq: 1 - share }), option('bet', { to: 400, ev, freq: share })] }), verdict: { best: 0, grade: 'good', edge } });
+    expect([lead(0.83), lead(0.2), lead(0.83, true), lead(0.83, false, 600)]).toEqual([1, 0, 0, 0]);
+  });
+
+  it('never calls a play the same as the best one if it counts as an error', () => {
+    const facts = river(1, { options: [option('check', { ev: 800, freq: 1 }), option('bet', { to: 400, ev: 790 })] });
+    const behind = (grade: Verdict['grade']) => playsOf({ facts, verdict: { best: 0, grade } }, BB).find(({ mine }) => mine)!.behind;
+    expect([behind('good'), behind('inaccuracy')]).toEqual(['same', 10]);
+  });
+
   it('leads with the play that the words above it praise or argue for', () => {
     const lead = (chosen: number, verdict: Partial<Verdict>) => leadOf({ facts: river(chosen, { options: [option('check', { ev: 800, freq: 0.5 }), option('bet', { to: 400, ev: 798, freq: 0.5 }), option('bet', { to: 2400, ev: 300 })] }), verdict: { best: 0, ...verdict } });
     expect(lead(-1, { grade: 'best' })).toBe(0);
-    expect(lead(1, { grade: 'good' })).toBe(0);
     expect(lead(1, { grade: 'best' })).toBe(1);
     expect(lead(2, { grade: 'mistake' })).toBe(0);
     expect(lead(2, { grade: 'mistake', sizeOnly: true })).toBe(1);

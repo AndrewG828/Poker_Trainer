@@ -6,6 +6,7 @@ import type { HandState, Street } from '@/poker/types';
 import { BAD_BEAT, MISSED_VALUE } from './fixtures';
 import { steps, type Step } from './line';
 import { against } from './readCases';
+import { outcome } from './outcome';
 import { reviewHand } from './review';
 import { range } from './testCases';
 import { decision, option, villain } from './testing';
@@ -137,10 +138,10 @@ const calledDown = '600 c | 800 c | 1600 c | 3200 c';
 const looseRaise: Twist = { at: 0, better: 'fold', loss: 0.04 };
 
 const check = (tale: Tale, tone: OutcomeTone, label: string, text: RegExp | string): void => {
-  const outcome = outcomeOf(tale);
-  expect([outcome.label, outcome.tone]).toEqual([label, tone]);
-  if (typeof text === 'string') expect(outcome.text).toBe(text);
-  else expect(outcome.text).toMatch(text);
+  const told = outcomeOf(tale);
+  expect([told.label, told.tone]).toEqual([label, tone]);
+  if (typeof text === 'string') expect(told.text).toBe(text);
+  else expect(told.text).toMatch(text);
 };
 
 describe('a mistake is named, whatever the cards did', () => {
@@ -418,6 +419,23 @@ describe('a cooler', () => {
     const tale = { stacks: two, line: '600 1800 5000 a c', ...kings };
     expect(outcomeOf({ ...tale, twists: [{ at: 2, rank: 0.4 }] }).label).not.toBe('Cooler');
     expect(outcomeOf({ stacks: two, line: '600 1800 c | 2000 c | x x | x x', ...kings, twists: [{ at: 2, rank: 0.03 }] }).label).not.toBe('Cooler');
+  });
+});
+
+describe('a hand with decisions that were not the player’s', () => {
+  /** `own`: how many of the decisions are left for the review. */
+  const seen = (line: string, own: number): Outcome => {
+    const { state, review } = tell({ stacks: two, line });
+    const decisions = review.decisions.slice(0, own);
+    return outcome(state, decisions, { handId: 'test', decisions: decisions.map(({ facts }) => facts), luck: review.luck.slice(0, own), allInEv: null });
+  };
+
+  it('does not claim that nobody wanted to see the cards after a fold that was made for them', () => {
+    expect(seen('600 c | 800 c | 2000 f', 2)).toMatchObject({ label: 'Clean', text: 'No mistake in what you decided. The fold at the end was made for you.' });
+  });
+
+  it('says that nothing was decided, not that there was nothing to decide', () => {
+    expect(seen('600 f', 0).text).toBe('You did not decide anything in this hand.');
   });
 });
 

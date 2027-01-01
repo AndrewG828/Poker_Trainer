@@ -8,6 +8,8 @@ import { capital } from './words';
 
 const winsWhenCalled = (o: OptionFacts): boolean => (o.response?.equityWhenCalled ?? 0) >= 0.5;
 
+const sizeOf = (mine: OptionFacts, than: OptionFacts): string => (mine.action.to > than.action.to ? 'bigger' : 'smaller');
+
 /** "Fold: they have it", "Leave out the bluff", "Bet bigger" */
 export function headlineOf({ s, real, players, play, other }: Comparison, why: Difference | null): string {
   const [mine, than] = [real.options[play], real.options[other]];
@@ -32,7 +34,7 @@ export function headlineOf({ s, real, players, play, other }: Comparison, why: D
     case 'aggressive': {
       if (mine.allIn) return 'Go all-in';
       const verb = capital(betWord(s));
-      if (optionClass(than) === 'aggressive') return `${verb} ${mine.action.to > than.action.to ? 'bigger' : 'smaller'}`;
+      if (optionClass(than) === 'aggressive') return `${verb} ${sizeOf(mine, than)}`;
       if (isAbout('folds', true)) {
         if (s.facts.spot !== 'open') return `${verb}: they fold too often`;
         return s.facts.position === 'SB' ? 'Steal the big blind' : 'Steal the blinds';
@@ -41,6 +43,13 @@ export function headlineOf({ s, real, players, play, other }: Comparison, why: D
       return `Worth a ${betWord(s)}`;
     }
   }
+}
+
+/** The advice again, for whoever has done it. "Bet bigger" would ask them for even more. */
+export function headlineAfter(c: Comparison, advised: string): string {
+  const [mine, than] = [c.real.options[c.play], c.real.options[c.other]];
+  const isAboutSize = !mine.allIn && optionClass(mine) === 'aggressive' && optionClass(than) === 'aggressive';
+  return isAboutSize ? `Right to ${betWord(c.s)} ${sizeOf(mine, than)}` : advised;
 }
 
 export const evenHeadline = (c: Comparison): string => {
@@ -59,7 +68,7 @@ export function sameAdvice({ s, real, play, other }: Comparison): string {
     case 'passive':
       return s.facing ? 'Still a call' : 'Still a check';
     case 'aggressive':
-      if (optionClass(than) === 'aggressive') return `Still the ${mine.action.to > than.action.to ? 'bigger' : 'smaller'} ${betWord(s)}`;
+      if (optionClass(than) === 'aggressive') return `Still the ${sizeOf(mine, than)} ${betWord(s)}`;
       return mine.allIn ? 'Still an all-in' : `Still a ${betWord(s)}`;
   }
 }

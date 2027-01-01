@@ -190,7 +190,9 @@ describe('what is worth a word', () => {
         const { verdict: v, reads } = reviewDecision({ ...facts, chosen: hint.reads.best }, level);
         if (!v.free || v.read) return;
         followed += 1;
-        expect(reads).toMatchObject({ best: hint.reads.best, gainBb: 0, headline: hint.reads.headline });
+        const [verb, size] = hint.reads.headline.split(' ');
+        const headline = /^(bigger|smaller)$/.test(size) ? `Right to ${verb.toLowerCase()} ${size}` : hint.reads.headline;
+        expect(reads).toMatchObject({ best: hint.reads.best, gainBb: 0, headline });
       }),
       { numRuns: 3000 },
     );

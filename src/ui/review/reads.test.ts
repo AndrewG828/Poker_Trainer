@@ -65,7 +65,7 @@ describe('after a hint against these players that was followed', () => {
     expect(review.verdict).toMatchObject({ free: true, best: 1 });
     expect(isRightAgainstThem(review)).toBe(true);
     expect(gainOf(review)).toBeCloseTo(190);
-    expect(review.reads?.headline).toBe(hint.reads?.headline);
+    expect([hint, review].map(({ reads }) => reads?.headline)).toEqual(['Bet bigger', 'Right to bet bigger']);
   });
 
   it('there is none of it where the player did something else, or what balanced play recommends', () => {

@@ -1,8 +1,9 @@
 /** The options of a decision as the review shows them: name, colour, how often, what they are worth. */
 import type { DecisionFacts, OptionFacts } from '@/brain/types';
-import { addedBy, byAggression, highestEv, inFront, ofClass, optionClass, played, withSoundCalls } from '@/coach/facts';
+import { addedBy, byAggression, handShares, highestEv, inFront, ofClass, optionClass, played, withSoundCalls } from '@/coach/facts';
 import { isAsGood } from '@/coach/grade';
 import type { Verdict } from '@/coach/types';
+import { toTenths } from '@/coach/words';
 import { formatAmount } from '@/poker/format';
 import type { AmountUnits } from '@/poker/format';
 import type { Cents } from '@/poker/types';
@@ -74,20 +75,25 @@ function colorsOf(facts: DecisionFacts): readonly string[] {
 
 export interface Judged {
   readonly facts: DecisionFacts;
-  readonly verdict: Pick<Verdict, 'best'> & Partial<Pick<Verdict, 'grade' | 'sizeOnly'>>;
+  readonly verdict: Pick<Verdict, 'best'> & Partial<Pick<Verdict, 'grade' | 'sizeOnly' | 'edge'>>;
 }
 
 /**
  * The play that the moves and the table start with, so that they say the same as the
- * words above them: what the player did where the coach calls that the best, the right
- * size where only the size was wrong, and otherwise what balanced play recommends.
+ * words above them: what the player did where the coach calls that the best, or good and
+ * balanced play mostly does the same, the right size where only the size was wrong, and
+ * otherwise what balanced play recommends.
  */
-export function leadOf({ facts: raw, verdict: { best, grade, sizeOnly } }: Judged): number {
+export function leadOf({ facts: raw, verdict: { best, grade, sizeOnly, edge } }: Judged): number {
   const facts = withSoundCalls(raw);
   const { options, chosen } = facts;
   if (!(chosen in options)) return best;
   if (grade === 'best') return chosen;
-  const size = sizeOnly ? highestEv(played(ofClass(options, optionClass(options[chosen])))) : undefined;
+  const kind = optionClass(options[chosen]);
+  const shares = handShares(options);
+  const isUsual = grade === 'good' && !edge && kind !== optionClass(options[best]) && shares[kind] === Math.max(...Object.values(shares));
+  if (isUsual && isAsGood(facts, options[chosen], options[best])) return chosen;
+  const size = sizeOnly || isUsual ? highestEv(played(ofClass(options, kind))) : undefined;
   return size && isAsGood(facts, size, options[best]) ? options.indexOf(size) : best;
 }
 
@@ -98,7 +104,14 @@ export function playsOf(judged: Judged, units: AmountUnits): readonly Play[] {
   const colors = colorsOf(facts);
   const seen = new Set<string>();
 
-  const behindBest = (o: OptionFacts): Cents | 'same' => (!best || isAsGood(facts, o, best) ? 'same' : best.ev - o.ev);
+  const { grade = 'best' } = judged.verdict;
+  const isError = grade !== 'best' && grade !== 'good';
+  const behindBest = (o: OptionFacts): Cents | 'same' => {
+    const gap = best ? best.ev - o.ev : 0;
+    // What counts as an error is behind, however little the numbers can tell about it.
+    const isCharged = isError && o === facts.options[facts.chosen] && toTenths(gap, facts.bb) > 0;
+    return !isCharged && (!best || isAsGood(facts, o, best)) ? 'same' : gap;
+  };
   const uniqueLabel = (o: OptionFacts): string => {
     let label = labelOf(facts, o, units);
     // Two sizes can round to the same number. The invisible space keeps them two lines for React.

@@ -380,7 +380,7 @@ describe('ReviewCard', () => {
       openCard(handOf(followed()));
       expect(rows()).toEqual(['Best moveBet 4', 'Second bestBet 9You\u22120.7 bb']);
       expect(find('.rv-moves').firstElementChild?.textContent).toBe('In balanced play');
-      expect(named('Against Otis: bet bigger. Gains about 1.9 bb').textContent).toContain('+1.9 bb');
+      expect(named('Against Otis: right to bet bigger. Gains about 1.9 bb').textContent).toContain('+1.9 bb');
       openCard({ ...handOf(missed()), handId: 'missed' });
       expect(find('.rv-card').textContent).not.toContain('In balanced play');
     });
@@ -564,7 +564,7 @@ describe('ReviewBody', () => {
     it('keeps the reason and the gain of a hint that was followed', () => {
       show(body(handOf(followed()), 0));
       expect(find('.rv-verdict .rv-moves').firstElementChild?.textContent).toBe('In balanced play');
-      expect(find('.rv-read').textContent).toMatch(/^Against OtisBet bigger\+1\.9 bb/);
+      expect(find('.rv-read').textContent).toMatch(/^Against OtisRight to bet bigger\+1\.9 bb/);
     });
 
     it('speaks of the bet it is about, and of everybody where several can fold', () => {

@@ -218,7 +218,7 @@ describe('the moves of any decision', () => {
       if (verdict.read || facts.tier === 'none') return;
       expect(moves[0].label).toBe('Best move');
       expect(moves[0].plays.map(({ index }) => index)).toContain(leadOf(reviewed));
-      if (verdict.grade !== 'best' && !verdict.sizeOnly) expect(leadOf(reviewed)).toBe(verdict.best);
+      if (!verdict.free && !verdict.sizeOnly) expect(leadOf(reviewed)).toBe(verdict.best);
       if (verdict.grade === 'best') expect(moves[0].mine).toBe(facts.chosen in facts.options);
     });
   });

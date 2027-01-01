@@ -7,6 +7,7 @@
 import type { DecisionFacts, HandFacts } from '@/brain/types';
 import { holding, score } from '@/poker/evaluator';
 import { HERO } from '@/poker/rules';
+import { decisionsIn } from '@/poker/script';
 import type { Card, HandState, Hole, Street } from '@/poker/types';
 import { chosenOption, mainVillain, optionClass, withSoundCalls } from './facts';
 import { isDoubtfulRead, isGoodRead } from './goodRead';
@@ -348,13 +349,14 @@ function describeCall(s: Story): Outcome | null {
 function describeClean(s: Story): Outcome {
   const { state, net, decisions } = s;
   const last = decisions.at(-1);
-  if (!last) return say('good', 'Clean', 'There was nothing to decide in this hand.');
+  if (!last) return say('good', 'Clean', decisionsIn(state) > 0 ? 'You did not decide anything in this hand.' : 'There was nothing to decide in this hand.');
   const better = missed(s);
   const praise = decisions.some(isUnusual) ? 'finds no mistake' : 'has nothing to improve';
   if (better) return say('good', 'Clean', `Balanced play ${praise} here, but against ${better.who} there was ${better.more} in it.`);
   if (kindOf(last.facts) === 'fold') return describeFold(s, last);
-  if (state.players[HERO].total < SMALL_POT * state.config.bb) return say('good', 'Clean', 'A small pot, played without a mistake.');
   const isSure = !decisions.some(isDoubtful);
+  if (state.players[HERO].folded) return say('good', 'Clean', `${isSure ? 'No mistake' : 'No clear mistake'} in what you decided. The fold at the end was made for you.`);
+  if (state.players[HERO].total < SMALL_POT * state.config.bb) return say('good', 'Clean', 'A small pot, played without a mistake.');
   const [praised, right] = isSure ? ['Well played', 'Every decision was right'] : ['Clean', 'No decision was a clear mistake'];
   if (!state.result?.showdown) return say('good', praised, `${right}, and nobody wanted to see your cards.`);
   if (s.ending === 'shared') return say('neutral', 'Split pot', `${right}, and the pot was shared.`);
