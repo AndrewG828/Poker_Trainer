@@ -1,7 +1,7 @@
 /** What this device keeps of the tables with friends: who it is there, and the table that is open. */
 import { replay } from '@/poker/script';
 import { createSlot, localText } from '@/store/storage';
-import { isCount, isFlag, isInteger, isRecord, isScript, isText, isTime, listOf, orNull, shape, type Guard } from '@/store/validate';
+import { isCount, isFlag, isInteger, isRecord, isScript, isText, isTime, listOf, orMissing, orNull, shape, type Guard } from '@/store/validate';
 import type { Book } from './dealer';
 import type { PeerId } from './link';
 import { cleanName, isSetup, SEAT_KEPT_MS, type FriendsSetup } from './protocol';
@@ -50,6 +50,7 @@ const isBookShape = shape<Book>({
   hand: orNull(
     shape<NonNullable<Book['hand']>>({
       script: isScript,
+      forced: orMissing(listOf(isCount)),
       seats: listOf(shape<NonNullable<Book['hand']>['seats'][number]>({ id: isText, face: isCount, isBot: isFlag, chair: isCount })),
     }),
   ),

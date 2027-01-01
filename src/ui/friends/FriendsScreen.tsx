@@ -34,7 +34,8 @@ export default function FriendsScreen() {
     const follow = () => {
       const { stage: now, left: own, parted } = friends.get();
       if (asked === null || now !== 'none') return;
-      if (parted?.code === asked) return parted.isHost ? stay(null) : undefined;
+      const gone = parted.find((table) => table.code === asked);
+      if (gone) return gone.isHost ? stay(null) : undefined;
       const { name } = loadFriends();
       setFromDoor(false);
       if (own === asked) void friends.resume();
@@ -152,7 +153,7 @@ export default function FriendsScreen() {
 /** The frame of everything on the way to a table. */
 function Way({ children }: { readonly children: ReactNode }) {
   const back = () => {
-    if (friends.get().stage === 'connecting') friends.leave();
+    friends.cancel();
     goBack('play');
   };
   return (

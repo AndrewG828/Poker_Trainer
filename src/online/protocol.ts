@@ -8,7 +8,7 @@
 import { legal } from '@/poker/rules';
 import type { Action, Card, Cents, HandState, Hole } from '@/poker/types';
 import type { OpponentMix } from '@/store/types';
-import { isAmount, isCards, isCount, isFlag, isHole, isInteger, isPlayers, isText, listOf, oneOf, orNull, shape, type Guard } from '@/store/validate';
+import { isAmount, isCards, isCount, isFlag, isHole, isInteger, isPlayers, isText, listOf, oneOf, orMissing, orNull, shape, type Guard } from '@/store/validate';
 import type { PeerId } from './link';
 
 const VERSION = 1;
@@ -67,6 +67,8 @@ export interface HandNews {
   readonly board: readonly Card[];
   /** One word for each action, see `wordFor`. */
   readonly actions: readonly string[];
+  /** Indexes of the actions that the table has played for somebody who did not answer. */
+  readonly forced?: readonly number[];
   /** Cards that were turned over. */
   readonly shown: readonly { readonly seat: number; readonly hole: Hole }[];
 }
@@ -170,6 +172,7 @@ const isHand = shape<HandNews>({
   seats: atMost(8, listOf(shape<HandNews['seats'][number]>({ id: isShort, name: isName, face: isCount, isBot: isFlag, stack: isAmount }))),
   board: atMost(5, isCards),
   actions: atMost(2000, listOf(isWord)),
+  forced: orMissing(atMost(2000, listOf(isCount))),
   shown: atMost(8, listOf(shape<HandNews['shown'][number]>({ seat: isCount, hole: isHole }))),
 });
 

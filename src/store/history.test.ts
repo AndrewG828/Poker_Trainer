@@ -1,8 +1,9 @@
 import * as fc from 'fast-check';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DecisionSummary, Grade, HandSummary } from '@/coach/types';
+import { decisionsIn, replay } from '@/poker/script';
 import type { SeatStart } from '@/poker/types';
-import { BIG_HAND_BB, createHistory, FULL_HANDS, selectHands, type HandHistory } from './history';
+import { BIG_HAND_BB, createHistory, decodeRecord, FULL_HANDS, selectHands, type HandHistory } from './history';
 import { memoryDatabase, openDatabase, type Database } from './storage';
 import { FakeIndexedDb, sampleRecord, sampleReview, sampleSummary } from './testing';
 import type { HandRecord } from './types';
@@ -30,7 +31,7 @@ const rowOf = (n: number) => `hand-${n}.${sampleSummary(n).time.toString(36)}`;
 function otherHand(n: number, changes: Partial<HandSummary> = {}): HandRecord {
   const { summary, script, bots } = sampleRecord(n, { net: -100 * n, hole: [40, 36], ...changes });
   const seats = script.config.seats.map((seat, i): SeatStart => (i === 0 ? { ...seat, hole: summary.hole } : seat));
-  return { summary, script: { ...script, config: { ...script.config, seats } }, bots, review: null, leftEarly: false };
+  return { summary, script: { ...script, config: { ...script.config, seats } }, bots, review: null, leftOut: [] };
 }
 
 it('lists show the newest hand first, and only what their filter lets through', () => {
@@ -64,6 +65,15 @@ describe('hand history', () => {
   });
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it('knows of an older hand that its last decision was not the player’s', () => {
+    const { script } = sampleRecord(1);
+    const count = decisionsIn(replay(script));
+    expect(count).toBeGreaterThan(0);
+    expect(decodeRecord({ script, bots: [], leftEarly: true })?.leftOut).toEqual([count - 1]);
+    expect(decodeRecord({ script, bots: [], leftEarly: false })?.leftOut).toEqual([]);
+    expect(decodeRecord({ script, bots: [], leftOut: [0], leftEarly: true })?.leftOut).toEqual([0]);
   });
 
   it('keeps hands for the next visit', async () => {

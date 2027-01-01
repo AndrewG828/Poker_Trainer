@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { MouseEvent } from 'react';
 import type { ReviewedDecision } from '@/coach/types';
-import { decisionsIn } from '@/game/coaching';
 import type { SessionState } from '@/game/types';
 import { formatMoney } from '@/poker/format';
 import { HERO } from '@/poker/rules';
+import { decisionsIn } from '@/poker/script';
 import type { HandState, TableView } from '@/poker/types';
 import { bankroll } from '@/store/bankroll';
 import { shallowEqual, useStore } from '@/store/createStore';
@@ -77,7 +77,8 @@ export function OpenTable({ state, setup, together }: OpenTableProps) {
 
   /** At a table with friends the player says it once, and then waits for the others. */
   const way = company ? onwardIn(company).kind : 'next';
-  const reading = useReading(state, way === 'away' ? 'off' : autoReview, useCovered());
+  const isCovered = useCovered();
+  const reading = useReading(state, way === 'away' ? 'off' : autoReview, isCovered);
   const opponent = useOpponent(bots);
   /** The hand in which the player has asked to leave. Once it is over there is nothing left to ask. */
   const [leavingIn, setLeavingIn] = useState<string | null>(null);
@@ -109,7 +110,7 @@ export function OpenTable({ state, setup, together }: OpenTableProps) {
   const isRunning = hand !== null && !hand.over && !practice;
   const isLeaving = isRunning && leavingIn === hand.config.id;
 
-  const isReading = reading.isBusy || reading.isCardOpen || opponent.isOpen || isLeaving || isParting || arePeopleOpen;
+  const isReading = isCovered || reading.isBusy || reading.isCardOpen || opponent.isOpen || isLeaving || isParting || arePeopleOpen;
   const hasMore = reviewing !== null && autoReview !== 'off';
   const nextIn = autoNext && phase === 'over' && !practice && !isReading && way === 'next' ? (hasMore ? PATIENCE_MS : AUTO_NEXT_MS) : undefined;
   useEffect(() => {

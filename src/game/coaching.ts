@@ -9,8 +9,7 @@ import type { Brain, DecisionFacts, HandFacts } from '@/brain/types';
 import { reviewDecision, reviewHand } from '@/coach/review';
 import { summarize } from '@/coach/summary';
 import type { HandReview, HandSummary } from '@/coach/types';
-import { HERO } from '@/poker/rules';
-import { scriptOf, stateAt } from '@/poker/script';
+import { decisionsIn, scriptOf, stateAt } from '@/poker/script';
 import type { HandState } from '@/poker/types';
 import { saveHand, updateReview } from '@/store/history';
 import { settings } from '@/store/settings';
@@ -21,11 +20,6 @@ import type { SessionState } from './types';
 interface Finished {
   readonly hand: HandState;
   readonly time: number;
-  /**
-   * As far as the player has really played it. Whoever leaves the table folds, and
-   * so does a player who is not there, but that says nothing about their play.
-   */
-  readonly decided: HandState;
 }
 
 /** How the player wants to read the coach. */
@@ -34,9 +28,13 @@ function wording(): readonly [Settings['level'], Settings['units']] {
   return [level, units];
 }
 
-export const decisionsIn = ({ events }: HandState): number => events.filter((e) => e.t === 'action' && e.seat === HERO).length;
-
-export const beforeLastDecision = (hand: HandState): HandState => stateAt(scriptOf(hand), decisionsIn(hand) - 1);
+/** A hand as far as the player has really played it. */
+export function playedPart(hand: HandState, leftOut: readonly number[]): HandState {
+  const all = decisionsIn(hand);
+  let own = all;
+  while (leftOut.includes(own - 1)) own -= 1;
+  return own < all ? stateAt(scriptOf(hand), own) : hand;
+}
 
 export class Coaching {
   live: SessionState['live'] = [];
@@ -46,6 +44,11 @@ export class Coaching {
   /** What the review was made from. Null as long as the coach has not answered, and for good if that fails. */
   private facts: HandFacts | null = null;
   private isAmongFriends = false;
+  /**
+   * Decisions that were not the player's. Whoever leaves the table folds, and the table checks or folds for a player who
+   * is not there, but that says nothing about their play.
+   */
+  private leftOut: readonly number[] = [];
 
   /**
    * `id` is the one the hand is stored under. `from` is the decision a practice
@@ -81,9 +84,14 @@ export class Coaching {
       });
   }
 
-  /** The hand is over. */
-  finish(hand: HandState, time: number, decided: HandState): void {
-    this.finished = { hand, time, decided };
+  leaveOut(decisions: readonly number[]): void {
+    this.leftOut = decisions;
+  }
+
+  /** The hand is over. Returns the part of it that the review is about. */
+  finish(hand: HandState, time: number): HandState {
+    this.finished = { hand, time };
+    return playedPart(hand, this.leftOut);
   }
 
   /**
@@ -94,23 +102,25 @@ export class Coaching {
     this.isAmongFriends = friends;
     const { finished } = this;
     if (!finished) return;
-    const { hand, decided } = finished;
+    const { hand } = finished;
     const summary = { ...this.summaryOf(finished, this.emptyReview(hand)), reviewed: this.decisionsToJudge(finished) === 0 };
-    void saveHand({ summary, script: scriptOf(hand), bots, review: null, leftEarly: decisionsIn(decided) < decisionsIn(hand) });
+    void saveHand({ summary, script: scriptOf(hand), bots, review: null, leftOut: this.leftOut });
   }
 
   /**
    * A hand from the history. Its review is made again from the stored facts, in the
    * words for the level and the unit of today. Only what an all-in was worth is not stored: then,
-   * or if the review was never finished, `examine` has to ask for it once more.
+   * or if the review was never finished, `examine` has to ask for it once more. Returns the same as `finish`.
    */
-  recall(hand: HandState, { summary, review, leftEarly }: HandRecord): void {
-    const decided = leftEarly ? beforeLastDecision(hand) : hand;
-    const finished = { hand, time: summary.time, decided };
+  recall(hand: HandState, { summary, review, leftOut }: HandRecord): HandState {
+    const finished = { hand, time: summary.time };
     this.finished = finished;
+    this.leftOut = leftOut;
     this.isAmongFriends = summary.friends ?? false;
-    if (!review || review.allInLuck !== null || review.decisions.length < decisionsIn(decided)) return;
-    this.conclude(finished, { handId: this.id, decisions: review.decisions.map(({ facts }) => facts), luck: review.luck, allInEv: null });
+    if (review && review.allInLuck === null && review.decisions.length >= this.decisionsToJudge(finished)) {
+      this.conclude(finished, { handId: this.id, decisions: review.decisions.map(({ facts }) => facts), luck: review.luck, allInEv: null });
+    }
+    return playedPart(hand, leftOut);
   }
 
   /** Asks for the review of the finished hand, if there is such a hand and no review yet. */
@@ -128,7 +138,7 @@ export class Coaching {
       this.wake();
     };
     try {
-      const facts = await this.brain.review(finished.decided, note);
+      const facts = await this.brain.review(playedPart(finished.hand, this.leftOut), note);
       const decisions = facts.decisions.filter((d) => this.isJudged(d)).map((d) => this.withFirstNumbers(d));
       const review = this.conclude(finished, { ...facts, handId: this.id, decisions });
       void updateReview(this.id, review, this.summaryOf(finished, review));
@@ -169,12 +179,12 @@ export class Coaching {
     return known && chosen >= 0 ? { ...known, chosen } : facts;
   }
 
-  private decisionsToJudge({ decided }: Finished): number {
-    return decisionsIn(decided) - (this.from ?? 0);
+  private decisionsToJudge({ hand }: Finished): number {
+    return Array.from({ length: decisionsIn(hand) }, (_, index) => ({ index })).filter((decision) => this.isJudged(decision)).length;
   }
 
-  private isJudged({ index }: DecisionFacts): boolean {
-    return index >= (this.from ?? 0);
+  private isJudged({ index }: Pick<DecisionFacts, 'index'>): boolean {
+    return index >= (this.from ?? 0) && !this.leftOut.includes(index);
   }
 
   private emptyReview(hand: HandState): HandReview {

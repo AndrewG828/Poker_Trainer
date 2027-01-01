@@ -163,7 +163,8 @@ class Storm {
       const real = this.truth.get(hand.id)!;
       const cards = new Map(real.config.seats.map(({ id, hole }) => [id, hole]));
       const revealed = new Set(real.events.flatMap((e) => (e.t === 'reveal' ? [e.seat] : [])));
-      expect(Object.keys(hand).sort()).toEqual(['actions', 'bb', 'board', 'button', 'id', 'number', 'seats', 'shown']);
+      expect(Object.keys(hand).sort()).toEqual(['actions', 'bb', 'board', 'button', 'forced', 'id', 'number', 'seats', 'shown']);
+      expect(hand.forced!.every((index) => index < hand.actions.length)).toBe(true);
       for (const seat of hand.seats) expect(Object.keys(seat).sort()).toEqual(['face', 'id', 'isBot', 'name', 'stack']);
       if (hand.shown.length > 0) expect(hand.actions).toHaveLength(real.events.filter(({ t }) => t === 'action').length);
       for (const { seat, hole } of hand.shown) {

@@ -60,7 +60,7 @@ export const orNull =
   (value): value is T | null =>
     value === null || guard(value);
 
-const orMissing =
+export const orMissing =
   <T>(guard: Guard<T>): Guard<T | undefined> =>
   (value): value is T | undefined =>
     value === undefined || guard(value);

@@ -3,9 +3,9 @@ import type { HandRecord } from '@/store/types';
 import { Button, ProgressRing, Spinner } from '@/ui/kit';
 import { analyse, useAnalysis } from './analysis';
 
-function whyNothing({ leftEarly, summary }: HandRecord): string {
-  if (!leftEarly) return 'The hand was over before it was your turn.';
-  return summary.friends ? 'You did not answer in time, so the table folded for you.' : 'You left the table before you decided anything.';
+function whyNothing({ leftOut, summary }: HandRecord): string {
+  if (leftOut.length === 0) return 'The hand was over before it was your turn.';
+  return summary.friends ? 'You did not answer in time, so the table played for you.' : 'You left the table before you decided anything.';
 }
 
 /** In the place of the review: nothing to say about this hand, or nobody has looked at it yet. */

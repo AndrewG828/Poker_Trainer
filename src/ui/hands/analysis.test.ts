@@ -3,7 +3,7 @@ import { createMockBrain } from '@/brain/mock';
 import { brain } from '@/game/app';
 import { reviewHand } from '@/coach/review';
 import { summarize } from '@/coach/summary';
-import { scriptOf } from '@/poker/script';
+import { decisionsIn, scriptOf } from '@/poker/script';
 import { playHand } from '@/poker/testing';
 import type { HandState } from '@/poker/types';
 import { deleteAll, getHand, saveHand, summaries, updateReview } from '@/store/history';
@@ -21,9 +21,9 @@ const played = (line: string): HandState =>
 const OPPONENT = sampleBot(1);
 
 /** Stored without a review, as when the page was closed too early. */
-async function store(hand: HandState, id: string, time: number, practice: boolean, leftEarly = false): Promise<HandRecord> {
+async function store(hand: HandState, id: string, time: number, practice: boolean, leftOut: readonly number[] = []): Promise<HandRecord> {
   const review = reviewHand(hand, { handId: id, decisions: [], luck: [], allInEv: null }, 'standard');
-  const record = { summary: { ...summarize(hand, review, { time, practice }), id, reviewed: false }, script: scriptOf(hand), bots: [OPPONENT], review: null, leftEarly };
+  const record = { summary: { ...summarize(hand, review, { time, practice }), id, reviewed: false }, script: scriptOf(hand), bots: [OPPONENT], review: null, leftOut };
   await saveHand(record);
   return record;
 }
@@ -57,7 +57,7 @@ describe('the analysis of a stored hand', () => {
     const hand = played('500 c | x 600 c | x f');
     await analyse(await store(hand, 'fold', 1000, false));
     expect(await judged('fold')).toEqual([0, 1, 2]);
-    await analyse(await store(hand, 'left', 2000, false, true));
+    await analyse(await store(hand, 'left', 2000, false, [decisionsIn(hand) - 1]));
     expect(await judged('left')).toEqual([0, 1]);
     expect((await getHand('left'))!.summary).toMatchObject({ reviewed: true, net: hand.result!.net[0] });
   });

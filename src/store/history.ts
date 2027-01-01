@@ -7,10 +7,13 @@
  * once and then kept in memory.
  */
 import type { HandReview, HandSummary } from '@/coach/types';
+import { decisionsIn, replay } from '@/poker/script';
 import { createStore } from './createStore';
 import { keepData, openDatabase, persistence, type Change, type Database, type Row } from './storage';
-import type { HandRecord } from './types';
-import { isBot, isRecord, isReview, isScript, readSummary } from './validate';
+import type { HandRecord, HandScript } from './types';
+import { isBot, isCount, isRecord, isReview, isScript, listOf, readSummary } from './validate';
+
+const areCounts = listOf(isCount);
 
 export const FULL_HANDS = 1000;
 /** From this many big blinds won or lost a hand counts as big. */
@@ -73,7 +76,13 @@ const encodeRecord = ({ summary, ...hand }: HandRecord): Row => ({ id: nameOf(su
 export function decodeRecord(data: unknown): Omit<HandRecord, 'summary'> | null {
   if (!isRecord(data) || !isScript(data.script)) return null;
   const bots = Array.isArray(data.bots) ? data.bots.filter(isBot) : [];
-  return { script: data.script, bots, review: isReview(data.review) ? data.review : null, leftEarly: data.leftEarly === true };
+  return { script: data.script, bots, review: isReview(data.review) ? data.review : null, leftOut: leftOutOf(data, data.script) };
+}
+
+/** In older hands there is only a note that the last decision was not the player's. */
+function leftOutOf({ leftOut, leftEarly }: Readonly<Record<string, unknown>>, script: HandScript): readonly number[] {
+  if (areCounts(leftOut)) return leftOut;
+  return leftEarly === true ? [decisionsIn(replay(script)) - 1] : [];
 }
 
 function parseJson(text: string | null): unknown {

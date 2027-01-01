@@ -10,6 +10,8 @@ export const scriptOf = ({ config, events }: HandState): HandScript => ({
   actions: events.flatMap((e) => (e.t === 'action' ? [e.action] : [])),
 });
 
+export const decisionsIn = ({ events }: HandState): number => events.filter((e) => e.t === 'action' && e.seat === HERO).length;
+
 /** The hand just before the hero's n-th decision, counting from 0. The last one may still be open. */
 export function stateAt({ config, actions }: HandScript, heroDecisionIndex: number): HandState {
   let state = createHand(config);

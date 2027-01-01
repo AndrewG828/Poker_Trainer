@@ -144,7 +144,7 @@ describe('tables with friends', () => {
     room.cut(room.ids()[0]);
     const again = ann.reload();
     again.friends.leave();
-    expect(again.friends.get()).toMatchObject({ stage: 'none', left: null, parted: { code, isHost: true } });
+    expect(again.friends.get()).toMatchObject({ stage: 'none', left: null, parted: [{ code, isHost: true }] });
     await settle();
     expect(bob.friends.get()).toMatchObject({ stage: 'none', trouble: 'closed', left: null });
   });
@@ -189,17 +189,85 @@ describe('tables with friends', () => {
     }
   });
 
-  it('know which one the player has left on purpose, until the next', async () => {
-    const { ann, bob, code } = await twoAtATable();
-    expect(bob.friends.get().parted).toBeNull();
+  it('end for everybody even if the network is only back a while after the host has given them up', async () => {
+    const { room, clock, ann, bob } = await twoAtATable();
+    ann.friends.get().session!.dispose();
+    room.cut(room.ids()[0]);
+    let isThere = false;
+    const lines: Lines = { ...room.lines, connect: (...to) => (isThere ? room.lines.connect(...to) : Promise.reject(new Error('No way.'))) };
+    const again = ann.reload(() => Promise.resolve(lines));
+    again.friends.leave();
+    await clock.pass(20_000);
+    expect(bob.friends.get().stage).toBe('open');
+    isThere = true;
+    await clock.pass(6000);
+    expect(bob.friends.get()).toMatchObject({ stage: 'none', trouble: 'closed' });
+    expect(again.friends.get()).toMatchObject({ stage: 'none', trouble: null, left: null });
+  });
+
+  it('keep somebody who has left without a connection and then sits down again', async () => {
+    const { room, clock, ann, bob, code } = await twoAtATable();
+    room.cut(room.ids()[1]);
     bob.friends.leave();
-    expect(bob.friends.get().parted).toEqual({ code, isHost: false });
     await bob.friends.join('Bob', code);
-    expect(bob.friends.get().parted).toBeNull();
+    await clock.pass(120_000);
+    expect(bob.friends.get()).toMatchObject({ stage: 'open', code });
+    expect(bob.friends.get().session!.get().company).toMatchObject({ isConnected: true, isHostHere: true });
+    expect(names(ann)).toEqual(['Ann', 'Bob']);
+  });
+
+  it('take a guest back who asks for it after their seat is gone', async () => {
+    const { room, clock, ann, bob, code } = await twoAtATable();
+    bob.friends.get().session!.dispose();
+    room.cut(room.ids()[1]);
+    const again = bob.reload();
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + SEAT_KEPT_MS + 1000 });
+    try {
+      expect(again.friends.get().left).toBe(code);
+      const resuming = again.friends.resume();
+      await clock.pass(100);
+      await resuming;
+      expect(again.friends.get()).toMatchObject({ stage: 'open', code, isHost: false });
+      expect(names(ann)).toContain('Bob');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('can be left while this device is still on the way back to them, which is more than to give up that way', async () => {
+    const { room, clock, bob, code } = await twoAtATable();
+    bob.friends.get().session!.dispose();
+    for (const id of room.ids()) room.cut(id);
+    const again = bob.reload(() => Promise.resolve(new Room().lines));
+    void again.friends.resume();
+    await settle();
+    expect(again.friends.get()).toMatchObject({ stage: 'connecting', code });
+    again.friends.cancel();
+    expect(again.friends.get()).toMatchObject({ stage: 'none', trouble: null, left: code, parted: [] });
+    void again.friends.resume();
+    await settle();
+    again.friends.leave();
+    expect(again.friends.get()).toMatchObject({ stage: 'none', trouble: null, left: null, parted: [{ code, isHost: false }] });
+    await clock.pass(20_000);
+    expect(again.friends.get()).toMatchObject({ stage: 'none', trouble: null, left: null });
+  });
+
+  it('know which ones the player has left on purpose, until they sit down there again', async () => {
+    const { ann, bob, code } = await twoAtATable();
+    expect(bob.friends.get().parted).toEqual([]);
+    bob.friends.leave();
+    expect(bob.friends.get().parted).toEqual([{ code, isHost: false }]);
+    await bob.friends.open('Bob', SETUP);
+    const own = bob.friends.get().code!;
+    expect(bob.friends.get().parted).toEqual([{ code, isHost: false }]);
+    bob.friends.leave();
+    expect(bob.friends.get().parted).toEqual([{ code, isHost: false }, { code: own, isHost: true }]);
+    await bob.friends.join('Bob', code);
+    expect(bob.friends.get().parted).toEqual([{ code: own, isHost: true }]);
     ann.friends.leave();
     await settle();
-    expect(ann.friends.get().parted).toEqual({ code, isHost: true });
-    expect(bob.friends.get()).toMatchObject({ trouble: 'closed', parted: { code, isHost: false } });
+    expect(ann.friends.get().parted).toEqual([{ code, isHost: true }]);
+    expect(bob.friends.get()).toMatchObject({ trouble: 'closed', parted: [{ code: own }, { code, isHost: false }] });
     bob.friends.forgetTrouble();
     expect(bob.friends.get().trouble).toBeNull();
   });

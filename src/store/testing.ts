@@ -253,7 +253,7 @@ export function sampleSummary(n: number, changes: Partial<HandSummary> = {}): Ha
 
 export function sampleRecord(n: number, changes: Partial<HandSummary> = {}): HandRecord {
   const summary = sampleSummary(n, changes);
-  return { summary, script: sampleScript(summary.id, [100_000, 100_000, 100_000]), bots: [sampleBot(1), sampleBot(2)], review: null, leftEarly: false };
+  return { summary, script: sampleScript(summary.id, [100_000, 100_000, 100_000]), bots: [sampleBot(1), sampleBot(2)], review: null, leftOut: [] };
 }
 
 /** A review with everything a real one can have, and with its size and untidy decimals. */

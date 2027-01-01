@@ -48,6 +48,7 @@ const sizeOf = (text: string): number => new TextEncoder().encode(text).length;
 function openLink(address: string, hello: string, patience: Patience, resolve: (link: Link) => void, reject: (reason: Error) => void): void {
   const present = createStore<readonly PeerId[]>([]);
   const isUp = createStore(false);
+  const isTold = createStore(true);
   const latest = new Map<PeerId, News>();
   const ears = new Set<Ear>();
   const timers = { attempt: createTimer(), retry: createTimer(), hiccup: createTimer(), beat: createTimer(), answer: createTimer(), breath: createTimer() };
@@ -145,6 +146,7 @@ function openLink(address: string, hello: string, patience: Patience, resolve: (
     if (!isJoined || told === null) return;
     toldAt = performance.now();
     socket?.send(told);
+    isTold.set(true);
   };
 
   const saySoon = () => {
@@ -174,11 +176,13 @@ function openLink(address: string, hello: string, patience: Patience, resolve: (
     me,
     present,
     isUp,
+    isTold,
     tell(shared, secrets) {
       if (isOver) return;
       const text = write({ kind: 'tell', shared, secrets });
       if (sizeOf(text) > longest) throw new RangeError('This is too much to tell at once.');
       told = text;
+      isTold.set(false);
       saySoon();
     },
     hear(listener) {

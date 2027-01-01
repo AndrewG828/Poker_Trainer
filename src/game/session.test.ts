@@ -571,7 +571,7 @@ describe('leaving', () => {
     await settle();
     await settle();
     const record = (await getHand(id))!;
-    expect(record.leftEarly).toBe(true);
+    expect(record.leftOut).toEqual([1]);
     expect(replay(record.script).players[0].folded).toBe(true);
     expect(record.summary).toMatchObject({ net: -600, lossBb: 2 });
     expect(record.review!.decisions.map(({ facts }) => facts.index)).toEqual([0]);
@@ -590,7 +590,7 @@ describe('leaving', () => {
     await settle();
     const record = (await getHand(id))!;
     expect(replay(record.script).over).toBe(true);
-    expect(record.leftEarly).toBe(false);
+    expect(record.leftOut).toEqual([]);
     expect(record.review!.decisions).toHaveLength(1);
     expect(totalWorth.get()).toBe(START + record.summary.net);
   });

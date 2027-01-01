@@ -71,7 +71,7 @@
 /* one quiet line */
 .dock-note, .dock-status > p { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; font: var(--type-sub); color: var(--text-2); font-variant-numeric: tabular-nums; }
 .dock-status { justify-content: center; }
-.dock-status > p { animation: dock-in var(--dur-state) var(--ease-move); } /* a verdict beside it moves the middle: it comes back at its new place */
+.dock-status > p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; text-wrap: balance; animation: dock-in var(--dur-state) var(--ease-move); } /* a verdict beside it moves the middle: it comes back at its new place */
 .dock-status[data-alone] { grid-row: 1 / -1; }
 .dock-loading { grid-row: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 12px; font: var(--type-sub); color: var(--text-2); opacity: 0; transition: opacity var(--dur-state); }
 .dock-loading[data-shown] { opacity: 1; }
@@ -187,7 +187,7 @@
   .dock-row { flex-wrap: wrap; align-content: start; }
   .dock-row[data-main] { flex-flow: column-reverse; align-items: stretch; gap: 6px; } /* the first place is the lowest */
   .dock-row[data-main] > * { flex: 0 1 54px; min-height: 40px; height: auto; }
-  .dock-note, .dock-status > p { flex-basis: 100%; white-space: normal; text-wrap: balance; }
+  .dock-note, .dock-status > p { display: block; flex-basis: 100%; white-space: normal; text-wrap: balance; }
   .dock-status { place-content: center; }
   .dock-status > .rv-pill[data-surface] { height: auto; padding-block: 5px; line-height: 18px; text-align: center; }
   .dock-status > .rv-pill .rv-cost { display: block; margin: 0; }

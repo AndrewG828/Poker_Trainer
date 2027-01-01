@@ -12,7 +12,7 @@ export const blindsOf = (bb: number): Pick<HandConfig, 'sb' | 'bb' | 'chip'> => 
 });
 
 /** What everybody may see of a hand. */
-export function publicHand({ config, events }: HandState, facesOf: (seat: number) => Pick<HandNews['seats'][number], 'face' | 'isBot'>): HandNews {
+export function publicHand({ config, events }: HandState, facesOf: (seat: number) => Pick<HandNews['seats'][number], 'face' | 'isBot'>, forced: readonly number[] = []): HandNews {
   const { id, number, button, bb, seats } = config;
   return {
     id,
@@ -25,6 +25,7 @@ export function publicHand({ config, events }: HandState, facesOf: (seat: number
     }),
     board: events.flatMap((e) => (e.t === 'street' ? e.cards : [])),
     actions: events.flatMap((e) => (e.t === 'action' ? [wordFor(e.action)] : [])),
+    forced,
     shown: events.flatMap((e) => (e.t === 'reveal' ? [{ seat: e.seat, hole: e.hole }] : [])),
   };
 }

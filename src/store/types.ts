@@ -126,7 +126,8 @@ export interface HandRecord {
   readonly script: HandScript;
   readonly bots: readonly Bot[];
   readonly review: HandReview | null;
-  readonly leftEarly: boolean;
+  /** Decisions that somebody else has made in the player's place. */
+  readonly leftOut: readonly number[];
 }
 
 export interface BalancePoint {

@@ -23,7 +23,7 @@ vi.mock('@/game/app', async () => {
 vi.mock('@/game/sound', () => ({ sound: { unlock: () => {}, play: () => {} } }));
 vi.mock('@/ui/table/screen/OpenTable', () => ({ OpenTable: () => <p>The table</p> }));
 
-const NONE: FriendsState = { canConnect: null, stage: 'none', code: null, isHost: false, invitation: null, trouble: null, session: null, left: null, parted: null };
+const NONE: FriendsState = { canConnect: null, stage: 'none', code: null, isHost: false, invitation: null, trouble: null, session: null, left: null, parted: [] };
 const friends = game.store as Store<FriendsState>;
 
 let root: Root;
@@ -154,12 +154,12 @@ describe('the way to a table', () => {
 
   it('does not lead back by the address alone to a table the player has left', async () => {
     saveFriends({ name: 'Sam' });
-    friends.set({ ...NONE, parted: { code: 'KXY42', isHost: false } });
+    friends.set({ ...NONE, parted: [{ code: 'KXY42', isHost: false }] });
     await visit('#friends/KXY42');
     expect(game.join).not.toHaveBeenCalled();
     await press('Join the table');
     expect(game.join).toHaveBeenCalledWith('Sam', 'KXY42');
-    friends.set({ ...NONE, parted: { code: 'ABCDE', isHost: true } });
+    friends.set({ ...NONE, parted: [{ code: 'KXY42', isHost: false }, { code: 'ABCDE', isHost: true }] });
     await act(async () => navigate({ screen: 'friends', id: 'ABCDE' }));
     expect(location.hash).toBe('#friends');
     expect(game.join).toHaveBeenCalledTimes(1);

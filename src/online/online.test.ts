@@ -1,11 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { decisionsIn } from '@/game/coaching';
 import type { Session } from '@/game/types';
 import { actionFor } from '@/game/testing';
 import { act, createHand, legal } from '@/poker/rules';
-import { replay } from '@/poker/script';
+import { decisionsIn, replay } from '@/poker/script';
 import type { Card, HandState } from '@/poker/types';
-import { deleteAll, handHistory } from '@/store/history';
+import { deleteAll, getHand, handHistory, saveHand } from '@/store/history';
 import { createDealer, LOST_MS, newBook, PATIENCE_MS, READING_MS, type Book, type TableDealer } from './dealer';
 import type { Link } from './link';
 import { handFor, publicHand } from './masked';
@@ -466,6 +465,105 @@ describe('a table with friends', () => {
     expect(bob.get().company!.playedFor).toBe('fold');
     expect(bob.get().review!.decisions.map(({ facts }) => facts.index)).toEqual(Array.from({ length: own }, (_, i) => i));
     expect(ann.get().company!.playedFor).toBeNull();
+  });
+
+  /** Bob has called or bet once, and is asked again. */
+  async function bobIsAskedAgain(isIt: (table: Friends) => boolean): Promise<Friends> {
+    const table = new Friends();
+    const [ann, bob] = [table.player('Ann'), table.join('Bob')];
+    await settle();
+    table.dealer.deal();
+    await table.rest();
+    for (let i = 0; i < 20 && !(table.asked === bob && ownActions(bob) > 0 && isIt(table)); i++, await table.rest()) {
+      const player = table.asked!;
+      const { check, call, raise } = player.get().legal!;
+      player.act(player === ann && raise ? { kind: raise.kind, to: raise.min } : (check ?? call)!);
+      await settle();
+    }
+    expect([table.asked, isIt(table)]).toEqual([bob, true]);
+    return table;
+  }
+
+  const verdictsOf = (session: Session): readonly number[] => session.get().review!.decisions.map(({ facts }) => facts.index);
+  const upTo = (count: number): readonly number[] => Array.from({ length: count }, (_, i) => i);
+
+  it('keeps the checks of the table out of the review as well, but not what the player does afterwards', async () => {
+    const table = new Friends();
+    const [ann, bob] = [table.player('Ann'), table.join('Bob')];
+    await settle();
+    table.dealer.deal();
+    let hasMissed = false;
+    for (let i = 0; i < 40 && ann.get().phase !== 'over'; i++, await table.rest()) {
+      if (table.asked === bob && bob.get().legal!.check && !hasMissed) {
+        hasMissed = true;
+        await table.clock.pass(TURN_MS + 10);
+        expect(bob.get().company!.playedFor).toBe('check');
+        bob.comeBack();
+      } else if (table.asked) table.asked.act((table.asked.get().legal!.check ?? table.asked.get().legal!.call)!);
+      await settle();
+    }
+    await table.clock.until(() => bob.get().review !== null);
+    const plays = bob.get().hand!.events.filter(({ t }) => t === 'action').flatMap((event, index) => (event.t === 'action' && event.seat === 0 ? [index] : []));
+    const { forced } = table.book.hand!;
+    expect(forced!.length).toBeGreaterThan(0);
+    expect(forced).not.toContain(plays.at(-1));
+    expect(verdictsOf(bob)).toEqual(plays.flatMap((index, decision) => (forced!.includes(index) ? [] : [decision])));
+    expect(bob.get().company!.playedFor).toBeNull();
+    expect(verdictsOf(ann)).toEqual(upTo(ownActions(ann)));
+  });
+
+  it('has no verdict on a hand that only the table has played for somebody', async () => {
+    const table = new Friends({ players: 3 });
+    const bob = table.join('Bob');
+    table.join('Cleo');
+    await settle();
+    table.dealer.deal();
+    for (let i = 0; i < 40 && bob.get().phase !== 'over'; i++, await table.rest()) {
+      if (table.asked === bob) await table.clock.pass(TURN_MS + 10);
+      else if (table.asked) table.asked.act((table.asked.get().legal!.check ?? table.asked.get().legal!.call)!);
+      await settle();
+    }
+    await table.clock.until(() => bob.get().review !== null);
+    expect(ownActions(bob)).toBeGreaterThan(0);
+    expect(verdictsOf(bob)).toEqual([]);
+  });
+
+  it('still knows after a loss of the page what the table has played for somebody', async () => {
+    const table = await bobIsAskedAgain((now) => now.player('Bob').get().legal!.toCall > 0);
+    const [ann, bob] = [table.player('Ann'), table.player('Bob')];
+    const own = ownActions(bob);
+    bob.dispose();
+    table.room.cut('bob');
+    await table.clock.pass(LOST_MS + 1000);
+    await table.clock.until(() => ann.get().phase === 'over' && ann.get().review !== null);
+    await deleteAll();
+    const again = table.join('Bob');
+    await settle();
+    await table.clock.until(() => again.get().phase === 'over' && again.get().review !== null);
+    expect(again.get().company!.playedFor).toBe('fold');
+    expect(ownActions(again)).toBe(own + 1);
+    expect(verdictsOf(again)).toEqual(upTo(own));
+    expect((await getHand(again.get().hand!.config.id))!.leftOut).toEqual([own]);
+  });
+
+  it('does not store a short hand a second time when the page is loaded again after it', async () => {
+    const table = new Friends();
+    const bob = table.join('Bob');
+    await settle();
+    table.dealer.deal();
+    await table.playOut(() => 'f');
+    await table.clock.until(() => bob.get().review !== null);
+    await settle();
+    const { id } = bob.get().hand!.config;
+    const stored = (await getHand(id))!;
+    await deleteAll();
+    await saveHand({ ...stored, summary: { ...stored.summary, time: 1234 } });
+    bob.dispose();
+    const again = table.join('Bob');
+    await settle();
+    await table.clock.until(() => again.get().phase === 'over' && again.get().review !== null);
+    await settle();
+    expect((await getHand(id))!.summary.time).toBe(1234);
   });
 
   it('brings somebody back who had let a turn pass as soon as they ask for the next hand', async () => {

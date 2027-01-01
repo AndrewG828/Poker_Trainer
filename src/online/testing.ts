@@ -8,6 +8,7 @@ interface Member {
   readonly id: PeerId;
   readonly present: Store<readonly PeerId[]>;
   readonly isUp: Store<boolean>;
+  readonly isTold: Store<boolean>;
   readonly ears: Set<(news: News) => void>;
   told: { readonly shared: unknown; readonly secrets: Readonly<Record<PeerId, unknown>> } | null;
 }
@@ -27,15 +28,17 @@ export class Room {
 
   join(id: PeerId): Link {
     const before = this.members.get(id);
-    const member: Member = { id, present: createStore<readonly PeerId[]>([id]), isUp: createStore(true), ears: new Set(), told: before?.told ?? null };
+    const member: Member = { id, present: createStore<readonly PeerId[]>([id]), isUp: createStore(true), isTold: createStore(true), ears: new Set(), told: before?.told ?? null };
     this.members.set(id, member);
     this.count();
     return {
       me: id,
       present: member.present,
       isUp: member.isUp,
+      isTold: member.isTold,
       tell: (shared, secrets = {}) => {
         member.told = { shared: copy(shared), secrets: copy(secrets) as Record<PeerId, unknown> };
+        member.isTold.set(member.isUp.get());
         if (member.isUp.get()) for (const other of this.connected()) if (other !== member) this.bring(member, other);
       },
       hear: (listener) => {
@@ -70,6 +73,7 @@ export class Room {
       this.bring(other, member);
       if (other.isUp.get()) this.bring(member, other);
     }
+    member.isTold.set(true);
   }
 
   private connected(): readonly Member[] {

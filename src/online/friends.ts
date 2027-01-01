@@ -15,6 +15,8 @@ import { loadFriends, newCode, saveFriends, type SavedTable } from './saved';
 const DEALER_MS = 8000;
 /** How long to try to tell the others that this device has left, while there is no connection. */
 const FAREWELL_MS = 60_000;
+/** Between two attempts to do that. */
+const FAREWELL_PAUSE_MS = 5000;
 /** How often a guest notes that they are still at the table. */
 const NOTE_MS = 60_000;
 
@@ -47,8 +49,8 @@ export interface FriendsState {
   readonly session: FriendsSession | null;
   /** The code of a table this device can go back to with `resume`. */
   readonly left: string | null;
-  /** The table this device was at last and is not at any more. Its address alone does not lead back there. */
-  readonly parted: Pick<FriendsState, 'code' | 'isHost'> | null;
+  /** The tables this page has left. Their address alone does not lead back there. */
+  readonly parted: readonly { readonly code: string; readonly isHost: boolean }[];
 }
 
 export interface Friends extends Readable<FriendsState> {
@@ -58,8 +60,10 @@ export interface Friends extends Readable<FriendsState> {
   join(name: string, code: string): Promise<void>;
   /** Goes back to the table that was open before the page was loaded again. */
   resume(): Promise<void>;
-  /** For whoever has opened the table this ends it for everybody. */
+  /** Gives up the seat. For whoever has opened the table this ends it for everybody. */
   leave(): void;
+  /** Stops looking for the way to a table. The seat there stays. */
+  cancel(): void;
   /** What went wrong has been read. */
   forgetTrouble(): void;
   /** Only for whoever has opened the table: deals at once, or takes somebody off the table. */
@@ -91,15 +95,17 @@ class Refusal extends Error {
 const NONE = { stage: 'none', code: null, isHost: false, invitation: null, trouble: null, session: null } as const;
 
 export function createFriends({ brain, solo, find = findLines, clock = systemClock, rng = secureRng() }: FriendsOptions): Friends {
-  const state = createStore<FriendsState>({ ...NONE, canConnect: null, left: loadFriends().table?.code ?? null, parted: null });
+  const state = createStore<FriendsState>({ ...NONE, canConnect: null, left: loadFriends().table?.code ?? null, parted: [] });
   const set = (next: Partial<FriendsState>): void => {
     const after = { ...state.get(), left: loadFriends().table?.code ?? null, ...next };
     if (!shallowEqual(after, state.get())) state.set(after);
   };
 
   let seat: Seat | null = null;
-  /** The attempt that counts, as a token: whoever has waited looks whether it is still the same. */
-  let attempt: object = {};
+  /** The attempt that counts. */
+  let attempt = new AbortController();
+  /** By table: stops what is still being done to tell the others that this device has left. */
+  const farewells = new Map<string, () => void>();
   let lines: Promise<Lines | null> | null = null;
 
   async function wayOut(): Promise<Lines> {
@@ -114,6 +120,8 @@ export function createFriends({ brain, solo, find = findLines, clock = systemClo
   }
 
   const connect = async (code: string): Promise<{ readonly link: Link; readonly invitation: string | null }> => {
+    // It would take the place of the new connection.
+    farewells.get(code)?.();
     const way = await wayOut();
     try {
       return { link: await way.connect(code, loadFriends().key), invitation: way.invitation(code) };
@@ -123,44 +131,64 @@ export function createFriends({ brain, solo, find = findLines, clock = systemClo
   };
 
   /** Who deals at the other end. With `known` only this one will do. */
-  const findDealer = (link: Link, known: PeerId | null, ms: number): Promise<PeerId | null> =>
+  const findDealer = (link: Link, known: PeerId | null, ms: number, signal: AbortSignal): Promise<PeerId | null> =>
     new Promise((resolve) => {
+      if (signal.aborted) return resolve(null);
       const done = (id: PeerId | null): void => {
         stopWaiting();
+        signal.removeEventListener('abort', giveIn);
         queueMicrotask(() => stopHearing());
         resolve(id);
       };
-      const stopWaiting = clock.after(ms, () => done(null));
+      const giveIn = (): void => done(null);
+      const stopWaiting = clock.after(ms, giveIn);
+      signal.addEventListener('abort', giveIn);
       const stopHearing = link.hear(({ from, shared }) => {
         if ((known === null || from === known) && readTableNews(shared)) done(from);
       });
     });
 
   /** The others should hear that this one has left, so a connection that is down gets a while to come back. */
-  function hangUp(link: Link): void {
-    if (link.isUp.get()) return link.leave();
+  function hangUp(link: Link, code: string): void {
+    if (link.isTold.get()) return link.leave();
     const go = (): void => {
       stopLooking();
       stopWaiting();
+      farewells.delete(code);
       link.leave();
     };
-    const stopLooking = link.isUp.subscribe(() => link.isUp.get() && go());
+    const stopLooking = link.isTold.subscribe(() => link.isTold.get() && go());
     const stopWaiting = clock.after(FAREWELL_MS, go);
+    farewells.set(code, go);
   }
 
   /** Gives up a table this page is not at: whoever is there has to hear that it is over, or that this one does not come back. */
-  async function giveUp(table: SavedTable): Promise<void> {
+  async function giveUp(table: SavedTable, until = clock.now() + FAREWELL_MS): Promise<void> {
     const { code, book } = table;
     try {
       const { link } = await connect(code);
       link.tell(book ? closedNews(book.setup) : playerNews({ name: loadFriends().name, move: null, ready: null, isAway: false, awake: clock.date(), isLeaving: true }));
-      hangUp(link);
+      hangUp(link, code);
     } catch (error) {
+      const why = error instanceof Refusal ? error.trouble : null;
+      if (why === 'no-way' && clock.now() < until) return comeAgain(table, until);
       // It is open in another tab, and goes on there.
-      if (!(error instanceof Refusal && error.trouble === 'in-use') || loadFriends().table) return;
+      if (why !== 'in-use' || loadFriends().table) return;
       saveFriends({ table });
       set(state.get().stage === 'none' ? { trouble: 'in-use' } : {});
     }
+  }
+
+  function comeAgain(table: SavedTable, until: number): void {
+    const { code } = table;
+    const stop = clock.after(FAREWELL_PAUSE_MS, () => {
+      farewells.delete(code);
+      void giveUp(table, until);
+    });
+    farewells.set(code, () => {
+      farewells.delete(code);
+      stop();
+    });
   }
 
   /** Sits down at a table, at the one end or the other. */
@@ -187,7 +215,7 @@ export function createFriends({ brain, solo, find = findLines, clock = systemClo
       leave() {
         dealer?.close();
         stops.forEach((stop) => stop());
-        hangUp(link);
+        hangUp(link, code);
       },
     };
     seat = own;
@@ -245,7 +273,7 @@ export function createFriends({ brain, solo, find = findLines, clock = systemClo
 
   /** The table is gone, or this device is no longer at it. */
   function finish(trouble: Trouble | null): void {
-    attempt = {};
+    attempt.abort();
     const last = seat;
     seat = null;
     last?.player.leave();
@@ -253,20 +281,23 @@ export function createFriends({ brain, solo, find = findLines, clock = systemClo
     const { table } = loadFriends();
     const { stage, code, isHost } = state.get();
     saveFriends({ table: null });
-    set({ ...NONE, trouble, parted: stage === 'none' ? table && { code: table.code, isHost: table.book !== null } : { code, isHost } });
+    const gone = stage !== 'none' && code ? { code, isHost } : table && { code: table.code, isHost: table.book !== null };
+    set({ ...NONE, trouble, parted: gone ? [...without(gone.code), gone] : state.get().parted });
     if (!last && table) void giveUp(table);
   }
 
-  async function enter(code: string, isHost: boolean, work: (isCurrent: () => boolean) => Promise<void>): Promise<void> {
+  const without = (code: string): FriendsState['parted'] => state.get().parted.filter((table) => table.code !== code);
+
+  async function enter(code: string, isHost: boolean, work: (signal: AbortSignal) => Promise<void>): Promise<void> {
     if (seat) finish(null);
-    const own = {};
-    attempt = own;
+    attempt.abort();
+    const { signal } = (attempt = new AbortController());
     solo.park();
-    set({ ...NONE, stage: 'connecting', code, isHost, parted: null });
+    set({ ...NONE, stage: 'connecting', code, isHost, parted: without(code) });
     try {
-      await work(() => attempt === own);
+      await work(signal);
     } catch (error) {
-      if (attempt === own) set({ ...NONE, trouble: error instanceof Refusal ? error.trouble : 'no-way' });
+      if (!signal.aborted) set({ ...NONE, trouble: error instanceof Refusal ? error.trouble : 'no-way' });
     }
   }
 
@@ -281,12 +312,12 @@ export function createFriends({ brain, solo, find = findLines, clock = systemClo
     set({ stage: 'open', code, isHost: book !== null, invitation, session: player });
   }
 
-  async function takeSeat(code: string, host: PeerId | null, isCurrent: () => boolean): Promise<void> {
+  async function takeSeat(code: string, host: PeerId | null, signal: AbortSignal): Promise<void> {
     const { link, invitation } = await connect(code);
-    const dealer = isCurrent() ? await findDealer(link, host, DEALER_MS) : null;
-    if (!dealer || !isCurrent()) {
+    const dealer = await findDealer(link, host, DEALER_MS, signal);
+    if (!dealer || signal.aborted) {
       link.leave();
-      if (isCurrent()) throw new Refusal('nobody');
+      if (!signal.aborted) throw new Refusal('nobody');
       return;
     }
     begin(link, invitation, code, dealer, null);
@@ -301,45 +332,54 @@ export function createFriends({ brain, solo, find = findLines, clock = systemClo
     },
 
     open: (name, setup) =>
-      enter('', true, async (isCurrent) => {
+      enter('', true, async (signal) => {
         saveFriends({ name: cleanName(name), setup });
         const code = newCode();
         const { link, invitation } = await connect(code);
-        if (!isCurrent()) return link.leave();
+        if (signal.aborted) return link.leave();
         begin(link, invitation, code, link.me, newBook(setup, clock.date()));
       }),
 
     join: (name, code) =>
-      enter(code, false, async (isCurrent) => {
+      enter(code, false, async (signal) => {
         saveFriends({ name: cleanName(name) });
         const { table } = loadFriends();
         // Whoever types the code of their own table goes on dealing there.
-        if (table?.code === code && table.book) return goBack(code, table.book, isCurrent);
-        await takeSeat(code, null, isCurrent);
+        if (table?.code === code && table.book) return goBack(code, table.book, signal);
+        await takeSeat(code, null, signal);
       }),
 
     async resume() {
-      const { table } = loadFriends();
-      if (!table || state.get().stage !== 'none') return;
-      const { code, host, book } = table;
-      await enter(code, book !== null, (isCurrent) => (book ? goBack(code, book, isCurrent) : takeSeat(code, host, isCurrent)));
+      const { stage, left } = state.get();
+      // The seat of a guest is not kept for ever. The table may still be there, and has a new one.
+      const { code, host, book } = loadFriends().table ?? { code: left, host: null, book: null };
+      if (!code || stage !== 'none') return;
+      await enter(code, book !== null, (signal) => (book ? goBack(code, book, signal) : takeSeat(code, host, signal)));
     },
 
     leave() {
-      if (seat || state.get().stage === 'none') return finish(null);
-      // Only the attempt is given up, not a table that was there before.
-      attempt = {};
-      set(NONE);
+      const { stage, code } = state.get();
+      // On the way to another table only that one is given up, not the one that was there before.
+      if (seat || stage === 'none' || loadFriends().table?.code === code) finish(null);
+      else cancel();
     },
+
+    cancel,
 
     forgetTrouble: () => state.get().stage === 'none' && set({ trouble: null }),
     deal: () => seat?.dealer?.deal(),
     remove: (id) => seat?.dealer?.remove(id),
   };
 
-  async function goBack(code: string, book: Book, isCurrent: () => boolean): Promise<void> {
+  function cancel(): void {
+    if (state.get().stage !== 'connecting') return;
+    attempt.abort();
+    set(NONE);
+  }
+
+  async function goBack(code: string, book: Book, signal: AbortSignal): Promise<void> {
     const { link, invitation } = await connect(code);
-    if (!isCurrent()) return link.leave();
+    if (signal.aborted) return link.leave();
     begin(link, invitation, code, link.me, book);
   }
 }

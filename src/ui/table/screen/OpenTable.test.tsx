@@ -117,6 +117,20 @@ const key = (name: string) => act(async () => void document.body.dispatchEvent(n
 const sheet = () => document.querySelector('.k-sheet:not([data-closed]) h2')?.textContent;
 const isCardOpen = () => document.querySelector('.rv-card:not([data-closed])') !== null;
 
+describe('the next hand that comes by itself', () => {
+  it('waits while the settings lie over the table, and then for the review', async () => {
+    changeSettings({ autoNext: true });
+    const app = document.querySelector<HTMLElement>('#root')!;
+    app.inert = true;
+    await show(over({ company: undefined }));
+    await wait(9000);
+    expect([played, isCardOpen()]).toEqual([[], false]);
+    app.inert = false;
+    await wait(9000);
+    expect([played, isCardOpen()]).toEqual([[], true]);
+  });
+});
+
 describe('the sheet about an opponent', () => {
   it('does not matter any more once it was closed, however few play the next hand', async () => {
     await show(theirTurn());

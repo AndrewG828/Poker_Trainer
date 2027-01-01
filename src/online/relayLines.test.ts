@@ -394,6 +394,23 @@ describe('leave', () => {
     expect([anna.isUp.get(), anna.present.get()]).toEqual([false, [anna.me]]);
   });
 
+  it('can wait until the last word is out, even right after a loss that nobody has heard of yet', async () => {
+    const [anna, ben] = await pair({ hiccup: 2000 });
+    const heard = listen(ben);
+    anna.tell('hello');
+    expect(anna.isTold.get()).toBe(false);
+    await soon(() => expect(anna.isTold.get()).toBe(true));
+    await shut();
+    await soon(() => expect(ben.isUp.get()).toBe(false));
+    anna.tell('goodbye');
+    await rest(20);
+    expect([anna.isUp.get(), anna.isTold.get()]).toEqual([true, false]);
+    await open();
+    await soon(() => expect(anna.isTold.get()).toBe(true));
+    anna.leave();
+    await soon(() => expect(heard.last()?.shared).toBe('goodbye'));
+  });
+
   it('works while the connection is down', async () => {
     const anna = await join('anna');
     await shut();

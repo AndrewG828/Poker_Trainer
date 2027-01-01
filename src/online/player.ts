@@ -5,7 +5,7 @@
  */
 import type { Brain } from '@/brain/types';
 import type { Clock } from '@/game/clock';
-import { beforeLastDecision, Coaching } from '@/game/coaching';
+import { Coaching } from '@/game/coaching';
 import { checkOrFold, LiveHand, type Dealer } from '@/game/liveHand';
 import { CLOSED, createPaces } from '@/game/session';
 import { observed, profilesOf } from '@/game/table';
@@ -58,9 +58,13 @@ interface Game {
   /** The hand as far as the dealer has told it, often ahead of what is on screen. */
   known: HandState;
   waiting: ((hand: HandState) => void) | null;
-  /** How many actions had been played when the hand came here. Who has decided those is not known. */
-  readonly begunAt: number;
-  /** The action the clock has answered with. */
+  /** True when the hand was over already when it came here. Then it may be in the history. */
+  readonly isOld: boolean;
+  /** The actions that the table says it has played for somebody. */
+  forced: readonly number[];
+  /** What the player has answered, by the index of the action. */
+  readonly answers: Map<number, string>;
+  /** The action their clock has answered with. */
   timedOut: number | null;
 }
 
@@ -242,7 +246,7 @@ export function createPlayer({ me, host, code, name, brain, clock, rng, send }: 
     const others = news.seats.map((_, i) => botOf(news.seats[(seat + i) % news.seats.length])).slice(1);
     const coaching = new Coaching(hand.config.id, null, [], brain, run);
     const begun = isFromStart ? (handFor({ ...news, actions: [], board: [], shown: [] }, seat, hand.config.seats[0].hole) ?? hand) : hand;
-    const own: Game = { live: new LiveHand(begun, isFromStart ? 'dealing' : 'at-rest', services()), coaching, others, known: hand, waiting: null, begunAt: actionsOf(hand).length, timedOut: null };
+    const own: Game = { live: new LiveHand(begun, isFromStart ? 'dealing' : 'at-rest', services()), coaching, others, known: hand, waiting: null, isOld: hand.over, forced: news.forced ?? [], answers: new Map(), timedOut: null };
 
     function services(): ConstructorParameters<typeof LiveHand>[2] {
       const dealer: Dealer = {
@@ -259,7 +263,13 @@ export function createPlayer({ me, host, code, name, brain, clock, rng, send }: 
             own.waiting = answer;
             answer(own.known);
           }),
-        answer: (at, action) => say({ move: { hand: at.config.id, index: actionsOf(at).length, word: wordFor(action) } }),
+        answer(at, action) {
+          const index = actionsOf(at).length;
+          const move = { hand: at.config.id, index, word: wordFor(action) };
+          if (index === own.timedOut) return say({ move });
+          own.answers.set(index, move.word);
+          say({ move, ...nowAwake() });
+        },
         informed: (at) => ({ ...at, config: own.known.config }),
         isBot: (seat) => !others[seat - 1]?.person && seat > 0,
       };
@@ -268,44 +278,46 @@ export function createPlayer({ me, host, code, name, brain, clock, rng, send }: 
 
     letGo();
     game = own;
-    if (begun.over) return void recall(own, begun);
+    if (begun.over) return onAction(own, begun, false);
     brain.syncCoach(begun, profilesOf(others));
     own.live.askNext();
   }
 
   /** What the table has done in the player's place, if they have not decided anything since. */
-  function playedFor({ begunAt, timedOut }: Game, hand: HandState): Company['playedFor'] {
-    const actions = hand.events.filter((event) => event.t === 'action');
-    const last = actions.findLastIndex(({ seat }) => seat === HERO);
-    if (last < begunAt) return null;
-    const { action } = actions[last];
-    if (action.kind !== 'fold' && action.kind !== 'check') return null;
-    const move = mine.move?.hand === hand.config.id ? mine.move : null;
-    if (move && move.index > last) return null;
-    const isOwn = move?.index === last && move.word === wordFor(action) && timedOut !== last;
-    return isOwn ? null : action.kind;
+  function playedFor(own: Game, hand: HandState): Company['playedFor'] {
+    const last = playsOf(own, hand).at(-1);
+    if (!last?.isForced || (mine.move?.hand === hand.config.id && mine.move.index > last.index)) return null;
+    return last.kind === 'fold' || last.kind === 'check' ? last.kind : null;
+  }
+
+  /** The decisions of the player in a hand. The same answer can have been on its way when the table gave it for them. */
+  function playsOf({ answers, forced }: Game, { events }: HandState) {
+    const actions = events.filter((event) => event.t === 'action').map(({ seat, action }, index) => ({ seat, action, index }));
+    return actions
+      .filter(({ seat }) => seat === HERO)
+      .map(({ action, index }) => ({ kind: action.kind, index, isForced: forced.includes(index) && answers.get(index) !== wordFor(action) }));
   }
 
   function onAction(own: Game, hand: HandState, isByHero: boolean): void {
     const { coaching, others } = own;
-    if (hand.over) return finish(coaching, others, hand, playedFor(own, hand) === 'fold' ? beforeLastDecision(hand) : hand);
+    coaching.leaveOut(playsOf(own, hand).flatMap(({ isForced }, decision) => (isForced ? [decision] : [])));
+    if (hand.over) return own.isOld ? void recall(own, hand) : finish(own, hand);
     brain.syncCoach(hand, profilesOf(others));
     if (isByHero && table?.setup.hints && !playedFor(own, hand)) coaching.judge(hand);
   }
 
-  function finish(coaching: Coaching, others: readonly Bot[], hand: HandState, decided = hand): void {
-    brain.syncCoach(decided, profilesOf(others));
-    coaching.finish(hand, clock.date(), decided);
+  function finish({ coaching, others }: Game, hand: HandState): void {
+    brain.syncCoach(coaching.finish(hand, clock.date()), profilesOf(others));
     coaching.keep(others, true);
     void coaching.examine();
   }
 
   /** The page was loaded again after the hand was over, so it may be in the history already. */
-  async function recall({ coaching, others }: Game, hand: HandState): Promise<void> {
-    brain.syncCoach(hand, profilesOf(others));
+  async function recall(own: Game, hand: HandState): Promise<void> {
+    const { coaching, others } = own;
     const record = await getHand(hand.config.id).catch(() => null);
-    if (!record) return finish(coaching, others, hand);
-    coaching.recall(hand, record);
+    if (!record) return finish(own, hand);
+    brain.syncCoach(coaching.recall(hand, record), profilesOf(others));
     void coaching.examine();
     run();
   }
@@ -321,7 +333,7 @@ export function createPlayer({ me, host, code, name, brain, clock, rng, send }: 
     const hand = handFor(news, seat, dealt.hole);
     if (!hand) return;
     if (!game || !goesOn(game.live.hand, hand)) return put(hand, news, seat);
-    game.known = hand;
+    [game.known, game.forced] = [hand, news.forced ?? []];
     game.waiting?.(hand);
   }
 

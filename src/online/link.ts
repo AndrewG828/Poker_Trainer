@@ -18,6 +18,8 @@ export interface Link {
   readonly present: Readable<readonly PeerId[]>;
   /** False while the connection is lost. It comes back by itself, and then what was told last is told again. */
   readonly isUp: Readable<boolean>;
+  /** False until what was told last is on its way to the others. */
+  readonly isTold: Readable<boolean>;
   /**
    * Tells the others how things stand: `shared` to all of them, and each secret to nobody but the one it is for. It takes
    * the place of what was told before. Whoever comes later hears the latest, and what lies in between may get lost, so

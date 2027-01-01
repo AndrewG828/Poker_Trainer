@@ -3,9 +3,9 @@ import { isSameAction } from '@/brain/hand';
 import { reviewHand } from '@/coach/review';
 import { summarize } from '@/coach/summary';
 import { brain } from '@/game/app';
-import { beforeLastDecision, decisionsIn } from '@/game/coaching';
+import { playedPart } from '@/game/coaching';
 import { profilesOf } from '@/game/table';
-import { replay } from '@/poker/script';
+import { decisionsIn, replay } from '@/poker/script';
 import { createStore, useStore } from '@/store/createStore';
 import type { Readable } from '@/store/createStore';
 import { getHand, summaries, updateReview } from '@/store/history';
@@ -56,7 +56,7 @@ async function firstOwnDecision({ summary, script }: HandRecord): Promise<number
 }
 
 export async function analyse(record: HandRecord): Promise<void> {
-  const { summary, script, bots, leftEarly } = record;
+  const { summary, script, bots, leftOut } = record;
   const { id, time, practice, friends } = summary;
   const now = running.get().get(id);
   if (now && now.step !== 'failed') return;
@@ -64,13 +64,13 @@ export async function analyse(record: HandRecord): Promise<void> {
     put(id, { step: 'loading', progress: 0 });
     await brain.init(({ progress }) => put(id, { step: 'loading', progress }));
     const hand = replay(script);
-    const decided = leftEarly ? beforeLastDecision(hand) : hand;
+    const decided = playedPart(hand, leftOut);
     const first = await firstOwnDecision(record);
     const total = decisionsIn(decided) - first;
     const show = (done: number): void => put(id, { step: 'solving', done: Math.max(0, done), total });
     if (total > 0) show(0);
     const facts = await brain.review(decided, (_, done) => show(done - first), profilesOf(bots));
-    const decisions = facts.decisions.filter(({ index }) => index >= first);
+    const decisions = facts.decisions.filter(({ index }) => index >= first && !leftOut.includes(index));
     const { level, units } = settings.get();
     const review = reviewHand(hand, { ...facts, handId: id, decisions }, level, units);
     // A practice hand is stored under an id of its own, next to the hand it started from.

@@ -55,9 +55,15 @@ export interface Book {
   readonly button: number;
   readonly handNumber: number;
   /** The hand that was dealt last, and who is in it: afterwards other people may sit on these chairs. */
-  readonly hand: { readonly script: HandScript; readonly seats: readonly DealtIn[] } | null;
+  readonly hand: { readonly script: HandScript; readonly seats: readonly DealtIn[]; readonly forced?: readonly number[] } | null;
   /** People who may not come back. */
   readonly removed: readonly PeerId[];
+}
+
+/** What happens next in a hand. `isForced`: nobody has answered, so the table plays for them. */
+interface Answer {
+  readonly action: Action;
+  readonly isForced: boolean;
 }
 
 export const newBook = (setup: FriendsSetup, openedAt: number): Book => ({
@@ -206,7 +212,7 @@ export function createDealer({ me, book: start, brain, clock, rng, tell, keep }:
       runout: [card(), card(), card(), card(), card()],
     });
     change({ chairs, button: seats[next].chair, handNumber: number });
-    follow(hand, seats.map(({ id, face, isBot, chair }) => ({ id, face, isBot, chair })));
+    follow(hand, seats.map(({ id, face, isBot, chair }) => ({ id, face, isBot, chair })), []);
     return true;
   }
 
@@ -219,7 +225,7 @@ export function createDealer({ me, book: start, brain, clock, rng, tell, keep }:
   }
 
   /** The hand has moved on, and with its last action the chips do too. */
-  function follow(state: HandState, seats: readonly DealtIn[]): void {
+  function follow(state: HandState, seats: readonly DealtIn[], forced: readonly number[]): void {
     hand = state;
     [movedAt, thought] = [clock.now(), null];
     const { result, players } = state;
@@ -228,7 +234,7 @@ export function createDealer({ me, book: start, brain, clock, rng, tell, keep }:
       return chair && result && seat >= 0 ? { ...chair, chips: players[seat].stack, net: chair.net + result.net[seat] } : chair;
     });
     if (result) [nextAt, isAskedToDeal] = [null, false];
-    change({ hand: { script: scriptOf(state), seats }, chairs: after });
+    change({ hand: { script: scriptOf(state), seats, forced }, chairs: after });
     showBots(state);
   }
 
@@ -256,20 +262,23 @@ export function createDealer({ me, book: start, brain, clock, rng, tell, keep }:
   }
 
   /** What the one whose turn it is does, or how long to wait for it. Null when nothing but an answer can help. */
-  function answerIn(state: HandState): Action | number | null {
+  function answerIn(state: HandState): Answer | number | null {
     const { id, isBot } = dealtIn()[state.toAct];
-    if (isBot) return think(state);
+    const thoughtUp = isBot ? think(state) : null;
+    if (isBot) return thoughtUp && { action: thoughtUp, isForced: false };
     const move = players.get(id)?.move;
     if (move?.hand === state.config.id && move.index === actionsIn(state)) {
       const action = actionFor(state, move.word);
-      if (action) return action;
+      // Whoever is away has not answered. Their clock has.
+      if (action) return { action, isForced: isAway(id) };
     }
-    if (isLeaving(id) || isAway(id)) return checkOrFold(state);
+    const forced: Answer = { action: checkOrFold(state), isForced: true };
+    if (isLeaving(id) || isAway(id)) return forced;
     if (isCut) return null;
     const left = isHere(id) ? movedAt + PATIENCE_MS - clock.now() : LOST_MS - lostFor(id);
     if (left > 0) return left;
     if (isHere(id)) silent.set(id, players.get(id)?.awake ?? -1);
-    return checkOrFold(state);
+    return forced;
   }
 
   /** True when a hand was dealt, otherwise the time until one is, or null when somebody has to do something first. */
@@ -325,7 +334,9 @@ export function createDealer({ me, book: start, brain, clock, rng, tell, keep }:
         wait = next;
         break;
       }
-      if (next !== true) follow(act(hand!, next), dealtIn());
+      if (next === true) continue;
+      const { seats, forced = [] } = book.hand!;
+      follow(act(hand!, next.action), seats, next.isForced ? [...forced, actionsIn(hand!)] : forced);
     }
     isDue = wait === null ? Infinity : now + wait;
     if (wait !== null) stopWaiting = clock.after(wait, run);
@@ -359,7 +370,7 @@ export function createDealer({ me, book: start, brain, clock, rng, tell, keep }:
     const news = tableNews({
       setup: book.setup,
       people: peopleNow().slice(0, 24),
-      hand: hand && publicHand(hand, (seat) => seats[seat]),
+      hand: hand && publicHand(hand, (seat) => seats[seat], book.hand?.forced),
       ready: hand ? [...players].flatMap(([id, { ready }]) => (ready === hand!.config.id ? [id] : [])).slice(0, 24) : [],
       nextIn: nextAt === null ? null : Math.max(0, Math.round(nextAt - clock.now())),
       removed: book.removed.slice(-24),
